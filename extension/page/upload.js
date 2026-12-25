@@ -1,0 +1,278 @@
+/** Finds the places a page takes files, and puts the résumé in them. */
+(() => {
+  const form = globalThis.__form;
+  if (form.sections.uploads) return;
+  const { clean, visible, uploadIn, shadowOf, idOf, elementOf, sleep, settle } = form;
+
+  const GENERIC = /^(attach|upload|browse|choose|select|add|drop|drag|or|and|your?|an?|the|new|files?|documents?|here|from|this|device|computer|manually|enter|click|tap|to|up|max(imum)?|sizes?|accepted|types?|required|pdf|docx?|rtf|txt|odt|\W|\d+ ?[km]b)+$/i;
+  const REQUIRED_MARK = /[*✱]\s*$/;
+  const DROP_WORDS = /\b(drag|drop)\b.*\b(files?|here|resume|résumé|cv|cover letter)\b|\bdrop ?zone\b/i;
+  const BUSY_WORDS = /\b(uploading|loading|analy[sz]ing|processing|parsing)\b/i;
+  const FILE_NAME = /^[^/]*[^\s/.,]\.(pdf|docx?|rtf|txt|odt)(\s*\(.*\))?$/i;
+  const ACCEPT_WAIT_MS = 45_000;
+
+  /** Text a person can see inside an element, piece by piece. @param {Element} root */
+  function* seenText(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const text = clean(walker.currentNode.textContent);
+      const parent = walker.currentNode.parentElement;
+      if (text && parent && visible(parent)) yield { text, parent };
+    }
+  }
+
+  /** The same, with what the page's own kinds of element show from inside. @param {Element} root @returns {string[]} */
+  const allTexts = (root) => [
+    ...[...seenText(root)].map(({ text }) => text),
+    ...[root, ...root.querySelectorAll('*')].flatMap((element) => [...(shadowOf(element)?.children ?? [])]).filter((part) => !part.matches('style, script')).flatMap(allTexts),
+  ];
+  const allText = (/** @type {Element} */ root) => allTexts(root).join(' ');
+
+  const isFileInput = (/** @type {Element} */ element) =>
+    element instanceof HTMLInputElement && element.type === 'file';
+
+  /** The file input behind an upload: itself, or the one inside it. @param {Element} element */
+  const inputOf = (element) => (isFileInput(element) ? /** @type {HTMLInputElement} */ (element) : uploadIn(element));
+
+  /** Other questions, which mark the edge of an upload's own part of the page. */
+  const hasOtherFields = (/** @type {Element} */ element) =>
+    [...element.querySelectorAll('input:not([type=file]):not([type=hidden]), select, textarea')].some(visible);
+
+  /** The part of the page that belongs to one upload and nothing else. @param {Element} element */
+  function areaOf(element) {
+    let area = element;
+    for (let step = 0; step < 7; step++) {
+      const parent = area.parentElement;
+      if (!parent || parent.matches('form, main, body') || hasOtherFields(parent)) break;
+      if ([...parent.querySelectorAll('input[type=file]')].some((input) => input !== element)) break;
+      if (zones(parent).some((zone) => zone !== element && !zone.contains(element) && !element.contains(zone))) break;
+      area = parent;
+    }
+    return area;
+  }
+
+  /** Drop areas with no file input of their own. @param {Element} root */
+  function zones(root) {
+    /** @type {Set<Element>} */
+    const found = new Set();
+    for (const { text, parent } of seenText(root)) {
+      if (!DROP_WORDS.test(text)) continue;
+      let zone = parent;
+      while (zone.parentElement && zone.parentElement !== root && !zone.matches('[class*=drop i], [id*=drop i], [data-testid*=drop i], [data-automation-id*=drop i]')) {
+        zone = zone.parentElement;
+      }
+      if (!zone.matches('[class*=drop i], [id*=drop i], [data-testid*=drop i], [data-automation-id*=drop i]')) zone = parent;
+      const nearby = zone.parentElement ?? zone;
+      if (!nearby.querySelector('input[type=file]')) found.add(zone);
+    }
+    return [...found];
+  }
+
+  /** @param {string} text */
+  const meaningful = (text) => /\p{L}{2}/u.test(text) && !GENERIC.test(text) && !FILE_NAME.test(text);
+
+  /** @param {Element | null | undefined} element */
+  const firstMeaningful = (element) => {
+    if (!element) return undefined;
+    for (const piece of seenText(element)) if (meaningful(piece.text)) return piece;
+    return undefined;
+  };
+
+  const byIds = (/** @type {Element} */ element) =>
+    (element.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
+
+  const ownName = (/** @type {Element} */ element) =>
+    clean((element.getAttribute('name') || element.id || '').replace(/[_\-[\]]+/g, ' '));
+
+  /** @param {Element} element @param {Element} area @returns {{text: string, parent?: Element}} */
+  function labelOf(element, area) {
+    const group = element.closest('fieldset, [role=group][aria-labelledby]');
+    const labels = /** @type {HTMLInputElement} */ (element).labels ?? [];
+    const named = [
+      ...(group && area.contains(group) ? [...byIds(group), group.querySelector('legend')] : []),
+      ...byIds(element),
+      ...labels,
+    ];
+    for (const candidate of named) {
+      const piece = firstMeaningful(candidate);
+      if (piece) return piece;
+    }
+    const spoken = [element.getAttribute('aria-label'), element.getAttribute('label'), inputOf(element)?.getAttribute('aria-label')].map(clean).find(meaningful) ?? '';
+    if (meaningful(spoken)) return { text: spoken };
+    const inside = firstMeaningful(area);
+    if (inside && !DROP_WORDS.test(inside.text)) return inside;
+    /** @type {Element | null} */
+    let beside = area;
+    for (let step = 0; beside && step < 3; step++, beside = beside.parentElement) {
+      for (let before = beside.previousElementSibling; before; before = before.previousElementSibling) {
+        if (before.matches('input, select, textarea, button') || hasOtherFields(before)) break;
+        const piece = firstMeaningful(before);
+        if (piece) return piece;
+      }
+    }
+    return inside ?? { text: ownName(element) || 'File upload' };
+  }
+
+  /** @param {Element} element @param {Element} area @param {{text: string, parent?: Element}} label */
+  function isRequired(element, area, { text, parent }) {
+    if (inputOf(element)?.required || element.hasAttribute('required') || REQUIRED_MARK.test(text)) return true;
+    if (element.getAttribute('aria-required') === 'true' || area.querySelector('[aria-required=true]')) return true;
+    if (!parent) return false;
+    const around = parent.matches('label, legend, h1, h2, h3, h4') ? parent : (parent.parentElement ?? parent);
+    return (
+      [...parent.children, ...(parent.nextElementSibling ? [parent.nextElementSibling] : [])].some((mark) => /^\(?(\*|✱|required)\)?$/i.test(clean(mark.textContent))) ||
+      [parent, around].some((place) => /[*✱]/.test(getComputedStyle(place, '::after').content))
+    );
+  }
+
+  /** @param {Element} area */
+  const shownFile = (area) => allTexts(area).find((text) => FILE_NAME.test(text));
+
+  /** Uploads whose input the page took away once it had the file. @type {Map<string, {element: Element, areas: Element[], entry: any}>} */
+  const accepted = new Map();
+
+  /** The part of the page still there after a redraw. @param {Element[]} areas */
+  const stillThere = (areas) => areas.find((area) => area.isConnected);
+
+  form.sections.uploads = () => {
+    const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element));
+    const around = inputs.filter((element) => !isFileInput(element));
+    const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !around.some((element) => zone.contains(element) || element.contains(zone)))];
+    const entries = places.map((element) => {
+      const area = areaOf(element);
+      const label = labelOf(element, area);
+      return {
+        element,
+        entry: {
+          id: idOf(element),
+          label: clean(label.text.replace(REQUIRED_MARK, '')),
+          required: isRequired(element, area, label),
+          accepts: inputOf(element)?.accept || undefined,
+          file: inputOf(element)?.files?.[0]?.name ?? shownFile(area) ?? null,
+        },
+      };
+    });
+    for (const [id, { element, areas, entry }] of accepted) {
+      if (element.isConnected) continue;
+      const area = stillThere(areas);
+      const replaced = entries.some((other) => other.entry.file === entry.file);
+      if (area && !replaced && allText(area).includes(entry.file)) entries.push({ element: area, entry });
+      else accepted.delete(id);
+    }
+    // Two uploads can share a label such as "Attachment"; the field's own name tells them apart.
+    for (const { element, entry } of entries) {
+      const same = entries.filter((other) => other.entry.label === entry.label);
+      if (same.length > 1 && ownName(element)) same.forEach((item) => (item.entry = { ...item.entry, label: `${item.entry.label} (${ownName(item.element) || 'no name'})` }));
+    }
+    return entries
+      .sort((a, b) => (a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+      .map(({ entry }) => entry);
+  };
+
+  /** @type {Uint8Array<ArrayBuffer>[]} */
+  let parts = [];
+
+  form.startFile = (/** @type {string} */ id) => {
+    parts = [];
+    return Boolean(elementOf(id));
+  };
+
+  form.addToFile = (/** @type {string} */ chunk) => {
+    parts.push(Uint8Array.from(atob(chunk), (character) => character.charCodeAt(0)));
+  };
+
+  /** Whether an input's `accept` list allows this file. @param {string} accept @param {File} file */
+  function allows(accept, file) {
+    const kinds = accept.toLowerCase().split(',').map((kind) => kind.trim()).filter(Boolean);
+    const name = file.name.toLowerCase();
+    return (
+      !kinds.length ||
+      kinds.some((kind) =>
+        kind.startsWith('.') ? name.endsWith(kind) : kind.endsWith('/*') ? file.type.startsWith(kind.slice(0, -1)) : kind === file.type || kind === '*',
+      )
+    );
+  }
+
+  const FAILED = /n['’]t\b|\b(not|cannot|unsuccessful(ly)?|fail(ed|ure)?|unable|errors?|invalid)\b/i;
+
+  /** @param {Element} area */
+  const errorsIn = (area) =>
+    [...area.querySelectorAll('[role=alert], [class*=error i], [class*=invalid i]')]
+      .filter((element) => visible(element) && !element.querySelector('input, button'))
+      .map((element) => clean(element.textContent))
+      // Alerts also announce progress.
+      .filter((message) => message && !BUSY_WORDS.test(message) && (!/\bsuccess/i.test(message) || FAILED.test(message)));
+
+  const drop = (/** @type {Element} */ target, /** @type {DataTransfer} */ dataTransfer) => {
+    for (const type of ['dragenter', 'dragover', 'drop']) {
+      target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer }));
+    }
+  };
+
+  form.attachFile = async (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ type) => {
+    const element = elementOf(id);
+    if (!element) return undefined;
+    const file = new File(parts, name, { type });
+    parts = [];
+
+    const input = inputOf(element);
+    if (input?.disabled) return { status: 'rejected', message: 'This upload is turned off on the page right now.' };
+    if (input && !allows(input.accept, file)) {
+      return { status: 'rejected', message: `This upload only takes ${input.accept}. The résumé is ${name}.` };
+    }
+
+    const entry = form.sections.uploads().find((/** @type {any} */ upload) => upload.id === id);
+    const area = areaOf(element);
+    const areas = [area];
+    for (let parent = area.parentElement; parent && parent !== document.body && areas.length < 4; parent = parent.parentElement) areas.push(parent);
+    const oldErrors = errorsIn(area);
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+
+    const holds = () => input?.isConnected && input.files?.[0]?.name === name;
+    const look = () => {
+      const place = stillThere(areas);
+      const text = place ? allText(place) : '';
+      return {
+        shows: text.includes(name),
+        busy: BUSY_WORDS.test(text),
+        error: place && errorsIn(place).find((message) => !oldErrors.includes(message)),
+      };
+    };
+    const outcome = async (/** @type {number} */ limitMs) => {
+      const deadline = Date.now() + limitMs;
+      for (;;) {
+        await settle(400, 3000);
+        const { shows, busy, error } = look();
+        if (!busy && error) return { status: 'rejected', message: `The page said: ${error}` };
+        if (!busy && (shows || holds())) return { status: 'attached', file: name, shows };
+        if (Date.now() > deadline && !busy) return undefined;
+        if (Date.now() > deadline + ACCEPT_WAIT_MS) return undefined;
+        await sleep(200);
+      }
+    };
+
+    let result;
+    if (input) {
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      result = await outcome(4000);
+    }
+    const dropsToo = !input || DROP_WORDS.test(allText(area));
+    if (dropsToo && (!result || (result.status === 'attached' && !result.shows))) {
+      drop(element, transfer);
+      result = (await outcome(4000)) ?? result;
+    }
+    if (!result) {
+      return { status: 'not_confirmed', message: "The page doesn't show the résumé. Read the form again, and ask the Applicant to attach it if it's still missing." };
+    }
+    if (result.status === 'attached') accepted.set(id, { element, areas, entry: { ...entry, file: name } });
+    return { status: result.status, message: result.message, file: result.file };
+  };
+
+  form.fillers.push({
+    matches: (/** @type {Element} */ element) => Boolean(inputOf(element)),
+    fill: async () => ({ status: 'not_understood', message: 'This is an upload. Use attach_resume to add the résumé.' }),
+  });
+})();

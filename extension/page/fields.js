@@ -1,0 +1,412 @@
+/** Finds the questions on a page and describes them. */
+(() => {
+  const form = globalThis.__form;
+  if (form.sections.fields) return;
+  const { clean, shown, nameOf, isError, lines, textOf, targets, partIn, choiceIn, innerText, boxOf, idOf } = form;
+
+  /**
+   * One question. `element` stands for it; `controls` are all the parts that answer it.
+   *
+   * kind: text, rich (an editable area), date, parts (a date with a box for each part), select, list (a custom dropdown),
+   * toggles (choices shown on the page), check (one checkbox), or file, which is
+   * only here so its text isn't mistaken for another question's.
+   *
+   * @typedef {{
+   *   id: string, kind: string, type: string, element: any, controls: any[], multi: boolean,
+   *   label: string, required: boolean, description?: string, error?: string,
+   * }} Field
+   */
+
+  const TEXT_TYPES = ['text', 'email', 'tel', 'url', 'number', 'search', 'range', ''];
+  const DATE_FORMATS = /** @type {Record<string, string>} */ ({
+    date: 'YYYY-MM-DD', month: 'YYYY-MM', week: 'YYYY-Www', time: 'HH:MM', 'datetime-local': 'YYYY-MM-DDTHH:MM',
+  });
+  const CANDIDATES =
+    'input, textarea, select, button, [role="button"], [role="combobox"], [role="radio"], [role="checkbox"], [role="switch"], [contenteditable=""], [contenteditable="true"]';
+  const STAR = /\s*(?:[*✱＊]|\(required\))\s*$/i;
+  const SUGGESTS = /dropdown|autocomplete|typeahead|suggest|pac-target/i;
+
+  /** CAPTCHAs are for the Applicant, so their frames have no questions. */
+  const isCaptcha =
+    /(^|\.)(hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|arkoselabs\.com)$/.test(location.hostname) ||
+    location.pathname.startsWith('/recaptcha/');
+
+  const labelsOf = (/** @type {any} */ element) => /** @type {Element[]} */ ([...(element.labels ?? [])]);
+
+  /**
+   * An element's aria-label, unless it only repeats the answer. Workday names a dropdown
+   * "Select One Required", then "Yes Required", and puts the question in the legend.
+   */
+  const ariaLabel = (/** @type {Element | null} */ element) => {
+    const label = clean(element?.getAttribute('aria-label'));
+    if (!element?.matches('button[aria-haspopup]')) return label;
+    return label.replace(/\s*Required$/, '') === textOf(element) ? '' : label;
+  };
+
+  const dateFormat = (/** @type {HTMLInputElement} */ element) => {
+    const input = boxOf(element);
+    if (DATE_FORMATS[input.type]) return DATE_FORMATS[input.type];
+    const hint = input.placeholder.toUpperCase().trim();
+    if (/^(MM|DD|YYYY)([-/. ])(MM|DD|YYYY)\2(MM|DD|YYYY)$/.test(hint)) return hint;
+    return /date-?picker/i.test(nameOf(input)) || /date-?picker/.test(element.localName) || input.closest('.react-datepicker-wrapper') ? 'MM/DD/YYYY' : undefined;
+  };
+
+  const PARTS = /** @type {Record<string, string>} */ ({ Year: 'YYYY', Month: 'MM', Day: 'DD' });
+  /**
+   * Which part of a date a box holds. Workday gives each part its own box, shrinks that box to
+   * nothing and shows its text beside it, so it would look hidden.
+   */
+  const datePart = (/** @type {Element} */ element) =>
+    PARTS[/^dateSection(Year|Month|Day)-input$/.exec(element.getAttribute('data-automation-id') ?? '')?.[1] ?? ''];
+  const dateBox = (/** @type {Element} */ element) => element.closest('[data-automation-id="dateInputWrapper"], [role="group"]') ?? element.parentElement;
+  /** The parts a date asks for, such as YYYY-MM. */
+  const partsFormat = (/** @type {Element[]} */ controls) => ['YYYY', 'MM', 'DD'].filter((part) => controls.some((control) => datePart(control) === part)).join('-');
+
+  /** A plain text box with a suggestion list built around it. */
+  const suggests = (/** @type {HTMLInputElement} */ input) => {
+    if (['tel', 'email'].includes(input.type)) return false;
+    if (SUGGESTS.test(input.className)) return true;
+    return [...(input.parentElement?.children ?? [])].some(
+      (other) => other !== input && SUGGESTS.test(nameOf(other)) && !other.querySelector('input, select, textarea'),
+    );
+  };
+
+  /** What part an element plays in a question, if any. */
+  const kindOf = (/** @type {any} */ element) => {
+    if (element.type === 'file') return 'file';
+    if (element.getAttribute('aria-hidden') === 'true') return undefined;
+    if (datePart(element)) return element.parentElement && shown(element.parentElement) ? 'parts' : undefined;
+    // Workday's lists have a radio button or checkbox in each option.
+    if (element.closest('[role="option"], [data-automation-id="activeListContainer"]')) return undefined;
+    const part = partIn(element);
+    if (part) return !shown(element) ? undefined : part.kind === 'text' && dateFormat(element) ? 'date' : part.kind;
+    const role = element.getAttribute('role');
+    const native = element instanceof HTMLInputElement ? element.type : '';
+    if (['radio', 'checkbox'].includes(native) || ['radio', 'checkbox', 'switch'].includes(role)) {
+      return shown(element) || labelsOf(element).some(shown) ? (native === 'radio' || role === 'radio' ? 'radio' : 'checkbox') : undefined;
+    }
+    const isInput = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+    const isList =
+      (isInput && element.dataset.uxiWidgetType === 'selectinput') ||
+      (role === 'combobox' && (isInput || !element.querySelector('input'))) ||
+      (isInput && (/list|both/.test(element.getAttribute('aria-autocomplete') ?? '') || element.parentElement?.closest('[role="combobox"]'))) ||
+      (element.getAttribute('aria-haspopup') === 'listbox' && element.tabIndex >= 0 && !isInput);
+    if (isList) {
+      // Some lists shrink or hide the box itself, so look at what surrounds it.
+      let node = element;
+      for (let up = 0; up < 4 && node; up++, node = node.parentElement) if (shown(node)) return 'list';
+      return undefined;
+    }
+    if (!shown(element)) return undefined;
+    if (element instanceof HTMLSelectElement) return 'select';
+    if (element instanceof HTMLTextAreaElement) return 'text';
+    if (element instanceof HTMLInputElement) {
+      if (dateFormat(element)) return 'date';
+      if (!TEXT_TYPES.includes(element.getAttribute('type')?.toLowerCase() ?? '')) return undefined;
+      return suggests(element) ? 'list' : 'text';
+    }
+    if (element.isContentEditable) return 'rich';
+    const pressable = element.hasAttribute('aria-pressed') || /^(yes|no)$/i.test(clean(element.textContent));
+    return pressable && clean(element.textContent) && !element.closest('[role="toolbar"]') ? 'press' : undefined;
+  };
+
+  const AGREES = /^(yes|agree|i agree|accept|i accept|acknowledge|i acknowledge|confirm|i confirm|i understand)[.!]?$/i;
+  const GROUP = 'fieldset, [role="group"], [role="radiogroup"]';
+
+  /**
+   * Checkboxes the page doesn't group, but that share a box with a question at the top.
+   * @param {any} element @param {any[]} alike @param {Map<any, string>} kinds
+   */
+  const askedTogether = (element, alike, kinds) => {
+    let node = element.parentElement;
+    for (let up = 0; up < 4 && node && !node.matches('form, main, body'); up++, node = node.parentElement) {
+      const inside = [...kinds.keys()].filter((other) => node.contains(other));
+      if (inside.some((other) => !alike.includes(other))) break;
+      if (inside.length < 2) continue;
+      const parts = inside.flatMap((other) => [other, ...labelsOf(other)]);
+      const above = lines(node, (/** @type {Element} */ part) => (parts.includes(part) ? 'own' : undefined));
+      const end = above.findIndex((/** @type {any} */ line) => line.mark);
+      if (above.slice(0, end).some((/** @type {any} */ line) => /[?:]$/.test(line.text.replace(STAR, '')))) return inside;
+    }
+    return [element];
+  };
+
+  /**
+   * Radio buttons that nothing ties together, except sitting in the same small part of the page.
+   * @param {any} element @param {any[]} alike @param {Map<any, string>} kinds
+   */
+  const besides = (element, alike, kinds) => {
+    let node = element.parentElement;
+    for (let up = 0; up < 4 && node && !node.matches('form, main, body'); up++, node = node.parentElement) {
+      const inside = [...kinds.keys()].filter((other) => node.contains(other));
+      if (inside.length > 1) return inside.every((other) => alike.includes(other) && !other.name) ? inside : [element];
+    }
+    return [element];
+  };
+
+  /** The controls on the page, gathered into questions. @returns {{kind: string, multi: boolean, controls: any[]}[]} */
+  const gather = () => {
+    /** @type {Map<any, string>} */
+    const kinds = new Map();
+    for (const element of document.querySelectorAll('*')) {
+      if (!element.matches(CANDIDATES) && !partIn(element)) continue;
+      const kind = kindOf(element);
+      if (kind) kinds.set(element, kind);
+    }
+    const taken = new Set();
+    const questions = [];
+    for (const [element, kind] of kinds) {
+      if (taken.has(element)) continue;
+      const alike = [...kinds].filter((entry) => entry[1] === kind && !taken.has(entry[0])).map((entry) => entry[0]);
+      let controls = [element];
+      if (kind === 'radio' || kind === 'checkbox') {
+        const group = element.closest(GROUP);
+        // Ashby names a box after its answer, so boxes for separate questions can all be called "Yes".
+        const set = kind === 'checkbox' ? element.closest('fieldset') : null;
+        const named = element.name ? alike.filter((other) => other.name === element.name && other.form === element.form && (kind === 'radio' || other.closest('fieldset') === set)) : [];
+        if (named.length > 1) controls = named;
+        else if (group && [...kinds].every(([other, type]) => type === kind || !group.contains(other))) {
+          controls = alike.filter((other) => group.contains(other));
+        } else controls = (kind === 'checkbox' ? askedTogether : besides)(element, alike, kinds);
+      } else if (kind === 'parts') {
+        controls = alike.filter((other) => dateBox(other) === dateBox(element));
+      } else if (kind === 'press') {
+        let node = element.parentElement;
+        for (let up = 0; up < 3 && node && controls.length < 2; up++, node = node.parentElement) {
+          controls = alike.filter((other) => node.contains(other));
+          // Any checkbox in there is where the page keeps the answer.
+          if (controls.length > 1) node.querySelectorAll('input').forEach((/** @type {any} */ input) => taken.add(input));
+        }
+        if (controls.length < 2) continue;
+      }
+      controls.forEach((control) => taken.add(control));
+      // A lone box that only says "Yes" needs the question above it.
+      const single = kind === 'checkbox' && controls.length === 1 && !(element.closest('fieldset') && AGREES.test(choiceText(element)));
+      questions.push({
+        kind: single ? 'check' : ['radio', 'checkbox', 'press'].includes(kind) ? 'toggles' : kind,
+        multi: kind === 'checkbox' && !single,
+        controls,
+      });
+    }
+    return questions;
+  };
+
+  /** What a choice says. */
+  const choiceText = (/** @type {any} */ control) => {
+    const labels = clean(labelsOf(control).map(textOf).join(' '));
+    const named = clean(targets(control, 'aria-labelledby').map(textOf).join(' ')) || clean(control.getAttribute('aria-label'));
+    if (labels || named) return labels || named;
+    if (!(control instanceof HTMLInputElement)) {
+      const inner = choiceIn(control);
+      return textOf(control) || clean(control.getAttribute('label')) || clean(inner?.getAttribute('aria-label')) || innerText(control) || (inner ? innerText(inner) : '');
+    }
+    let text = '';
+    for (let next = control.nextSibling; next && !(next instanceof HTMLInputElement); next = next.nextSibling) text += next.textContent;
+    return clean(text) || control.value;
+  };
+
+  const isOn = (/** @type {any} */ element) => {
+    const control = choiceIn(element) ?? element;
+    if (control instanceof HTMLInputElement) return control.checked;
+    for (const name of ['aria-checked', 'aria-pressed', 'aria-selected']) {
+      if (control.hasAttribute(name)) return control.getAttribute(name) === 'true';
+    }
+    return /(^|[-_\s])(active|selected|checked)([-_\s]|$)/i.test(nameOf(control));
+  };
+
+  /** Splits the text above an answer into the question and any help below it. @param {string[]} above */
+  const split = (above) => {
+    /** @type {string[]} */
+    const parts = [];
+    for (const text of above) {
+      if (/^[*✱＊]$/.test(text) && parts.length) parts[parts.length - 1] += ` ${text}`;
+      else parts.push(text);
+    }
+    let index = parts.findIndex((text) => /[?:]\s*$/.test(text.replace(STAR, '')) || STAR.test(text));
+    // A long run of text is the page's introduction, so the question is what comes last.
+    if (index < 0) index = parts.length > 3 ? parts.length - 1 : 0;
+    return { label: parts[index] ?? '', help: parts.slice(index + 1).join(' ') };
+  };
+
+  /**
+   * Describes each question: its label, help text, error and whether it's required.
+   * @returns {Field[]}
+   */
+  const scan = () => {
+    if (isCaptcha || (window !== top && (innerWidth < 10 || innerHeight < 10))) return [];
+    const questions = gather();
+    /** Which question each control, and each choice's label, belongs to. @type {Map<Element, number>} */
+    const owner = new Map();
+    questions.forEach(({ controls }, index) => {
+      for (const control of controls) for (const part of [control, ...labelsOf(control)]) owner.set(part, index);
+    });
+    const allControls = questions.flatMap(({ controls }, index) => controls.map((control) => ({ control, index })));
+
+    const described = questions.map(({ kind, multi, controls }, index) => {
+      const element = controls[0];
+      const isGroup = kind === 'toggles';
+      const contains = (/** @type {Element} */ node) => controls.every((control) => node.contains(control));
+      const isAlone = (/** @type {Element} */ node) => allControls.every((other) => other.index === index || !node.contains(other.control));
+      const mark = (/** @type {Element} */ node) => {
+        const holder = owner.get(node);
+        if (holder === undefined) return node.localName.includes('-') && form.uploadIn(node) ? 'other' : undefined;
+        if (holder !== index) return ['toggles', 'check'].includes(questions[holder].kind) && node.matches('input') && !labelsOf(node).length ? 'other choice' : 'other';
+        return isGroup || controls.includes(node) ? 'own' : undefined;
+      };
+
+      /** Text in a node before the answer, and after it when nothing else is in there. */
+      const around = (/** @type {Element} */ node) => {
+        /** @type {string[]} */
+        const above = [];
+        /** @type {string[]} */
+        const below = [];
+        let reached = false;
+        let choice = false;
+        for (const line of lines(node, mark)) {
+          // The text after an unlabelled radio button is what that button says.
+          const skip = choice && !line.mark;
+          choice = line.mark === 'other choice';
+          if (skip) continue;
+          if (line.mark === 'own') reached = true;
+          else if (line.mark && !reached) above.length = 0;
+          else if (line.mark) return { above, below: [] };
+          else (reached ? below : above).push(line.text ?? '');
+        }
+        return { above, below };
+      };
+
+      // The widest part of the page that holds only this question.
+      let box = element.parentElement;
+      while (!contains(box)) box = box.parentElement;
+      const nearest = box;
+      while (box.parentElement && !box.matches('form, main, body') && !box.parentElement.matches('form, main, body') && isAlone(box.parentElement)) {
+        box = box.parentElement;
+      }
+
+      const group = isGroup ? element.closest(GROUP) : null;
+      const named = isGroup ? (group && contains(group) && isAlone(group) ? group : null) : kind === 'parts' ? dateBox(element) : element;
+      const labels = isGroup ? [] : labelsOf(element);
+      let raw = named ? clean(targets(named, 'aria-labelledby').filter((/** @type {Element} */ node) => node !== element && !(kind === 'parts' && node.getAttribute('aria-hidden') === 'true')).map((/** @type {Element} */ node) => textOf(node) || node.textContent).join(' ')) : '';
+      raw ||= clean(
+        labels
+          .map((label) => {
+            if (!label.contains(element) || kind === 'check') return textOf(label);
+            const { above, below } = around(label);
+            return (above.length ? above : below).join(' ');
+          })
+          .join(' '),
+      );
+      if (kind === 'check') raw ||= choiceText(element);
+      raw ||= ariaLabel(named);
+      const fieldset = isGroup ? null : element.closest('fieldset');
+      const legend = fieldset && isAlone(fieldset) ? fieldset.querySelector('legend') : null;
+      if (legend) raw ||= textOf(legend);
+      if (kind === 'parts') raw ||= [...(element.closest('[data-automation-id^="formField"]')?.querySelectorAll('label, legend') ?? [])].map(textOf).find(Boolean) ?? '';
+      const part = partIn(element);
+      if (part && !isGroup) raw ||= part.label;
+
+      let help = '';
+      if (raw && !isGroup) {
+        // Help sits between the label and the answer, or just after it.
+        const label = labels[0] ?? targets(element, 'aria-labelledby')[0];
+        if (label && box.contains(label) && !label.contains(element)) {
+          const { above, below } = around(box);
+          const start = above.findIndex((text) => raw.startsWith(text.replace(STAR, '')) || text.startsWith(raw.replace(STAR, '')));
+          help = [...(start < 0 ? [] : above.slice(start + 1).filter((text) => !raw.includes(text))), ...below].join(' ');
+        }
+      } else {
+        for (let node = nearest; node && node !== document.documentElement; node = node.parentElement) {
+          const { above } = around(node);
+          if (above.length) {
+            const found = split(above);
+            help = raw && !raw.startsWith(found.label.replace(STAR, '')) ? '' : found.help;
+            raw ||= found.label;
+            break;
+          }
+          if (!isAlone(node)) break;
+        }
+      }
+      raw ||= clean(boxOf(element).placeholder) || element.name || '';
+      // Some pages put the word "Required" in its own element, right after the question.
+      const tagged = /\S\s*\(?required\)?$/i.test(raw) && [...labels, ...targets(named ?? element, 'aria-labelledby'), ...box.querySelectorAll('label, legend')]
+        .some((node) => [...node.querySelectorAll('*')].some((/** @type {Element} */ inner) => !inner.childElementCount && /^\(?required\)?$/i.test(clean(inner.textContent))));
+      if (tagged) raw = raw.replace(/\s*\(?required\)?$/i, '');
+
+      const notes = targets(named ?? element, 'aria-describedby');
+      const noted = notes.filter((/** @type {Element} */ node) => !isError(node) && !/placeholder/i.test(node.id) && node.getAttribute('role') !== 'alert');
+      const description = clean(noted.map((/** @type {Element} */ node) => node.textContent).join(' ')) || help;
+
+      const invalid = [named, ...controls].some((node) => node?.getAttribute('aria-invalid') === 'true');
+      const complaints = [
+        ...targets(element, 'aria-errormessage'),
+        ...notes.filter((/** @type {Element} */ node) => !noted.includes(node)),
+        ...[...box.querySelectorAll('[role="alert"], [class*="error" i], [data-automation-id="inputAlert"][id^="error"]')].filter((node) => !controls.some((control) => node.contains(control) || control.contains(node))),
+      ];
+      const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find(Boolean);
+      const refused = ['text', 'date'].includes(kind) && boxOf(element).value && !boxOf(element).validity?.valid ? boxOf(element).validationMessage : '';
+
+      const starred = [...labels, ...targets(named ?? element, 'aria-labelledby'), ...(isGroup || !labels.length ? box.querySelectorAll('label, legend') : [])]
+        .filter((node) => !isGroup || !owner.has(node))
+        .some((node) => /[*✱＊]/.test(getComputedStyle(node, '::after').content + getComputedStyle(node, '::before').content));
+
+      let type = /** @type {Record<string, string>} */ ({ list: 'choice', picker: 'choice', select: 'choice', check: 'checkbox', rich: 'long_text', parts: 'date' })[kind] ?? kind;
+      if (boxOf(element) instanceof HTMLTextAreaElement && kind === 'text') type = 'long_text';
+      if (kind === 'toggles') {
+        const choices = controls.map((control) => choiceText(control).toLowerCase()).sort().join();
+        type = multi ? 'multi_choice' : choices === 'no,yes' ? 'yes_no' : 'choice';
+      }
+      const isMulti = multi || element.multiple === true || part?.list?.getAttribute('aria-multiselectable') === 'true';
+      return {
+        kind, element, controls,
+        multi: isMulti,
+        type: isMulti ? 'multi_choice' : type,
+        // Some pages add this once the question has been missed. The question, and its id, stay the same.
+        label: raw.replace(STAR, '').replace(/^[*✱＊]\s*/, '').replace(/(?<=\S)\s+is required\.?$/i, ''),
+        required: starred || tagged || (element.matches('button[aria-haspopup]') && /\bRequired$/.test(clean(element.getAttribute('aria-label')))) || STAR.test(raw) || /\S\s+is required\.?$/i.test(raw.replace(STAR, '')) || [part && element, named].some((node) => node?.localName.includes('-') && node.hasAttribute('required')) || [named, part?.control, part?.list, ...controls].some((node) => node?.required || node?.getAttribute('aria-required') === 'true'),
+        description: (kind === 'parts' ? clean(`${description} Use ${partsFormat(controls)}.`) : kind === 'date' && !['date', 'text'].includes(boxOf(element).type) ? clean(`${description} Use ${dateFormat(element)}.`) : description).slice(0, 600) || undefined,
+        error: complaint ?? (refused || (invalid ? 'Not accepted' : undefined)),
+      };
+    });
+
+    /** @type {Map<string, number>} */
+    const counts = new Map();
+    const keys = described.map(({ kind, label }) => `${kind === 'file' ? 'file ' : ''}${label}`);
+    /** @type {Map<string, number>} */
+    const totals = new Map();
+    for (const name of keys) totals.set(name, (totals.get(name) ?? 0) + 1);
+    return described.flatMap((field, index) => {
+      if (field.kind === 'file') return [];
+      const name = keys[index];
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+      return [{ ...field, id: idOf(field.element, name, `${counts.get(name)} of ${totals.get(name)}`) }];
+    });
+  };
+
+  const fieldOf = (/** @type {Element} */ element) => scan().find((field) => field.element === element);
+
+  form.finders.push(scan);
+  Object.assign(form, { scan, fieldOf, choiceText, isOn, dateFormat, datePart, partsFormat });
+
+  const SHOWN_OPTIONS = 100;
+  /** Long lists are cut short, with the full count alongside. */
+  form.listed = (/** @type {string[] | undefined} */ options) =>
+    options && options.length > SHOWN_OPTIONS
+      ? { options: options.slice(0, SHOWN_OPTIONS), optionsTotal: options.length }
+      : { options };
+
+  /** Every question as it stands. It leaves dropdowns closed, so it's safe at any moment. */
+  form.questions = () =>
+    scan().map((field) => {
+      const { id, label, type, required, description, error } = field;
+      return {
+        id, label, type: form.typeOf(field) ?? type, required, value: form.valueOf(field),
+        ...form.listed(form.optionsOf(field)), description, error,
+      };
+    });
+
+  form.sections.fields = async () => {
+    // Looking inside a dropdown can make the page redraw, so finish that before describing anything.
+    await form.lookInside(scan());
+    return form.questions();
+  };
+})();

@@ -1,0 +1,398 @@
+/**
+ * Reads and presses the buttons on a page, and says whether it holds an
+ * Application Form or a confirmation.
+ *
+ * A frame can't see the others, so some kinds here are provisional: 'apply' and
+ * 'finish' mean submit only beside an Application Form. `settleKinds` in
+ * extension/shared/submission.js decides those once every frame has answered.
+ */
+(() => {
+  const form = globalThis.__form;
+  if (form.sections.buttons) return;
+  const { clean, visible, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
+
+  const BUTTONS = 'button, input[type=submit], input[type=button], input[type=image], input[type=reset], a[href], a[onclick], [role=button], [onclick][class*=btn i], [onclick][class*=button i]';
+  const PAGE_CHROME = 'nav, footer, [role=navigation], [role=contentinfo], [role=search], [id*=cookie i], [class*=cookie i], [id*=onetrust i]';
+  const WIDGET = '[aria-haspopup], [aria-expanded], [aria-pressed], [role=combobox] *, [role=listbox] *, [role=radiogroup] *, [role=grid] *';
+  const MAX_LABEL = 80;
+
+  const SUBMITS = /\bsubmit(s|ting)?\b|\bsend (in )?(my |your |the |this )?application\b/i;
+  /** Things that sound like submitting or moving on, but aren't. */
+  const HARMLESS = /\bskip to (the )?(main|content|navigation)\b|\b(next|previous) (month|year|week|day|slide|image|photo)\b|\b(share|copy|print|save) (this |the )?(job|link|page)\b|\bjob alerts?\b|\b(later|draft)\b|\b(re)?send\b.*\b(code|link)\b|\bresend\b.*\b(verification|activation|confirmation)\b/i;
+  /** These may fill in the form or send it, and there's no telling which. */
+  const UNCLEAR = /\bapply\b.*\b(with|using|via)\b|\b(retry|try again|resend(?!.*\b(verification|activation|confirmation|code|link)\b))\b/i;
+
+  /** Closest to submitting first, so a button that could mean two things is taken for the riskier one. @type {[string, RegExp][]} */
+  const KINDS = [
+    ['finish', /\b(finish|finali[sz]e|complete|confirm|done|send|i agree)\b/i],
+    ['apply', /\bapply(ing)?\b/i],
+    ['start', /\bget started\b|\b(start|begin|continue|resume|go to)\b.*\bapplication\b/i],
+    ['sign_in', /\b(sign|log)[ -]?(in|on|up)\b|\b(create|register)( an?| your| my| new)* account\b|^register\b/i],
+    ['next', /\b(next|continue|proceed|review|skip)\b/i],
+    ['back', /^\W*(go )?back\b|\bprevious\b|^\W*prev\b/i],
+    ['add', /\badd\b|\banother\b/i],
+    ['other', /^\W*(attach|upload|browse|choose|select|enter manually|remove|delete|edit|clear|reset|close|cancel|dismiss|show|hide|view|open|expand|collapse|menu|search|help|privacy|terms|language|share|copy|print|locate|save|preview|download|replace)\b|\b(dropbox|google drive|onedrive)\b/i],
+  ];
+  const RISK = ['submit', 'finish', 'apply', 'start', 'sign_in', 'next', 'back', 'add', 'unknown', 'other'];
+
+  /** @param {string} name */
+  const kindOf = (name) => {
+    if (SUBMITS.test(name)) return 'submit';
+    if (name.length > MAX_LABEL || UNCLEAR.test(name)) return 'unknown';
+    if (HARMLESS.test(name) || /^[▾▼⌄▴▲⌃]$/.test(name)) return 'other';
+    return KINDS.find(([, words]) => words.test(name))?.[0] ?? 'unknown';
+  };
+
+  /** Everything a person or a screen reader could take the button to mean. @param {Element} element */
+  const namesOf = (element) => {
+    const input = element instanceof HTMLInputElement ? element.value || element.alt : '';
+    const seen = buttonText(element);
+    const image = element.querySelector('img[alt], svg title');
+    return [seen, clean(input), referenced(element, 'aria-labelledby'), clean(element.getAttribute('aria-label')), clean(buttonIn(element)?.getAttribute('aria-label')), clean(element.getAttribute('title')), clean(image?.getAttribute('alt') ?? image?.textContent)].filter(Boolean);
+  };
+
+  const ownerForm = (/** @type {Element} */ element) =>
+    /** @type {HTMLFormElement | null} */ (/** @type {any} */ (element).form ?? element.closest('form'));
+
+  /** Whether pressing it sends its <form>, whatever it says. @param {Element} element */
+  const sendsForm = (element) =>
+    buttonIn(element) ? Boolean(ownerForm(element)) && [element, buttonIn(element)].some((part) => [...part.attributes].some(({ name, value }) => /type$/.test(name) && value === 'submit'))
+    : Boolean(ownerForm(element)) && /** @type {any} */ (element).form !== undefined && ['submit', 'image'].includes(/** @type {any} */ (element).type);
+
+  const goesToPage = (/** @type {Element} */ element) =>
+    element instanceof HTMLAnchorElement && /^https?:$/.test(element.protocol) && !(element.getAttribute('href') ?? '#').startsWith('#');
+
+  // Whether this is an Application Form
+
+  const IGNORED_INPUTS = ['hidden', 'submit', 'button', 'image', 'reset', 'password', 'search'];
+  const SEARCHES = /\b(search|keywords?|filter|sort)\b/i;
+  const JOB_FILTER = /^(all |any |select |by )*(departments?|locations?|teams?|offices?|categor(y|ies)|job types?|language|work ?type|employment type|countr(y|ies))\b/i;
+
+  const nameOf = (/** @type {Element} */ control) =>
+    clean([control.getAttribute('aria-label'), control.getAttribute('placeholder'), control.getAttribute('name'), control.id, ...[.../** @type {any} */ (control).labels ?? []].map((label) => label.textContent)].join(' '));
+
+  /** The controls that ask the Applicant something. */
+  const questions = () => {
+    const controls = [...document.querySelectorAll('input, select, textarea, [role=combobox]:not(input), [contenteditable=true]')].filter((control) => {
+      const type = control instanceof HTMLInputElement ? control.type : '';
+      if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME)) return false;
+      if (type !== 'file' && !visible(control) && !['radio', 'checkbox'].includes(type)) return false;
+      if (['radio', 'checkbox'].includes(type) && !visible(control.parentElement ?? control)) return false;
+      return !SEARCHES.test(nameOf(control).replace(/[_-]/g, ' '));
+    });
+    return controls.filter((control) => {
+      const own = ownerForm(control);
+      const beside = own ? controls.filter((other) => ownerForm(other) === own) : controls;
+      const long = beside.some((other) => other.matches('textarea, input[type=file]'));
+      // Signing in and signing up for emails aren't applying.
+      if (own?.querySelector('input[type=password]') && beside.length <= 3 && !long) return false;
+      const isEmail = beside.length === 1 && (/** @type {any} */ (control).type === 'email' || /\be-?mail\b/i.test(nameOf(control)));
+      if (isEmail && /\b(subscribe|newsletter|alerts?|notify|sign up|stay in touch|join)\b/i.test(`${own?.textContent ?? ''} ${nameOf(control).replace(/[_-]/g, ' ')} ${[...(/** @type {any} */ (control).labels ?? [])].map((label) => label.textContent).join(' ')}`)) return false;
+      return !(control.matches('select, [role=combobox]') && JOB_FILTER.test(nameOf(control)));
+    });
+  };
+
+  const seenText = () => (document.body?.innerText ?? '').slice(0, 40_000);
+
+  const REVIEWING = /\breview\b.*\b(application|answers|details|information|submit)\b/i;
+  const isReview = () => [...document.querySelectorAll('h1, h2, h3, legend')].some((heading) => visible(heading) && REVIEWING.test(clean(heading.textContent)));
+
+  /** Whether the page says there's nothing after this step. */
+  const isLastStep = () => {
+    const steps = [...seenText().matchAll(/(\bcurrent\s+)?\b(?:step|page|section|part)\s+(\d+)\s*(?:of|\/)\s*(\d+)/gi)];
+    // A page can list every step, and mark the one it's on.
+    const current = steps.filter(([, mark]) => mark);
+    // Without that mark there's no telling, so a last step anywhere on the page counts.
+    if ((current.length ? current : steps).some(([, , now, total]) => now === total)) return true;
+    for (const current of document.querySelectorAll('[aria-current=step]')) {
+      const item = current.closest('li') ?? current;
+      const steps = [...(item.parentElement?.children ?? [])].filter((other) => other.tagName === item.tagName);
+      if (steps.length > 1 && steps.at(-1) === item) return true;
+    }
+    return [...document.querySelectorAll('progress, [role=progressbar]')].some((bar) => {
+      const now = Number(bar.getAttribute('value') ?? bar.getAttribute('aria-valuenow') ?? NaN);
+      return visible(bar) && !bar.closest('[class*=upload i], [class*=file i]') && now > 0 && now >= Number(bar.getAttribute('max') ?? bar.getAttribute('aria-valuemax') ?? 100);
+    });
+  };
+
+  /** Whether a button that says "Continue" may really be the last one. @param {Element} element */
+  const mayBeFinal = (element) => {
+    const { id, name, formAction } = /** @type {any} */ (element);
+    const marks = [id, name, ...Object.values(/** @type {HTMLElement} */ (element).dataset ?? {})].join(' ');
+    const own = ownerForm(element);
+    const action = sendsForm(element) ? (element.hasAttribute('formaction') ? formAction : own?.getAttribute('action')) : '';
+    const promise = /\bby (clicking|pressing|selecting|continuing)\b.{0,80}\b(submit|apply)/i;
+    return (
+      /submit[-_ ]?app|final/i.test(marks) ||
+      /\/submit\/?$/i.test(String(action ?? '').split(/[?#]/)[0]) ||
+      promise.test(clean((own ?? element.parentElement)?.innerText)) ||
+      isReview() ||
+      isLastStep()
+    );
+  };
+
+  /** Whether "Send" here sends the Applicant a code, in a part of the page that asks for nothing but where to. @param {Element} element */
+  const sendsCode = (element) => {
+    let node = element.parentElement;
+    for (let up = 0; up < 5 && node && !node.matches('main, body'); up++, node = node.parentElement) {
+      const asksMore = [...node.querySelectorAll('input, select, textarea, [contenteditable=true]')].some((control) => visible(control) && !control.matches('[type=radio], [type=checkbox], [type=hidden]'));
+      if (asksMore) return false;
+      const isChoosing = [...node.querySelectorAll('*')].some((part) => part.matches('[type=radio], [role=radio]') || choiceIn(part));
+      if (!isChoosing) continue;
+      const words = clean(/** @type {HTMLElement} */ (node).innerText);
+      if (/\b(receive|get|send|deliver)\b.{0,40}\b(verification|security|confirmation|one[- ]time|access) (code|passcode)\b/i.test(words)) return words.length < 500;
+    }
+    return false;
+  };
+
+  /** @param {Element} element */
+  const describe = (element) => {
+    const names = namesOf(element);
+    const kinds = names.map(kindOf);
+    let kind = RISK.find((candidate) => kinds.includes(candidate)) ?? 'unknown';
+    if (kind === 'unknown' && names.length && element.matches(WIDGET) && !sendsForm(element)) kind = 'other';
+    if ((kind === 'next' || kind === 'start') && mayBeFinal(element)) kind = 'unknown';
+    // "Please confirm your status: Select One" is a question, whatever its label sounds like.
+    const opensList = element.matches('[aria-haspopup=listbox]') && !sendsForm(element) && kind !== 'submit';
+    if (opensList) kind = 'other';
+    const isCode = kind === 'finish' && names.every((name) => /^send$/i.test(name)) && sendsCode(element);
+    if (isCode) kind = 'other';
+    const doubtful = !isCode && sendsForm(element) && kind === 'other' && !/\b(save|cancel|reset|close)\b/i.test(names.join(' '));
+    return {
+      id: idOf(element),
+      label: (names[0] ?? '').slice(0, MAX_LABEL) || 'Button with no name',
+      kind: doubtful ? 'unknown' : kind,
+      disabled: [element, buttonIn(element)].some((part) => part?.matches(':disabled, [disabled], [aria-disabled=true]')) || undefined,
+      sends: sendsForm(element),
+      link: goesToPage(element),
+    };
+  };
+
+  /** Yes and No are answers to a question, unless a dialog is asking. @param {Element} element @param {string} label */
+  const isAnswer = (element, label) => /^(yes|no)$/i.test(label) && !element.closest('dialog, [role=dialog], [role=alertdialog]');
+
+  form.sections.buttons = () =>
+    /** @type {Element[]} */ (buttonsWithin(document, BUTTONS))
+      .filter((element) => visible(element) && !isCovered(element) && !element.parentElement?.closest('button, a[href], [role=button]') && !element.matches('[role=option], [role=combobox], [role=radio], [role=checkbox], [role=switch]'))
+      .map((element) => ({ element, item: describe(element) }))
+      .filter(({ element, item: { kind, label, sends } }) => {
+        // The calendar beside a date only offers another way to fill that date.
+        if (isAnswer(element, label) || element.matches('[data-automation-id="dateIcon"]')) return false;
+        const unclear = kind === 'other' || kind === 'unknown';
+        if (element.closest(PAGE_CHROME)) return !unclear && kind !== 'sign_in' && kind !== 'add' && kind !== 'back';
+        const isLink = element instanceof HTMLAnchorElement && !element.matches('[role=button], [class*=btn i], [class*=button i]');
+        return sends || !unclear || !isLink;
+      })
+      .map(({ item }) => item);
+
+  // What the page shows
+
+  const SENT = [
+    /\bthank(s| you)\b[^.!?\n]{0,30}\bfor (applying|submitting|(completing )?(your|the) (job )?(application|submission))\b/i,
+    /\b(application|submission|résumé|resume)\b[^.!?\n]{0,50}\b(has been|have been|was|were|is|been)\b[^.!?\n]{0,25}\b(submitted|received|sent|complete|completed)\b/i,
+    /\b(successfully (submitted|applied|sent)|(submitted|applied|sent) successfully)\b/i,
+    /\bapplication (submitted|received|sent|complete|completed|successful)\b/i,
+    /\bwe('ve|’ve| have)? (got|received) your (job )?(application|submission)\b/i,
+    /\byou('ve|’ve| have) (now |just )?(successfully )?applied\b/i,
+  ];
+  const NOT_YET = /\b(not|never|once|after|when|if|until|unless|before|will|cannot|can't|can’t|couldn't|couldn’t|unable|failed|already|almost|nearly|to be|being|draft|error)\b|\d ?%/i;
+
+  /** Sentences saying the Application was accepted. */
+  const confirmations = (text = seenText()) =>
+    text
+      .split(/\n+|(?<=[.!?])\s+/)
+      .map(clean)
+      .filter((line) => {
+        const match = SENT.map((words) => words.exec(line)).find(Boolean);
+        return match && !NOT_YET.test(line.slice(0, match.index + match[0].length));
+      });
+
+  /** The same, in a message shown over the page. A résumé being received isn't the Application being received. */
+  const inDialogs = () =>
+    [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')]
+      .filter(visible)
+      .flatMap((dialog) => confirmations(/** @type {HTMLElement} */ (dialog).innerText))
+      .filter((line) => /\bappl(y|ying|ied|ication)\b/i.test(line));
+
+  const shownErrors = () =>
+    [...document.querySelectorAll('[role=alert], [role=status], [class*=error i], [class*=invalid i], [id*=error i]')]
+      .filter((element) => visible(element) && !element.querySelector('input, select, textarea, button'))
+      .map((element) => clean(/** @type {HTMLElement} */ (element).innerText))
+      .filter((message) => message && message.length < 300);
+
+  /** Every question or upload read() found, whichever script found it. */
+  const items = () => [...form.questions(), ...form.sections.uploads()];
+
+  const loadedAt = performance.timeOrigin;
+
+  /** One entry per frame, taken out again before the Bot sees the form. */
+  form.sections.application = () => [
+    {
+      id: 'frame',
+      isApplication: questions().length > 0 || isReview(),
+      confirmations: confirmations(),
+      dialogs: inDialogs(),
+      address: location.href,
+      isBroken: !clean(seenText()) || /\b(error|went wrong|not found|expired|unavailable|sorry|denied)\b/i.test(`${document.title} ${clean(document.querySelector('h1')?.textContent)}`),
+    },
+  ];
+
+  /** What can change after a press. */
+  form.look = () => {
+    const found = items();
+    return {
+      ...form.sections.application()[0],
+      loadedAt,
+      questions: found.map((item) => `${item.id} ${item.label}`),
+      errors: found.filter((item) => item.error).map((item) => `${item.label}: ${item.error}`),
+      messages: shownErrors(),
+      empty: found.filter(isMissing).map((item) => item.id),
+      wantsCode: found.filter((item) => /\b(verification|security|confirmation|one[- ]time)\b.*\bcode\b/i.test(item.label ?? '') && !item.value).map((item) => item.id).concat(form.emptyCodes?.() ?? []),
+      sending: isSending(),
+      busy: [...document.querySelectorAll('[aria-busy=true], [class*=spinner i], [class*=loading i]')].some(visible),
+      headings: [...document.querySelectorAll('h1, h2, h3, [role=dialog], dialog[open]')].filter(visible).map((heading) => clean(heading.textContent).slice(0, 200)),
+    };
+  };
+
+  // Before submitting
+
+  const isBlank = (/** @type {any} */ value) => value === null || value === '' || (Array.isArray(value) && !value.length);
+
+  /** An undefined value means Form couldn't tell, which isn't the same as empty. @param {any} item */
+  function isMissing(item) {
+    if (!item.required) return false;
+    if (item.type === 'checkbox' && item.value === false) return true;
+    return isBlank('file' in item ? item.file : item.value);
+  }
+
+  /** What would stop this button from submitting. @param {string} id */
+  form.problems = (id) => {
+    const button = elementOf(id);
+    const own = button && ownerForm(button);
+    const belongs = (/** @type {Element | undefined} */ element) => !own || !element || !ownerForm(element) || ownerForm(element) === own;
+    const found = items();
+    /** @type {{id?: string, label: string, message: string}[]} */
+    const problems = found
+      .filter((item) => isMissing(item) && belongs(elementOf(item.id)))
+      .map(({ id: item, label }) => ({ id: item, label, message: 'This is required and still empty.' }));
+    // Chrome refuses to send a form that breaks its own rules, and only shows a bubble.
+    if (own && button && sendsForm(button) && !own.noValidate && !(/** @type {any} */ (button).formNoValidate)) {
+      for (const control of /** @type {any} */ (own.elements)) {
+        if (!control.willValidate || control.validity.valid) continue;
+        const alike = [...(/** @type {any} */ (own.elements))].filter((other) => control.name && other.name === control.name);
+        // Greenhouse marks every box in a group as required, but takes any one of them. Boxes that only share a name are separate.
+        if (control.type === 'checkbox' && control.name.endsWith('[]') && alike.length > 1 && alike.some((other) => other.checked)) continue;
+        const item = found.find(({ id: other }) => {
+          const element = /** @type {any} */ (elementOf(other));
+          return element && (element === control || element.contains(control) || (['radio', 'checkbox'].includes(control.type) && control.name && element.name === control.name));
+        });
+        if (item && problems.some((problem) => problem.id === item.id)) continue;
+        problems.push({ id: item?.id, label: item?.label ?? nameOf(control), message: control.validationMessage });
+      }
+    }
+    return problems;
+  };
+
+  /** Where a Workday job's Apply button leads once "Apply Manually" is chosen in its popup. */
+  form.applyAddress = () => {
+    const link = document.querySelector('a[data-automation-id="adventureButton"][href]');
+    if (!(link instanceof HTMLAnchorElement) || link.origin !== location.origin || !/\/job\/.+\/apply$/.test(link.pathname)) return null;
+    return `${link.origin}${link.pathname}/applyManually`;
+  };
+
+  /** How likely a button is to be the one that submits. @param {string} id */
+  form.rank = (id) => {
+    const element = elementOf(id);
+    if (!element) return -1;
+    const { kind, sends, link } = describe(element);
+    const own = ownerForm(element);
+    const asked = questions();
+    const beside = own && (!asked.length || asked.some((control) => own.contains(control)));
+    const maybeFinal = kind === 'unknown' && namesOf(element).some((name) => /\b(next|continue|proceed|review)\b/i.test(name));
+    return (kind === 'submit' ? 4 : kind === 'finish' || maybeFinal ? 2 : 0) + (sends ? 2 : 0) + (beside ? 1 : 0) - (link ? 8 : 0);
+  };
+
+  // Pressing
+
+  /** What the page may not do at the moment. Filling and small presses must never submit. */
+  const held = { until: 0, mayMove: false };
+  const isHeld = () => Date.now() < held.until;
+
+  addEventListener('submit', (event) => {
+    if (!isHeld()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  // form.submit() sends no submit event, but it does start a navigation.
+  /** @type {any} */ (globalThis).navigation?.addEventListener('navigate', (/** @type {any} */ event) => {
+    if (!isHeld() || !event.cancelable || event.hashChange || event.destination.sameDocument) return;
+    if (!held.mayMove || event.formData) event.preventDefault();
+  });
+
+  /**
+   * Runs something while the page can't send a form, and for a moment after.
+   * @template T @param {() => Promise<T> | T} run @param {boolean} [mayMove] whether the page may still go elsewhere @returns {Promise<T>}
+   */
+  const withoutSubmitting = async (run, mayMove = false) => {
+    Object.assign(held, { until: Infinity, mayMove });
+    try {
+      return await run();
+    } finally {
+      held.until = Date.now() + 300;
+    }
+  };
+
+  const click = (/** @type {HTMLElement} */ outer) => {
+    outer.scrollIntoView({ block: 'center' });
+    const element = /** @type {HTMLElement} */ (buttonIn(outer) ?? outer);
+    const options = { bubbles: true, cancelable: true, composed: true, button: 0 };
+    element.dispatchEvent(new PointerEvent('pointerdown', { ...options, pointerId: 1, isPrimary: true }));
+    element.dispatchEvent(new MouseEvent('mousedown', options));
+    element.focus();
+    element.dispatchEvent(new PointerEvent('pointerup', { ...options, pointerId: 1, isPrimary: true }));
+    element.dispatchEvent(new MouseEvent('mouseup', options));
+    // Chrome blocks new tabs that no person asked for, so the link opens in this one.
+    if (element instanceof HTMLAnchorElement && element.target && element.target !== '_self') element.target = '_self';
+    element.click();
+  };
+
+  /** The button Form last pressed, which can show that the page is still sending. @type {HTMLElement | undefined} */
+  let pressed;
+  const isSending = () =>
+    Boolean(pressed?.isConnected && (pressed.matches(':disabled, [aria-disabled=true], [aria-busy=true]') || /\b(sending|submitting|processing|loading|saving|please wait)\b/i.test(pressed.innerText)));
+
+  /**
+   * Presses a button, as long as it's still what the command read.
+   * @param {string} id @param {{label: string, kind: string, maySend: boolean}} expected
+   */
+  form.press = async (id, { label, kind, maySend }) => {
+    const element = /** @type {HTMLElement | undefined} */ (elementOf(id));
+    if (!element || !visible(element) || isCovered(element)) return 'changed';
+    const now = describe(element);
+    const isSame = now.kind === kind || kind === 'submit' || kind === 'unknown' || (kind === 'start' && now.kind === 'apply') || (kind === 'other' && now.kind === 'unknown');
+    if (now.label !== label || !isSame) return 'changed';
+    if (now.disabled) return 'disabled';
+    pressed = element;
+    if (maySend) {
+      held.until = 0;
+      click(element);
+    } else await withoutSubmitting(() => click(element), true);
+    return 'pressed';
+  };
+
+  // Filling must never submit: an Enter key or a page that sends itself would skip Auto-submit.
+  const { fill, attachFile } = form;
+  form.fill = async (/** @type {string} */ id, /** @type {any} */ value) => {
+    const element = elementOf(id);
+    if (element && (element.matches(BUTTONS) || buttonIn(element))) {
+      const isField = form.questions().some((/** @type {any} */ field) => field.id === id);
+      if (!isField || ['submit', 'apply', 'finish'].includes(describe(element).kind)) {
+        return { status: 'not_understood', message: "That's a button, not a question. Use press_button or submit_application." };
+      }
+    }
+    return withoutSubmitting(() => fill(id, value));
+  };
+  const search = form.search;
+  form.search = (/** @type {any[]} */ ...args) => withoutSubmitting(() => search(...args));
+  form.attachFile = (/** @type {any[]} */ ...args) => withoutSubmitting(() => attachFile(...args));
+})();

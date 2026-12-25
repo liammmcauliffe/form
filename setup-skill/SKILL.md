@@ -1,0 +1,48 @@
+---
+name: form-setup
+description: Set up Form once by interviewing the Applicant and saving their answers and résumé, so Form can fill in job applications by itself. Use when someone asks to set up Form, finish setting it up, or change the answers Form has saved, or when the form skill finds that setup isn't finished.
+---
+
+# Set up Form
+
+You ask the questions once, and Form fills in the answers on every application after that. Aim for a few short messages, not a questionnaire.
+
+## 1. See what's there
+
+1. Call `form_status`. If the extension isn't connected, carry on: saving answers works without it. Deal with it at the end.
+2. Call `get_memory`. `missing` lists what Form still needs, with the choices for each. Ask only about those. If nothing is missing, say so, and ask what they'd like to change.
+
+## 2. Start with the résumé
+
+If there's no résumé, ask for the file: they can attach it or tell you where it is on their Mac. Save it with `save_resume`, using only the file they named. If you can't reach it, ask them to add it on the setup page at the end.
+
+Read it, then save what it plainly states with `save_fact` and source `resume`: name, email, phone, city, links, and their current job. Save a GPA or graduation date too, with a key such as `gpa` or `graduation_date`. Leave out anything you'd have to work out.
+
+## 3. Ask the rest
+
+Send one message for each group below. Make every question multiple choice, so they only have to pick. If you have a tool that shows choices to tap, use it. Otherwise number the questions and letter the choices, one per line. Use the choices from `missing` where there are any. Where there are none, offer two to four common answers and "Something else": for a start date, that could be "Right away", "In two weeks" and "When this term ends". Ask openly only for things that can't be listed, such as an address. Say they can reply with something like "1B, 2A", type their own answer, or skip any they don't want to answer. Leave out what the résumé or `get_memory` already answered.
+
+1. **You.** Show what you took from the résumé so they can correct it, and ask for any contact details still missing.
+2. **The work.** When they can start, whether they'd move, where they want to work, and how they usually hear about jobs. Then list the facts in `missing` that have a `usual` answer, with that answer beside each, and ask, "Are these all true for you? Tell me which to change." Save them only once they've said so.
+3. **Work rights and pay.** Where they can legally work, whether they need a sponsor now or later, their visa if they have one, and the pay they want.
+4. **Background and identity.** Age 18 or over, criminal history, accommodations, and the demographic questions. Say why you're asking: many applications include these, answering is up to them, and they can say "prefer not to say" to any or all.
+
+Save each reply with `save_fact` as soon as it arrives, with source `applicant`. Use the key and choices from `missing`, word for word where one fits. For groups 3 and 4, save only what they told you. List their choices evenly, without suggesting one, and include "Prefer not to say" on the demographic questions. Never fill in a likely answer, and never work one out from their name, résumé or photo. If they skip one, leave it unsaved and don't press.
+
+Ask each question once. If an answer is unclear, ask about only that one.
+
+Never ask for a password, a bank detail or a government ID number.
+
+## 4. Check you can read their email
+
+Many employers email a code partway through an application, and it won't go through without it. You get those codes yourself, so check now that you can: search the Applicant's inbox for any recent message, with the email connector you have. Don't read out what you find.
+
+If you have no email access, ask them to connect it now. In ChatGPT that's Settings, then Apps, then Gmail. It has to be the inbox for the address saved in Form. Search again once they've connected it. If they'd rather not, carry on, and tell them that applications needing a code will wait for them.
+
+## 5. Finish
+
+1. Call `open_setup`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. How Form makes passwords is on that page too. Only the Applicant can change these two.
+2. If the extension isn't connected, tell them what `form_status` says to do.
+3. Call `get_memory` again. Say in a sentence or two what's saved and what's still missing, and give them a first message to try, such as "Find 3 marketing internships in Chicago and apply to them."
+
+Setup is a one-time job. After this, the `form` skill saves anything new that comes up.

@@ -1,0 +1,28 @@
+/** Form's service worker: keeps the host connected and runs the Bot's commands. */
+import { FormError } from './shared/peer.js';
+import { commands } from './commands/index.js';
+import { refreshBadge, watchHandoffs } from './commands/handoffs.js';
+import { watchSetup } from './commands/setup.js';
+import { answerFormPages } from './shared/form-pages.js';
+import { startHostConnection } from './shared/host.js';
+import { watchTabs } from './shared/tabs.js';
+
+watchTabs();
+watchSetup();
+watchHandoffs();
+answerFormPages();
+startHostConnection(
+  (method, params) => {
+    const command = Object.hasOwn(commands, method) ? commands[method] : undefined;
+    if (!command) throw new FormError('unknown_method', `Form has no "${method}".`);
+    return command(params);
+  },
+  () => void refreshBadge().catch(() => {}),
+);
+
+// Pages use this to wait: Chrome slows down timers in tabs that aren't visible.
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  if (message?.type !== 'form.sleep') return false;
+  setTimeout(() => reply(true), Math.min(Number(message.ms) || 0, 5000));
+  return true;
+});

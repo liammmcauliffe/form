@@ -1,0 +1,130 @@
+/**
+ * The page engine's core. It runs in the Extension's isolated world, once per
+ * frame, and the other scripts in this folder add to it:
+ *
+ * - `sections` add lists to what read() returns. Every item needs an `id` from idOf().
+ * - `fillers` each handle some kinds of field. The first whose `matches` is true wins.
+ *   An optional `check` says what the page holds once everything has settled.
+ * - `finders` go over the page again and call idOf() on what they find, so ids
+ *   keep working after the page replaces an element.
+ */
+(() => {
+  if (globalThis.__form) return;
+
+  /** Waits without using the page's own timers, which Chrome slows in background tabs. */
+  const sleep = (/** @type {number} */ ms) => chrome.runtime.sendMessage({ type: 'form.sleep', ms });
+
+  /** Polls until `test` returns something truthy. */
+  const until = async (/** @type {() => any} */ test, limitMs = 1000) => {
+    const deadline = Date.now() + limitMs;
+    for (;;) {
+      const result = test();
+      if (result || Date.now() >= deadline) return result;
+      await sleep(30);
+    }
+  };
+
+  // Chrome freezes busy background tabs when the battery is low, except ones holding a lock.
+  void navigator.locks?.request(`form.awake.${crypto.randomUUID()}`, () => new Promise(() => {})).catch(() => {});
+
+  // Ids differ on every page, so one from an earlier page can't reach the wrong field.
+  const page = Math.random().toString(36).slice(2, 5).padEnd(3, 'x');
+  let nextId = 1;
+  /** @type {Map<string, {element: Element | null, description: string, place: string}>} */
+  const known = new Map();
+  /** @type {WeakMap<Element, string>} */
+  const ids = new WeakMap();
+
+  /** Without an id or a name there's nothing to recognise a replacement by. */
+  const describe = (/** @type {any} */ element) =>
+    element.id || element.name ? [element.tagName, element.type, element.id, element.name].join(' ') : '';
+
+  /** Labels can gain a counter or a note without becoming a different question. */
+  const sameQuestion = (/** @type {string} */ a, /** @type {string} */ b) => {
+    const [first, second] = [a, b].map((text) => text.replace(/\d+/g, '#'));
+    return first === second || (first !== '' && second !== '' && (first.includes(second) || second.includes(first)));
+  };
+
+  /**
+   * An element's id. `description` is what identifies it if the page replaces it, and
+   * `place` tells apart elements with the same description.
+   */
+  const idOf = (/** @type {Element} */ element, description = describe(element), place = '') => {
+    let id = ids.get(element);
+    const old = id ? known.get(id) : undefined;
+    if (!id || !old || !sameQuestion(old.description, description)) {
+      if (old) old.element = null;
+      const lost = [...known].find(
+        ([, entry]) => description && !entry.element?.isConnected && entry.description === description && entry.place === place,
+      );
+      id = lost ? lost[0] : `${page}${nextId++}`;
+    }
+    ids.set(element, id);
+    known.set(id, { element, description, place });
+    return id;
+  };
+
+  /** @type {(() => unknown)[]} */
+  const finders = [];
+  const refresh = () => finders.forEach((find) => find());
+
+  /** The element behind an id, if it's still on the page. */
+  const elementOf = (/** @type {string} */ id) => {
+    if (!known.has(id)) return undefined;
+    if (!known.get(id)?.element?.isConnected) refresh();
+    const element = known.get(id)?.element;
+    return element?.isConnected ? element : undefined;
+  };
+
+  /** Ids of everything on the page now. */
+  const present = () => {
+    refresh();
+    return [...known].filter(([, entry]) => entry.element?.isConnected).map(([id]) => id);
+  };
+
+  /** @type {Record<string, () => object[] | Promise<object[]>>} */
+  const sections = {};
+  /** @typedef {{status: string, message?: string, options?: string[], optionsTotal?: number}} Outcome */
+  /** @type {{matches: (element: Element) => boolean, fill: (element: any, value: any) => Promise<Outcome>, check?: (element: any, value: any, filled: Outcome) => Outcome}[]} */
+  const fillers = [];
+
+  const read = async () => {
+    /** @type {Record<string, object[]>} */
+    const result = {};
+    for (const [name, list] of Object.entries(sections)) result[name] = await list();
+    return result;
+  };
+
+  const fill = async (/** @type {string} */ id, /** @type {any} */ value) => {
+    refresh();
+    const element = elementOf(id);
+    if (!element) return undefined;
+    const filler = fillers.find((candidate) => candidate.matches(element));
+    return filler
+      ? filler.fill(element, value)
+      : { status: 'not_understood', message: "Form doesn't know how to fill this field. Ask the Applicant to fill it." };
+  };
+
+  /** What the page holds for a field that fill() reported as filled. */
+  const check = (/** @type {string} */ id, /** @type {any} */ value, /** @type {Outcome} */ filled) => {
+    refresh();
+    const element = elementOf(id);
+    if (!element) return { status: 'not_found', message: 'The page removed this field after it was filled.' };
+    const filler = fillers.find((candidate) => candidate.matches(element));
+    return filler?.check ? filler.check(element, value, filled) : filled;
+  };
+
+  /** Waits until the page stops changing. */
+  const settle = async (quietMs = 300, limitMs = 8000) => {
+    let last = Date.now();
+    const observer = new MutationObserver(() => (last = Date.now()));
+    observer.observe(document, { childList: true, subtree: true, attributes: true });
+    const start = Date.now();
+    while (Date.now() - last < quietMs && Date.now() - start < limitMs) await sleep(60);
+    observer.disconnect();
+  };
+
+  globalThis.__form = {
+    sleep, until, idOf, elementOf, present, sections, fillers, finders, read, fill, check, settle,
+  };
+})();

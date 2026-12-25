@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="color-scheme" content="light dark">
+    <title>Form</title>
+    <link rel="stylesheet" href="colors.css">
+    <link rel="stylesheet" href="popup.css">
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1 id="title" tabindex="-1">Needs you</h1>
+      <button id="setup" type="button">Set up</button>
+    </header>
+
+    <div id="offline" class="notice" role="alert" hidden>
+      <strong>Form can’t show your list right now</strong>
+      <p>The part of Form that runs on your Mac isn’t responding. Open Terminal, go to the Form folder and run <code>npm run check</code>.</p>
+    </div>
+
+    <p id="empty" hidden>Nothing needs you right now.</p>
+
+    <ul id="list" aria-labelledby="title" hidden></ul>
+    <p id="next" hidden></p>
+    <p id="problem" role="alert" hidden></p>
+  </body>
+</html>

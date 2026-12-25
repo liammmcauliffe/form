@@ -1,0 +1,161 @@
+/**
+ * Finds CAPTCHAs and bot checks that need the Applicant. Form only looks at
+ * them: it never clicks, answers or avoids one.
+ */
+(() => {
+  const form = globalThis.__form;
+  if (form.checks) return;
+
+  /** How long a check gets to pass by itself before it counts as needing a person. */
+  const PASSES_ITSELF_MS = 6000;
+
+  const PROVIDERS = [
+    {
+      name: 'reCAPTCHA',
+      address: /\/recaptcha\/(api2|enterprise)\/(anchor|bframe)\b/,
+      challenge: /\/bframe\b/,
+      response: '[name="g-recaptcha-response"]',
+    },
+    {
+      name: 'hCaptcha',
+      address: /\/captcha\/v1\/.*\/hcaptcha\.html/,
+      challenge: /[#&]frame=challenge\b/,
+      response: '[name="h-captcha-response"]',
+    },
+    {
+      name: 'Cloudflare Turnstile',
+      address: /\/cdn-cgi\/challenge-platform\/.*\/turnstile\//,
+      response: '[name="cf-turnstile-response"], [id^="cf-chl-widget"][id$="_response"]',
+      passesItself: true,
+    },
+  ];
+
+  // The page a CAPTCHA draws itself in has buttons and boxes of its own. The Bot never gets to use them.
+  if (window !== window.top && PROVIDERS.some(({ address }) => address.test(location.href))) {
+    form.checks = async () => [];
+    form.checkPassed = async () => true;
+    form.read = () => ({});
+    form.look = () => null;
+    return;
+  }
+
+  /** The document and every shadow root in it. Turnstile hides its frame in a closed one. @returns {(Document | ShadowRoot)[]} */
+  const roots = (/** @type {Document | ShadowRoot} */ root = document) => [
+    root,
+    ...[...root.querySelectorAll('*')].flatMap((element) => {
+      const shadow = element instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(element) : null;
+      return shadow ? roots(/** @type {ShadowRoot} */ (shadow)) : [];
+    }),
+  ];
+
+  /** @param {Element} element @returns {Element | null} */
+  const parentOf = (element) => {
+    const root = element.getRootNode();
+    return element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  };
+
+  /** Whether a person could see this. Unused challenges wait off-screen, transparent or with no size. */
+  const shown = (/** @type {Element} */ element) => {
+    const box = element.getBoundingClientRect();
+    if (box.width < 20 || box.height < 20 || box.right + scrollX <= 0 || box.bottom + scrollY <= 0) return false;
+    if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    for (let parent = parentOf(element); parent; parent = parentOf(parent)) {
+      const { width, height } = parent.getBoundingClientRect();
+      if ((width === 0 || height === 0) && getComputedStyle(parent).overflow === 'hidden') return false;
+    }
+    return true;
+  };
+
+  /** The hidden field where a widget puts its answer. @param {Element} frame @param {string} selector */
+  const responseFor = (frame, selector) => {
+    for (let parent = parentOf(frame); parent; parent = parentOf(parent)) {
+      const field = /** @type {HTMLInputElement | null} */ (parent.querySelector(selector));
+      if (field) return field;
+    }
+    return null;
+  };
+
+  const botCheckPage = () => {
+    if (window !== window.top) return null;
+    if (document.querySelector('script[src*="/cdn-cgi/challenge-platform/"][src*="/orchestrate/"], #challenge-form, #challenge-stage')) {
+      return 'Cloudflare';
+    }
+    const text = form.clean(document.body?.innerText);
+    const asks =
+      /\b(verify|verifying|confirm|prove|check|checking)\b.{0,20}\byou(’|'| a)re (a )?(human|not a (ro)?bot)\b|\bare you (a )?(human|robot)\b|\bpress (&|and) hold\b/i;
+    const isForm = [...document.querySelectorAll('input, textarea, select')].some(form.visible);
+    return text.length < 800 && !isForm && asks.test(text) ? 'Human check' : null;
+  };
+
+  /** @type {WeakMap<Element, {id: string, since: number, neededPerson: boolean}>} */
+  const seen = new WeakMap();
+  let nextId = 1;
+  const remember = (/** @type {Element} */ frame) => {
+    let memory = seen.get(frame);
+    if (!memory) seen.set(frame, (memory = { id: `check-${nextId++}`, since: Date.now(), neededPerson: false }));
+    return memory;
+  };
+
+  /** @returns {{checks: {id: string, kind: 'captcha' | 'bot_check', name: string, solved: boolean}[], mayPass: boolean}} */
+  const look = () => {
+    const page = botCheckPage();
+    if (page) {
+      return {
+        checks: [{ id: 'check-page', kind: 'bot_check', name: page, solved: false }],
+        mayPass: performance.now() < PASSES_ITSELF_MS,
+      };
+    }
+
+    const frames = roots().flatMap((root) => [...root.querySelectorAll('iframe')]).filter(shown);
+    let mayPass = false;
+    const checks = PROVIDERS.flatMap(({ name, address, challenge, response, passesItself }) => {
+      const ours = frames.filter((frame) => address.test(frame.src));
+      const challenges = ours.filter((frame) => challenge?.test(frame.src));
+      const widgets = ours.filter(
+        (frame) => !challenges.includes(frame) && !/[?&#]size=invisible\b/.test(frame.src) && !frame.closest('.grecaptcha-badge'),
+      );
+      const found = widgets.flatMap((frame) => {
+        const memory = remember(frame);
+        const field = responseFor(frame, response);
+        const solved = Boolean(field?.value);
+        if (passesItself && !memory.neededPerson) {
+          if (solved || !field) return [];
+          if (Date.now() - memory.since < PASSES_ITSELF_MS) {
+            mayPass = true;
+            return [];
+          }
+        }
+        memory.neededPerson = true;
+        return [{ id: memory.id, kind: /** @type {const} */ ('captcha'), name, solved }];
+      });
+      // A widget and the challenge it opened are one check.
+      return found.length
+        ? found
+        : challenges.slice(0, 1).map((frame) => ({ id: remember(frame).id, kind: /** @type {const} */ ('captcha'), name, solved: false }));
+    });
+    return { checks, mayPass };
+  };
+
+  /** The checks on show, once any that pass by themselves have had time to. */
+  form.checks = async () => {
+    for (;;) {
+      const { checks, mayPass } = look();
+      if (!mayPass) return checks;
+      await form.sleep(200);
+    }
+  };
+
+  /**
+   * Whether a check seen earlier has been dealt with. A challenge someone closed
+   * without solving is gone from view, but leaves its answer empty.
+   */
+  form.checkPassed = async (/** @type {string} */ name) => {
+    if ((await form.checks()).some((/** @type {{solved: boolean}} */ check) => !check.solved)) return false;
+    const selector = PROVIDERS.find((provider) => provider.name === name)?.response;
+    const answers = selector ? /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(selector)]) : [];
+    return !answers.length || answers.some((field) => field.value);
+  };
+
+  const { read } = form;
+  form.read = async () => ({ ...(await read()), checks: await form.checks() });
+})();

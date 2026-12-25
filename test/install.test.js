@@ -1,0 +1,372 @@
+/** Setup, check and uninstall, run as real commands against a temporary home folder. */
+import { after, afterEach, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import {
+  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync,
+  rmSync, statSync, symlinkSync, writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { readServer } from '../src/install/settings.js';
+
+const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+const bundledCodex = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex';
+const formManifest = 'Library/Application Support/Google/Chrome/NativeMessagingHosts/com.form.host.json';
+
+/** Everything setup could change in the real home folder. Settings are compared, never shown. */
+function realHome() {
+  const at = (/** @type {string} */ path) => join(homedir(), path);
+  const modified = (/** @type {string} */ path) => (existsSync(at(path)) ? lstatSync(at(path)).mtimeMs : null);
+  let server = null;
+  try { server = JSON.stringify(readServer(readFileSync(at('.codex/config.toml'), 'utf8'))); } catch { /* none */ }
+  return {
+    files: [formManifest, '.agents/skills/form', '.agents/skills/form-setup', '.form/host.sh', '.form/install.json'].map(modified),
+    copies: existsSync(at('.codex')) ? readdirSync(at('.codex')).filter((name) => name.includes('before-form')).length : 0,
+    unchangedServer: server,
+  };
+}
+const realHomeBefore = realHome();
+after(() => assert.ok(JSON.stringify(realHome()) === JSON.stringify(realHomeBefore), 'the real home folder changed'));
+
+/** @type {string} */
+let home;
+/** @type {string} */
+let apps;
+beforeEach(() => {
+  // Socket paths have a short length limit, so this can't live in the default temp folder.
+  const dir = realpathSync(mkdtempSync('/tmp/form-install-'));
+  home = join(dir, 'home');
+  apps = join(dir, 'apps');
+  mkdirSync(home);
+  for (const name of ['Google Chrome.app', 'ChatGPT.app']) mkdirSync(join(apps, name), { recursive: true });
+});
+afterEach(() => rmSync(join(home, '..'), { recursive: true, force: true }));
+
+const at = (/** @type {string} */ path) => join(home, path);
+const read = (/** @type {string} */ path) => readFileSync(at(path), 'utf8');
+const mode = (/** @type {string} */ path) => statSync(at(path)).mode & 0o777;
+const copies = () => readdirSync(at('.codex')).filter((name) => name.includes('before-form'));
+
+/** @param {string} path @param {string} text */
+function write(path, text) {
+  mkdirSync(join(at(path), '..'), { recursive: true });
+  writeFileSync(at(path), text, { mode: 0o600 });
+}
+
+/** @param {string[]} args @param {{from?: string, env?: Record<string, string>}} [options] */
+function form(args, { from = root, env = {} } = {}) {
+  const result = spawnSync(process.execPath, [join(from, 'bin/form.js'), ...args], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, HOME: home, FORM_APPS_FOLDER: apps, FORM_HOME: '/nowhere', FORM_KEYCHAIN_SERVICE: 'Form test install', ...env },
+  });
+  return { status: result.status, text: result.stdout + result.stderr };
+}
+
+/** Every file and link under the temporary home, with contents. */
+function snapshot() {
+  return Object.fromEntries(
+    readdirSync(home, { recursive: true, encoding: 'utf8' })
+      .filter((path) => !lstatSync(at(path)).isDirectory())
+      .sort()
+      .map((path) => [path, lstatSync(at(path)).isSymbolicLink() ? readlinkSync(at(path)) : read(path)]),
+  );
+}
+
+/** A copy of Form in another folder. @param {string} name */
+function copyOfForm(name) {
+  const folder = join(home, '..', name);
+  mkdirSync(folder);
+  for (const part of ['bin', 'src', 'extension', 'skill', 'setup-skill', 'package.json', 'package-lock.json']) {
+    cpSync(join(root, part), join(folder, part), { recursive: true });
+  }
+  symlinkSync(realpathSync(join(root, 'node_modules')), join(folder, 'node_modules'));
+  return folder;
+}
+
+const mySettings = `# mine
+model = "gpt" # keep
+
+[mcp_servers.other]
+command = "other"
+
+[projects."/Users/ada/x"]
+trust_level = "trusted"
+`;
+
+test('setup connects Chrome and ChatGPT and explains the last steps', () => {
+  write('.codex/config.toml', mySettings);
+  write('.agents/skills/mine/SKILL.md', 'my skill');
+  const { status, text } = form(['install']);
+  assert.equal(status, 0, text);
+
+  assert.deepEqual(JSON.parse(read(formManifest)), {
+    name: 'com.form.host',
+    description: 'Connects the Form extension to ChatGPT.',
+    path: at('.form/host.sh'),
+    type: 'stdio',
+    allowed_origins: ['chrome-extension://bfpnghgobfgdoencbjfckmchcmnlmchj/'],
+  });
+  assert.equal(mode('.form'), 0o700);
+  assert.equal(mode('.form/host.sh'), 0o700);
+
+  const settings = read('.codex/config.toml');
+  assert.ok(settings.startsWith(`${mySettings}\n[mcp_servers.form]\n`));
+  assert.ok(settings.endsWith('tool_timeout_sec = 180\n'));
+  assert.deepEqual(readServer(settings)?.args, [join(root, 'src/mcp/server.js')]);
+  assert.equal(mode('.codex/config.toml'), 0o600);
+  assert.equal(copies().length, 1);
+  assert.equal(read(`.codex/${copies()[0]}`), mySettings);
+  assert.equal(mode(`.codex/${copies()[0]}`), 0o600);
+
+  assert.match(read('.agents/skills/form/SKILL.md'), /^---\nname: form\n/);
+  assert.match(read('.agents/skills/form-setup/SKILL.md'), /^---\nname: form-setup\n/);
+  assert.equal(read('.agents/skills/mine/SKILL.md'), 'my skill');
+
+  assert.match(text, /chrome:\/\/extensions/);
+  assert.match(text, /Developer mode/);
+  assert.match(text, /Load unpacked/);
+  assert.ok(text.includes(join(root, 'extension')));
+  assert.match(text, /Quit ChatGPT and open it again/);
+  assert.match(text, /setup page/);
+});
+
+test("ChatGPT's own tool reads the settings and finds the skill", { skip: !existsSync(bundledCodex) }, () => {
+  write('.codex/config.toml', '[mcp_servers.other]\ncommand = "other"\n');
+  form(['install']);
+  const env = { HOME: home, PATH: '/usr/bin:/bin' };
+  const listed = spawnSync(bundledCodex, ['mcp', 'list', '--json'], { encoding: 'utf8', env, cwd: home });
+  const servers = JSON.parse(listed.stdout);
+  assert.deepEqual(servers.map((/** @type {any} */ server) => server.name).sort(), ['form', 'other']);
+  const ours = servers.find((/** @type {any} */ server) => server.name === 'form');
+  assert.equal(ours.enabled, true);
+  assert.equal(ours.tool_timeout_sec, 180);
+  assert.deepEqual(ours.transport.args, [join(root, 'src/mcp/server.js')]);
+  const prompt = spawnSync(bundledCodex, ['debug', 'prompt-input', 'hello'], { encoding: 'utf8', env, cwd: home });
+  assert.match(prompt.stdout, /form\/SKILL\.md/);
+});
+
+test('running setup twice changes nothing the second time', () => {
+  write('.codex/config.toml', mySettings);
+  form(['install']);
+  const first = snapshot();
+  const { status } = form(['install']);
+  assert.equal(status, 0);
+  assert.deepEqual(snapshot(), first);
+});
+
+test('uninstall puts everything back and keeps Memory', () => {
+  write('.codex/config.toml', mySettings);
+  write('.agents/skills/mine/SKILL.md', 'my skill');
+  const before = snapshot();
+  form(['install']);
+  write('.form/memory.json', 'my answers');
+  const { status, text } = form(['uninstall']);
+  assert.equal(status, 0, text);
+  const left = Object.entries(snapshot()).filter(([path]) => !path.includes('before-form'));
+  assert.deepEqual(Object.fromEntries(left), { ...before, '.form/memory.json': 'my answers' });
+  assert.match(text, /Your answers are still in/);
+  assert.equal(form(['uninstall']).status, 0);
+});
+
+test('Memory is deleted only when asked for and confirmed', () => {
+  form(['install']);
+  write('.form/memory.json', 'my answers');
+  const before = snapshot();
+  const refused = form(['uninstall', '--delete-data']);
+  assert.equal(refused.status, 1);
+  assert.match(refused.text, /Nothing was changed/);
+  assert.deepEqual(snapshot(), before);
+  assert.equal(form(['uninstall', '--delete-data', '--yes']).status, 0);
+  assert.deepEqual(snapshot(), {});
+});
+
+test('deleting Memory in a terminal takes typing the word', () => {
+  form(['install']);
+  write('.form/memory.json', 'my answers');
+  const before = snapshot();
+  const typing = (/** @type {string} */ word) => {
+    const script = `spawn -noecho ${process.execPath} ${join(root, 'bin/form.js')} uninstall --delete-data
+      expect "to continue: "
+      send "${word}\\r"
+      expect eof`;
+    return spawnSync('/usr/bin/expect', ['-c', script], { encoding: 'utf8', env: { HOME: home, PATH: '/usr/bin:/bin' } }).stdout;
+  };
+  assert.match(typing('no'), /permanently deletes your résumé[^]*Nothing was changed/);
+  assert.deepEqual(snapshot(), before);
+  assert.match(typing('delete'), /Deleted your résumé/);
+  assert.deepEqual(snapshot(), {});
+});
+
+test('a different tool, skill or Chrome connection called "form" is never replaced', () => {
+  const theirs = [
+    ['.codex/config.toml', '[mcp_servers.form]\ncommand = "theirs"\n', /different tool called "form"/],
+    ['.agents/skills/form/SKILL.md', 'theirs', /different skill called "form"/],
+    ['.agents/skills/form-setup/SKILL.md', 'theirs', /different skill called "form-setup"/],
+    [formManifest, '{"name":"com.form.host","path":"/theirs"}', /Another program/],
+  ];
+  for (const [path, contents, message] of /** @type {[string, string, RegExp][]} */ (theirs)) {
+    write(path, contents);
+    const before = snapshot();
+    const { status, text } = form(['install']);
+    assert.equal(status, 1);
+    assert.match(text, message);
+    form(['uninstall']);
+    assert.deepEqual(snapshot(), before);
+    rmSync(at(path));
+    rmSync(at('.agents'), { recursive: true, force: true });
+  }
+});
+
+test('settings Form cannot safely edit are left alone, with steps to do it by hand', () => {
+  for (const [contents, message] of /** @type {[string, RegExp][]} */ ([
+    ['mcp_servers = { other = { command = "x" } }\n', /Settings > MCP servers and add these yourself/],
+    ['a = 1\nb = "oops\n', /mistake on line 2/],
+  ])) {
+    write('.codex/config.toml', contents);
+    const { status, text } = form(['install']);
+    assert.equal(status, 1);
+    assert.match(text, message);
+    assert.deepEqual(snapshot(), { '.codex/config.toml': contents });
+  }
+});
+
+test('a settings file that is a link stays a link', () => {
+  write('dotfiles/config.toml', mySettings);
+  mkdirSync(at('.codex'));
+  symlinkSync(at('dotfiles/config.toml'), at('.codex/config.toml'));
+  form(['install']);
+  assert.equal(readlinkSync(at('.codex/config.toml')), at('dotfiles/config.toml'));
+  assert.match(read('dotfiles/config.toml'), /mcp_servers\.form/);
+  assert.deepEqual(readdirSync(at('dotfiles')), ['config.toml']);
+
+  writeFileSync(at('dotfiles/config.toml'), '');
+  form(['install']);
+  form(['uninstall']);
+  assert.equal(readlinkSync(at('.codex/config.toml')), at('dotfiles/config.toml'));
+  assert.equal(read('dotfiles/config.toml'), '');
+});
+
+test('check names each problem and how to fix it', () => {
+  const fresh = form(['check']);
+  assert.equal(fresh.status, 1);
+  assert.match(fresh.text, /✗ Form hasn't been set up on this Mac yet\.\n {2}In Terminal, run: cd ".+" && npm run setup/);
+
+  form(['install']);
+  const ready = form(['check']);
+  assert.equal(ready.status, 1);
+  assert.equal(ready.text.match(/✗/g)?.length, 1, ready.text);
+  assert.match(ready.text, /✗ (The Form extension isn't connected|Chrome is closed)/);
+
+  const good = { manifest: read(formManifest), wrapper: read('.form/host.sh'), settings: read('.codex/config.toml') };
+  /** @type {[string, () => void, () => void, RegExp][]} */
+  const problems = [
+    ['manifest', () => write(formManifest, '{}'), () => write(formManifest, good.manifest), /Chrome doesn't know where to find Form/],
+    ['wrapper', () => writeFileSync(at('.form/host.sh'), '#!/bin/sh\nexec /gone/node\n'),
+      () => writeFileSync(at('.form/host.sh'), good.wrapper), /Form's connector doesn't start/],
+    ['settings', () => write('.codex/config.toml', ''), () => write('.codex/config.toml', good.settings), /ChatGPT doesn't know about Form/],
+    ['turned off', () => write('.codex/config.toml', `${good.settings}enabled = false\n`),
+      () => write('.codex/config.toml', good.settings), /Form is turned off in ChatGPT's settings\.\n {2}In ChatGPT, open Settings/],
+    ['server', () => write('.codex/config.toml', good.settings.replace(/command = .*/, 'command = "/gone/node"')),
+      () => write('.codex/config.toml', good.settings), /Form doesn't start/],
+    ['skill', () => rmSync(at('.agents/skills/form')),
+      () => symlinkSync(join(root, 'skill'), at('.agents/skills/form')), /ChatGPT doesn't have the Form Skills/],
+    ['Chrome', () => renameSync(join(apps, 'Google Chrome.app'), join(apps, 'x')),
+      () => renameSync(join(apps, 'x'), join(apps, 'Google Chrome.app')), /Google Chrome isn't in your Applications folder\.\n {2}Download/],
+    ['ChatGPT', () => renameSync(join(apps, 'ChatGPT.app'), join(apps, 'x')),
+      () => renameSync(join(apps, 'x'), join(apps, 'ChatGPT.app')), /The ChatGPT app isn't in your Applications folder/],
+  ];
+  for (const [name, breakIt, repair, message] of problems) {
+    breakIt();
+    const { status, text } = form(['check']);
+    repair();
+    assert.equal(status, 1, name);
+    assert.match(text, message);
+    assert.equal(text.match(/✗/g)?.length, 2, `${name}: ${text}`);
+  }
+});
+
+test('moving the folder is noticed, and running setup again repairs it', () => {
+  const first = copyOfForm('first');
+  assert.equal(form(['install'], { from: first }).status, 0);
+  const moved = join(home, '..', "Ada's form");
+  renameSync(first, moved);
+
+  const broken = form(['check'], { from: moved });
+  assert.ok(broken.text.includes(`✗ Form was set up from a different folder: ${first}`), broken.text);
+  const again = form(['install'], { from: moved });
+  assert.equal(again.status, 0, again.text);
+  assert.equal(form(['check'], { from: moved }).text.match(/✗/g)?.length, 1);
+  assert.equal(read('.codex/config.toml').match(/\[mcp_servers\.form\]/g)?.length, 1);
+
+  // Uninstalling still works if the folder moved again in between.
+  const last = join(home, '..', 'last');
+  renameSync(moved, last);
+  assert.equal(form(['uninstall'], { from: last }).status, 0);
+  assert.equal(existsSync(at('.form')), false);
+  assert.deepEqual(readdirSync(at('.agents/skills')), []);
+});
+
+test('setup downloads missing packages itself', () => {
+  const folder = copyOfForm('fresh');
+  rmSync(join(folder, 'node_modules'));
+  const npm = join(home, '..', 'npm.js');
+  writeFileSync(npm, `require('fs').writeFileSync(${JSON.stringify(join(home, '..', 'npm-args'))}, process.cwd() + ' ' + process.argv.slice(2).join(' '))`);
+  const { status, text } = form(['install'], { from: folder, env: { npm_execpath: npm } });
+  assert.equal(status, 0, text);
+  assert.equal(
+    readFileSync(join(home, '..', 'npm-args'), 'utf8'),
+    `${folder} install --no-audit --no-fund --loglevel=error --omit=dev`,
+  );
+  writeFileSync(npm, 'process.exit(1)');
+  assert.match(form(['install'], { from: folder, env: { npm_execpath: npm } }).text, /Check your internet connection/);
+});
+
+test('the installed connector starts with no environment at all', async () => {
+  form(['install']);
+  const child = spawn(at('.form/host.sh'), [], { env: {} });
+  try {
+    const said = await new Promise((resolve, reject) => {
+      child.stdout.once('data', (chunk) => resolve(chunk.subarray(4).toString()));
+      child.once('close', () => reject(new Error('the connector stopped')));
+    });
+    assert.equal(JSON.parse(said).method, 'host.ready');
+    assert.equal(mode('.form/form.sock'), 0o600);
+  } finally {
+    child.kill();
+  }
+});
+
+test('Chrome, ChatGPT and the check all work together from what setup installed', async () => {
+  form(['install']);
+  const profile = join(home, '..', 'profile');
+  mkdirSync(join(profile, 'NativeMessagingHosts'), { recursive: true });
+  // A throwaway browser looks for connections in its own profile, not in Chrome's folder.
+  cpSync(at(formManifest), join(profile, 'NativeMessagingHosts/com.form.host.json'));
+  const extension = join(root, 'extension');
+  const browser = await chromium.launchPersistentContext(profile, {
+    channel: 'chromium',
+    env: { HOME: homedir(), PATH: '' },
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+  });
+  const bot = new Client({ name: 'test-bot', version: '1.0.0' });
+  try {
+    const server = readServer(read('.codex/config.toml'));
+    assert.ok(server);
+    await bot.connect(new StdioClientTransport({ command: server.command, args: server.args, env: { HOME: home, PATH: '' } }));
+    const status = /** @type {any} */ (await bot.callTool({ name: 'form_status', arguments: {} }));
+    assert.equal(JSON.parse(status.content[0].text).connected, true);
+
+    const { status: code, text } = form(['check']);
+    assert.equal(text.match(/✓/g)?.length, 9, text);
+    assert.match(text, /Everything is working\./);
+    assert.equal(code, 0);
+  } finally {
+    await bot.close();
+    await browser.close();
+  }
+});

@@ -1,0 +1,29 @@
+/**
+ * Requests the host answers itself instead of passing to the Extension.
+ *
+ * Each group maps a method name to a handler. `context.from` says who is asking:
+ * 'bot' (through the MCP server) or 'extension' (Form's own pages). Methods that
+ * only the Applicant may use must check it. `context.extension` asks the Extension.
+ *
+ * @typedef {{from: 'bot' | 'extension', extension: (method: string, params?: any) => Promise<any>}} HostContext
+ * @typedef {Record<string, (params: any, context: HostContext) => any>} HostMethods
+ */
+
+import { handoffMethods } from './handoffs.js';
+import { loginMethods } from './logins.js';
+import { memoryMethods } from './memory.js';
+import { submitMethods } from './submit.js';
+
+/** @type {HostMethods} */
+const core = {
+  'host.ping': () => ({ ok: true, pid: process.pid }),
+};
+
+/** @type {HostMethods} */
+export const hostMethods = {
+  ...core,
+  ...handoffMethods,
+  ...loginMethods,
+  ...memoryMethods,
+  ...submitMethods,
+};

@@ -1,0 +1,424 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { deleteData } from '../src/install/data.js';
+import { readPassword, removePassword, savePassword } from '../src/store/keychain.js';
+import { findPlaces } from '../src/install/places.js';
+import { readRules } from '../src/store/passwords.js';
+import { startForm } from './harness.js';
+import { startLogins } from './practice/logins.js';
+
+const EMAIL = 'ada@example.com';
+const OWN = 'Ünusual "Pass" \\ 42';
+
+/** @type {Awaited<ReturnType<typeof startForm>>} */
+let form;
+/** @type {Awaited<ReturnType<typeof startLogins>>} */
+let practice;
+/** Everything the Bot has been told, to search for passwords. */
+let heard = '';
+
+before(async () => {
+  [form, practice] = await Promise.all([
+    startForm({ chromeArgs: ['--host-resolver-rules=MAP jobs.example.com 127.0.0.1'] }),
+    startLogins(),
+  ]);
+  process.env.FORM_KEYCHAIN_SERVICE = form.env.FORM_KEYCHAIN_SERVICE;
+  await call('save_fact', { key: 'email', question: 'Email?', value: EMAIL, source: 'applicant' });
+});
+after(async () => {
+  const service = form?.env.FORM_KEYCHAIN_SERVICE;
+  await form?.close();
+  await practice?.close();
+  if (service) while (spawnSync('/usr/bin/security', ['delete-generic-password', '-s', service]).status === 0);
+});
+
+/** @param {string} name @param {any} [args] */
+async function call(name, args) {
+  try {
+    const result = await form.call(name, args);
+    heard += JSON.stringify(result);
+    return result;
+  } catch (/** @type {any} */ error) {
+    heard += error.message;
+    throw error;
+  }
+}
+
+const open = (/** @type {string} */ employer, /** @type {string} */ path) => call('open_application', { url: practice.at(employer, path) });
+const signIn = (/** @type {any} */ page, /** @type {string} */ mode) => call('sign_in', { tab: page.tab, mode });
+const sentTo = (/** @type {string} */ employer) => practice.received.filter(({ host }) => host === `${employer}.localhost`);
+const originOf = (/** @type {string} */ employer) => new URL(practice.at(employer, '')).origin;
+const saved = (/** @type {string} */ employer) => readPassword(`${originOf(employer)} ${EMAIL}`);
+const listed = (/** @type {string} */ employer) =>
+  JSON.parse(readFileSync(join(form.formHome, 'logins.json'), 'utf8')).logins.find((/** @type {any} */ login) => login.origin === originOf(employer));
+
+async function setupPage() {
+  const page = await form.formPage('setup.html');
+  await page.locator('#sections:not([disabled])').waitFor();
+  await page.locator('[name=passwords]:checked').waitFor();
+  return page;
+}
+
+test('a sign-up form is described without its passwords, and asks for what only the Bot can answer', async () => {
+  const page = await open('first', 'join?full');
+  assert.deepEqual(page.login.map((/** @type {any} */ { kind, email, saved }) => ({ kind, email, saved })), [{ kind: 'create', email: undefined, saved: false }]);
+  assert.deepEqual(page.fields.filter((/** @type {any} */ { type }) => type === 'text').map((/** @type {any} */ { label }) => label), ['Full name', 'Email address']);
+  const result = await signIn(page, 'create');
+  assert.equal(result.status, 'fields_needed');
+  assert.deepEqual(result.missing.map((/** @type {any} */ { label }) => label), ['Full name', 'I agree to the terms']);
+  assert.equal(await form.page('first.localhost').locator('#terms').isChecked(), false);
+  assert.equal(sentTo('first').length, 0);
+});
+
+test('Form creates an account with a random password, then signs in with it later', async () => {
+  const page = await open('acme', 'join?full');
+  const [name] = page.fields;
+  await call('fill_form', { tab: page.tab, answers: [{ field: name.id, value: 'Ada Lovelace' }] });
+  await form.page('acme.localhost').locator('#terms').check();
+  const created = await signIn(page, 'create');
+  assert.equal(created.status, 'signed_in');
+  assert.equal(created.form.title, 'Your application');
+
+  const [account] = sentTo('acme');
+  assert.equal(account.email, 'ada@example.com');
+  assert.equal(account.password.length, 20);
+  for (const kind of [/[A-Z]/, /[a-z]/, /\d/, /[!@#$%*?_-]/]) assert.match(account.password, kind);
+  assert.equal(await saved('acme'), account.password);
+  assert.equal(listed('acme').status, 'confirmed');
+
+  await form.restartBrowser();
+  const later = await open('acme', 'login');
+  assert.deepEqual(later.login.map((/** @type {any} */ { kind, saved }) => [kind, saved]), [['existing', true]]);
+  assert.equal((await signIn(later, 'existing')).status, 'signed_in');
+  assert.deepEqual(sentTo('acme').map(({ path }) => path), ['/api/join', '/login']);
+  assert.equal(sentTo('acme')[1].password, account.password);
+
+  const again = await signIn(await open('acme', 'join'), 'create');
+  assert.equal(again.status, 'account_exists');
+  assert.equal(sentTo('acme').length, 2);
+});
+
+test('forms that switch between signing in and signing up work, with a sign-in after creating the account', async () => {
+  const result = await signIn(await open('workday', 'switcher'), 'create');
+  assert.equal(result.status, 'signed_in');
+  assert.deepEqual(sentTo('workday').map(({ path }) => path), ['/api/join', '/api/login']);
+  assert.equal(sentTo('workday')[0].password, sentTo('workday')[1].password);
+  // A company next door on the same host has nothing to do with it.
+  assert.equal((await open('workday2', 'switcher')).login[0].saved, false);
+});
+
+const PRESS = '[data-automation-id=click_filter]';
+const waitFor = (/** @type {any} */ page, /** @type {string} */ employer) =>
+  call('set_aside', { tab: page.tab, reason: 'sign_in', note: 'Press "Create Account"', employer, job: 'Designer' });
+const waiting = async (/** @type {string} */ id) => (await call('list_handoffs')).handoffs.find((/** @type {any} */ handoff) => handoff.id === id);
+
+/** Asks for an account, ticking the consent box the site wants first. @param {any} page */
+async function createGuarded(page) {
+  const asked = await signIn(page, 'create');
+  assert.equal(asked.status, 'fields_needed');
+  assert.deepEqual(asked.missing.map((/** @type {any} */ { label }) => label), ['I consent to my information being used for recruiting.']);
+  const consent = asked.form.fields.find((/** @type {any} */ { label }) => /^I consent/.test(label));
+  await call('fill_form', { tab: page.tab, answers: [{ field: consent.id, value: true }] });
+  return signIn(page, 'create');
+}
+
+test('Form presses a covered button the way a person would, and leaves the trap for robots empty', async () => {
+  const page = await open('guarded', 'guarded');
+  assert.deepEqual(page.buttons.map((/** @type {any} */ { label }) => label), ['Sign In', 'Create Account', 'Sign In']);
+  const site = form.page('guarded.localhost');
+  assert.equal((await createGuarded(page)).status, 'signed_in');
+  assert.equal(sentTo('guarded').length, 1);
+  assert.equal(sentTo('guarded')[0].password, await saved('guarded'));
+  assert.equal(await site.locator('#trap').inputValue(), '');
+  assert.equal(listed('guarded').status, 'confirmed');
+  assert.equal((await signIn(await open('guarded', 'guarded?signin'), 'existing')).status, 'signed_in');
+});
+
+test('an account that has to be confirmed by email first is not called signed in, and can be tried again', async () => {
+  for (const [employer, confirm] of [['told', 'told'], ['vague', 'vague']]) {
+    const page = await open(employer, `guarded?confirm=${confirm}`);
+    const result = await createGuarded(page);
+    assert.equal(result.status, 'confirm_email', confirm);
+    assert.equal(listed(employer).status, 'created');
+    assert.equal(result.form.login[0].saved, true);
+    const opened = await call('confirm_account', { url: practice.at(employer, 'guarded?signin') });
+    assert.equal(opened.status, 'opened');
+    assert.equal((await signIn(opened.form, 'existing')).status, 'signed_in');
+  }
+  const pages = form.browser.pages().length;
+  for (const url of [practice.at('t0ld', 'guarded'), 'javascript:alert(1)', 'told']) {
+    assert.equal((await call('confirm_account', { url })).status, 'not_opened', url);
+  }
+  assert.equal(form.browser.pages().length, pages);
+});
+
+test('if the site ignores the press, the Applicant presses it and Form carries on', async () => {
+  const page = await open('stubborn', 'guarded?stubborn');
+  const result = await createGuarded(page);
+  assert.equal(result.status, 'press_needed');
+  assert.equal(result.button, 'Create Account');
+  assert.equal(sentTo('stubborn').length, 0);
+
+  const { id } = await waitFor(page, 'Stubborn');
+  assert.equal((await waiting(id)).sign_in_done, false);
+  assert.equal(listed('stubborn').status, 'unconfirmed');
+  const waited = call('wait_for_applicant');
+  await form.page('stubborn.localhost').locator(PRESS).click();
+  const { ready } = await waited;
+  assert.deepEqual(ready.map((/** @type {any} */ handoff) => [handoff.id, handoff.tab]), [[id, page.tab]]);
+  assert.equal(listed('stubborn').status, 'confirmed');
+  assert.equal((await call('read_form', { tab: page.tab })).fields[0].label, 'Given name');
+  await call('finish_handoff', { id });
+  assert.deepEqual(await call('wait_for_applicant'), { ready: [], still_waiting: 0 });
+});
+
+test('a login that has never worked is not called saved, and one refusal does not block creating it', async () => {
+  const page = await open('unproven', 'guarded?stubborn');
+  assert.equal((await createGuarded(page)).status, 'press_needed');
+  assert.equal((await call('read_form', { tab: page.tab })).login[0].saved, false);
+
+  // The site's answer to the Applicant's press reaches the Bot, without sending it again.
+  practice.accounts.set(`unproven.localhost ${EMAIL}`, 'Applicant-made-1');
+  const site = form.page('unproven.localhost');
+  const { id } = await waitFor(page, 'Unproven');
+  await site.locator(PRESS).click();
+  await site.getByText('An account with this email already exists.').waitFor();
+  assert.equal((await waiting(id)).sign_in_done, true);
+  assert.equal((await signIn(page, 'create')).status, 'account_exists');
+  assert.equal(sentTo('unproven').length, 1);
+  await call('finish_handoff', { id });
+
+  // Signing in uses the link beside the form, not the one in the header.
+  const again = await open('unproven', 'guarded');
+  assert.equal((await signIn(again, 'existing')).status, 'wrong_password');
+  assert.equal((await signIn(again, 'existing')).status, 'needs_applicant');
+  practice.accounts.delete(`unproven.localhost ${EMAIL}`);
+  assert.equal((await createGuarded(await open('unproven', 'guarded'))).status, 'signed_in');
+});
+
+test('a sign-in that asks for the email first works', async () => {
+  await signIn(await open('steps', 'join'), 'create');
+  const page = await open('steps', 'steps');
+  assert.deepEqual(page.login.map((/** @type {any} */ { kind }) => kind), ['existing']);
+  assert.equal((await signIn(page, 'existing')).status, 'signed_in');
+});
+
+test("a refused random password is made once more to fit the site's rules", async () => {
+  const result = await signIn(await open('picky', 'join?rules=short'), 'create');
+  assert.equal(result.status, 'signed_in');
+  assert.equal(sentTo('picky').length, 2);
+  assert.match(sentTo('picky')[1].password, /^[A-Za-z0-9]{12}$/);
+  assert.equal(await saved('picky'), sentTo('picky')[1].password);
+
+  assert.equal((await signIn(await open('narrow', 'join?limit=16'), 'create')).status, 'signed_in');
+  assert.equal(sentTo('narrow')[0].password.length, 16);
+});
+
+test('a site that keeps refusing is reported with its rules, and leaves no login behind', async () => {
+  const page = await open('never', 'join?rules=never&echo');
+  const result = await signIn(page, 'create');
+  assert.equal(result.status, 'password_rejected');
+  assert.match(result.rules, /Your password is too weak/);
+  assert.equal(sentTo('never').length, 2);
+  assert.equal(await saved('never'), null);
+  assert.equal(listed('never'), undefined);
+  // This page repeats the password and turns the box into plain text.
+  const { fields } = await call('read_form', { tab: page.tab });
+  assert.deepEqual(fields.filter((/** @type {any} */ { type }) => type === 'text').map((/** @type {any} */ { label }) => label), ['Email address']);
+});
+
+test('an account that already exists is reported after one try', async () => {
+  practice.accounts.set(`taken.localhost ${EMAIL}`, 'Applicant-made-1');
+  const result = await signIn(await open('taken', 'join'), 'create');
+  assert.equal(result.status, 'account_exists');
+  assert.deepEqual(result.said, ['An account with this email already exists.']);
+  assert.equal(sentTo('taken').length, 1);
+  assert.equal(await saved('taken'), null);
+  assert.equal((await signIn(await open('taken', 'login'), 'existing')).status, 'needs_applicant');
+  assert.equal(sentTo('taken').length, 1);
+});
+
+test('a wrong password is tried once, until the Applicant removes it', async () => {
+  await signIn(await open('changed', 'join'), 'create');
+  practice.accounts.set(`changed.localhost ${EMAIL}`, 'Something-else-9');
+  const page = await open('changed', 'login');
+  assert.equal((await signIn(page, 'existing')).status, 'wrong_password');
+  assert.equal(sentTo('changed').length, 2);
+  assert.equal((await signIn(page, 'existing')).status, 'needs_applicant');
+  assert.equal(sentTo('changed').length, 2);
+
+  const setup = await setupPage();
+  const row = setup.locator('.row.login', { hasText: 'changed.localhost' });
+  assert.match((await row.textContent()) ?? '', /The site refused this password/);
+  await row.getByRole('button', { name: 'Remove' }).click();
+  await row.getByRole('button', { name: 'Delete password' }).click();
+  await row.waitFor({ state: 'detached' });
+  assert.equal(await saved('changed'), null);
+  assert.equal(listed('changed'), undefined);
+  await setup.close();
+});
+
+test('emailed codes work with a box per character, and a wrong one is reported', async () => {
+  const page = await open('codes', 'join?code');
+  assert.equal((await signIn(page, 'create')).status, 'code_needed');
+  assert.equal(listed('codes').status, 'unconfirmed');
+  const wrong = await call('enter_code', { tab: page.tab, code: '111111' });
+  assert.equal(wrong.status, 'code_rejected');
+  assert.deepEqual(wrong.form.login.map((/** @type {any} */ { kind, boxes }) => [kind, boxes]), [['code', 6]]);
+  assert.equal((await call('enter_code', { tab: page.tab, code: '4930' })).status, 'code_rejected');
+  assert.equal((await call('enter_code', { tab: page.tab, code: '493 027' })).status, 'accepted');
+  assert.equal(listed('codes').status, 'confirmed');
+});
+
+test('codes work in boxes that only take a paste, and in a single box', async () => {
+  for (const path of ['code/paste', 'code/one']) {
+    const page = await open('codes', path);
+    assert.equal(page.login.length, 1, path);
+    assert.equal((await call('enter_code', { tab: page.tab, code: '493027' })).status, 'accepted', path);
+  }
+  assert.equal((await call('enter_code', { tab: (await open('codes', 'login')).tab, code: '493027' })).status, 'no_code_box');
+});
+
+test('a code or password on the application itself is filled in without submitting it', async () => {
+  const page = await open('greenhouse', 'greenhouse');
+  assert.equal((await call('enter_code', { tab: page.tab, code: 'a1B2c3D4' })).status, 'entered');
+  const site = form.page('greenhouse.localhost');
+  assert.equal(await site.locator('#security-input-7').inputValue(), '4');
+  assert.equal(await site.locator('#sent').textContent(), '0');
+
+  const other = await open('apply', 'with-password');
+  assert.equal((await signIn(other, 'create')).status, 'unclear');
+  assert.equal(await form.page('apply.localhost').locator('#p').inputValue(), await saved('apply'));
+  assert.equal(await form.page('apply.localhost').locator('#sent').textContent(), '0');
+});
+
+test('a password never leaves the site it belongs to', async () => {
+  await signIn(await open('real', 'join'), 'create');
+  const theirs = sentTo('real').length;
+
+  // A lookalike address has no login, whatever the page looks like.
+  assert.equal((await signIn(await open('rea1', 'login'), 'existing')).status, 'needs_applicant');
+  // The real site inside another page, and another site inside the real one.
+  for (const [outer, inner] of [['rea1', 'real'], ['real', 'rea1']]) {
+    const page = await open(outer, `embed?src=${encodeURIComponent(practice.at(inner, 'login'))}`);
+    const result = await signIn(page, 'existing');
+    assert.equal(result.status, 'no_login_form');
+    assert.equal(result.address, practice.at(inner, 'login'));
+  }
+  // A page that moves to the lookalike once it has the email.
+  const moving = await open('real', `moves?to=${encodeURIComponent(practice.at('rea1', 'login'))}`);
+  await assert.rejects(signIn(moving, 'existing'), { code: 'page_changed' });
+
+  assert.equal(sentTo('rea1').length, 0);
+  assert.equal(sentTo('real').length, theirs);
+  for (const site of form.browser.pages()) {
+    for (const frame of site.frames()) {
+      if (!frame.url().includes('rea1')) continue;
+      for (const box of await frame.locator('[type=password]').all()) assert.equal(await box.inputValue(), '');
+    }
+  }
+
+  // The same site inside itself is fine.
+  const nested = await open('real', `embed?src=${encodeURIComponent(practice.at('real', 'login'))}`);
+  assert.equal((await signIn(nested, 'existing')).status, 'signed_in');
+});
+
+test('a page without a private connection gets no password', async () => {
+  const page = await call('open_application', { url: practice.at('jobs', 'join').replace('jobs.localhost', 'jobs.example.com') });
+  assert.equal((await signIn(page, 'create')).status, 'needs_applicant');
+  assert.equal(await form.page('jobs.example.com').locator('#password').inputValue(), '');
+});
+
+test("the Applicant's own password is asked for once, never shown, and used for new accounts only", async () => {
+  const setup = await setupPage();
+  assert.equal(await setup.getByLabel('A random password for each site').isChecked(), true);
+  assert.match((await setup.locator('#passwords').textContent()) ?? '', /If one site leaks it, someone could get into your account on every other site/);
+  await setup.getByLabel('One password of my own').check();
+  const missing = await signIn(await open('shared1', 'join'), 'create');
+  assert.equal(missing.status, 'needs_applicant');
+  assert.match(missing.message, /open_setup/);
+
+  const box = setup.locator('#shared-password');
+  const save = async (/** @type {string} */ password, /** @type {RegExp} */ answer) => {
+    await box.fill(password);
+    await setup.locator('#shared').getByRole('button').click();
+    await setup.locator('#shared-state', { hasText: answer }).waitFor();
+  };
+  await save('Short1!', /at least 10 characters/);
+  await save(OWN, /Saved in Keychain/);
+  assert.equal(await box.inputValue(), '');
+  assert.equal((await signIn(await open('shared1', 'join'), 'create')).status, 'signed_in');
+  assert.equal(sentTo('shared1')[0].password, OWN);
+
+  await save('Another-one-77', /Saved in Keychain/);
+  assert.equal((await signIn(await open('shared1', 'login'), 'existing')).status, 'signed_in');
+  assert.equal(sentTo('shared1')[1].password, OWN);
+  await signIn(await open('shared2', 'join'), 'create');
+  assert.equal(sentTo('shared2')[0].password, 'Another-one-77');
+
+  await setup.reload();
+  await setup.locator('#shared-detail', { hasText: 'One is saved, but can’t be shown' }).waitFor();
+  const everything = await setup.evaluate(() => document.documentElement.outerHTML + [...document.querySelectorAll('input')].map((input) => input.value).join());
+  for (const { password } of practice.received) assert.equal(everything.includes(password), false);
+  await setup.close();
+});
+
+test('the Bot cannot reach passwords or change how they work', async () => {
+  const { tools } = await form.bot.listTools();
+  assert.deepEqual(tools.map(({ name }) => name).filter((name) => /pass|login|key/i.test(name)), []);
+  const { Link } = await import('../src/mcp/link.js');
+  process.env.FORM_HOME = form.formHome;
+  const link = new Link();
+  for (const method of ['passwords.read', 'passwords.saveShared', 'passwords.remove', 'settings.save', 'internal.login.submit', 'internal.login.look']) {
+    await assert.rejects(link.request(method, { password: 'Whatever-123' }), { code: 'not_allowed' }, method);
+  }
+});
+
+test('Keychain keeps any password exactly, and no command line shows one', async () => {
+  for (const password of ['a"b\'c $x', 'back\\slash\\"q"', 'pässwörd€', '6162636465', '0x6162', ' spaces ', '"', '日本語']) {
+    await savePassword('odd "one" \\ é', password, 'Form test');
+    assert.equal(await readPassword('odd "one" \\ é'), password);
+  }
+  let commands = '';
+  const secret = randomUUID();
+  const saving = savePassword('odd "one" \\ é', secret, 'Form test');
+  for (let look = 0; look < 5; look++) commands += execFileSync('/bin/ps', ['-axww', '-o', 'args=']).toString();
+  await saving;
+  assert.equal(commands.includes(secret) || commands.includes(Buffer.from(secret).toString('hex')), false);
+  await removePassword('odd "one" \\ é');
+  assert.equal(await readPassword('odd "one" \\ é'), null);
+});
+
+test("no password reached the Bot or a file in Form's folder", () => {
+  assert.ok(practice.received.length > 15);
+  assert.match(heard, /\[password hidden\]/);
+  const files = readdirSync(form.formHome, { recursive: true, encoding: 'utf8' })
+    .map((name) => join(form.formHome, name))
+    .filter((path) => statSync(path).isFile())
+    .map((path) => readFileSync(path, 'utf8'))
+    .join('\n');
+  assert.match(files, /acme\.localhost/);
+  for (const { password } of practice.received) {
+    assert.equal(heard.includes(password), false);
+    assert.equal(files.includes(password), false);
+  }
+});
+
+test('deleting everything empties Keychain too', async () => {
+  assert.notEqual(await saved('acme'), null);
+  assert.notEqual(await readPassword('shared password'), null);
+  await deleteData({ ...findPlaces(), formFolder: form.formHome });
+  assert.equal(spawnSync('/usr/bin/security', ['find-generic-password', '-s', form.env.FORM_KEYCHAIN_SERVICE]).status, 44);
+  assert.equal(existsSync(form.formHome), false);
+});
+
+test('rules about repeated characters are not taken for a length limit', () => {
+  const rules = readRules('At least 8 characters. No more than 2 identical characters in a row.');
+  assert.equal(rules.length, 20);
+  assert.equal(readRules('Use 8 to 12 characters.').length, 12);
+  assert.equal(readRules('', 6).length, 6);
+});

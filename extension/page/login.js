@@ -1,0 +1,426 @@
+/**
+ * Finds sign-in forms, sign-up forms and boxes for emailed codes, and works them.
+ * A password's value is written here but never read into anything that leaves the page.
+ */
+(() => {
+  const form = globalThis.__form;
+  if (form.sections.login) return;
+  const { clean, visible, shown, layerOver, isCovered, buttonIn, buttonsWithin, buttonText, idOf, elementOf, sleep } = form;
+
+  const SIGN_UP = /\b(create|make|open|set up)\b.{0,20}\b(account|profile|login)\b|\bsign[- ]?up\b|\bregist(er|ration)\b|\bjoin\b/i;
+  const SIGN_IN = /\b(sign|log)[- ]?in\b/i;
+  /** Buttons that lead to somebody else's login. */
+  const OTHER_WAY = /\b(google|apple|linkedin|facebook|microsoft|github|indeed|sso|single sign|passkey)\b/i;
+  const VAGUE = /^(continue|next|submit|go|enter|proceed|verify|confirm)\b/i;
+  const APPLYING = /\b(apply|application)\b/i;
+  /** Headings on the steps of an application. */
+  const STEP = /\b(my|your|personal|contact|basic|candidate|applicant) (information|info)\b|\b(my|personal|contact|candidate|applicant) details\b|\b(my|work|professional) experience\b|\b(application|screening|additional) questions\b|\bvoluntary disclosures?\b|\bself[- ]identif/i;
+  /** Fields that sit beside a login or a list of jobs, and don't ask the Applicant anything. */
+  const ASIDE = /\b(search|keywords?|filter|sort|language|locale)\b|^(all |any |select |by )*(departments?|locations?|teams?|offices?|categor(y|ies)|job types?|countr(y|ies))\b/i;
+  const PAGE_CHROME = 'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"], [role="search"]';
+  const CODE = /\b(verification|security|confirmation|authentication|one[- ]?time|log[- ]?in|sign[- ]?in|access|e-?mailed|\d[- ]digit) ?(code|pin|passcode)\b|\bpasscode\b|\botp\b|\benter (the|your) code\b|^\W*code\W*$/i;
+  const OTHER_CODE = /\b(zip|postal|country|area|promo|referral|discount|coupon|currency|invite)\b/i;
+  /** Boxes a sign-up can't go ahead without, and ones it can. */
+  const CONSENT = /\b(consent|agree|accept|acknowledge|terms|privacy)\b/i;
+  const MARKETING = /\b(optional|receive|contact(ed)?|updates|communications?|(other|further|more) (jobs|roles|positions|openings|opportunities)|marketing|newsletters?|promotion(s|al)?|offers|alerts?|talent (pool|community|network)|sms|text messages?|future (job openings|jobs|roles|positions|openings|opportunities))\b/i;
+  const RULE = /\bcharacters?\b|\b(upper|lower)[- ]?case\b|\bcapital\b|\bdigit|\bsymbol|\bspecial\b|\bpassword (must|should|needs)\b|\b(at least|at most) (one|\d)/i;
+  const BUTTON = 'button, input[type="submit"], input[type="button"], [role="button"]';
+  const LINK = `${BUTTON}, a, [role="link"], [role="tab"]`;
+
+  const kindOf = (/** @type {string} */ text) => {
+    const [up, into] = [SIGN_UP.test(text), SIGN_IN.test(text)];
+    return up === into ? undefined : up ? 'create' : 'existing';
+  };
+
+  const wordsOn = (/** @type {any} */ element) =>
+    clean(element.getAttribute('aria-label') || (element instanceof HTMLInputElement ? element.value : buttonText(element)));
+
+  const labelOf = (/** @type {HTMLInputElement} */ input) =>
+    clean([
+      ...[...(input.labels ?? [])].map((label) => label.textContent),
+      ...(input.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => (id ? document.getElementById(id)?.textContent : '')),
+      input.getAttribute('aria-label'), input.placeholder,
+    ].join(' '));
+
+  /** Everything that says what a box is for, with codeNames and code_names split into words. */
+  const aboutOf = (/** @type {HTMLInputElement} */ input) =>
+    clean(`${labelOf(input)} ${`${input.name} ${input.id}`.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_.-]+/g, ' ')}`);
+
+  const inputs = (/** @type {ParentNode} */ within, /** @type {string[]} */ types) =>
+    /** @type {HTMLInputElement[]} */ ([...within.querySelectorAll('input')].filter(
+      (input) => types.includes(input.getAttribute('type')?.toLowerCase() ?? 'text') && visible(input),
+    ));
+
+  // Passwords
+
+  /** Boxes that hold a password, even after the page's "show password" button turns one into plain text. */
+  const secrets = new WeakSet();
+  const isSecret = (/** @type {any} */ element) => {
+    if (!(element instanceof HTMLInputElement)) return false;
+    // Sites also put new-password on ordinary boxes to stop Chrome filling them in.
+    const wasPassword = /\b(current|new)-password\b/.test(element.autocomplete) && /\b(password|passwd|pwd)\b/i.test(aboutOf(element));
+    if (element.type === 'password' || wasPassword) secrets.add(element);
+    return secrets.has(element);
+  };
+  const noticeSecrets = () => document.querySelectorAll('input').forEach(isSecret);
+
+  // Codes
+
+  /** @returns {HTMLInputElement[][]} each code's boxes: one, or one for each character */
+  const codeBoxes = () => {
+    const boxes = inputs(document, ['text', 'tel', 'number', 'password']);
+    const singles = boxes.filter((box) => box.maxLength === 1 || /\b(digit|character)\b/i.test(labelOf(box)));
+    for (let node = singles[0]?.parentElement; node && singles.length >= 4; node = node.parentElement) {
+      const group = boxes.filter((box) => node.contains(box) && (singles.includes(box) || box.autocomplete === 'one-time-code'));
+      if (group.length < 4) continue;
+      const near = node.closest('form, [role="dialog"], section') ?? node.parentElement ?? node;
+      if (/\b(code|pin|otp|passcode)\b/i.test(clean(/** @type {HTMLElement} */ (near).innerText) + group.map(aboutOf).join(' '))) return [group];
+      break;
+    }
+    return boxes
+      .filter((box) => {
+        if (box.autocomplete === 'one-time-code') return true;
+        const about = aboutOf(box);
+        return !OTHER_CODE.test(about) && (CODE.test(labelOf(box)) || CODE.test(about));
+      })
+      .map((box) => [box]);
+  };
+
+  // Sign-in and sign-up forms
+
+  const buttonsIn = (/** @type {Element} */ scope) =>
+    /** @type {HTMLElement[]} */ (buttonsWithin(scope, BUTTON).filter((/** @type {any} */ button) => visible(button) && !OTHER_WAY.test(wordsOn(button))));
+
+  /** The part of the page that holds a box and the button that goes with it. */
+  const scopeOf = (/** @type {HTMLInputElement} */ input) => {
+    let node = /** @type {Element} */ (input.form ?? input.parentElement ?? input);
+    const hasButton = () => buttonsIn(node).some((button) => kindOf(wordsOn(button)) || VAGUE.test(wordsOn(button)));
+    while (!hasButton() && node.parentElement && node !== document.body) node = node.parentElement;
+    return node;
+  };
+
+  const isSubmit = (/** @type {any} */ button) => (button.type ?? button.getAttribute('type')) === 'submit';
+
+  /** Whether an unclear button such as "Continue" can only belong to a login, not to an application. */
+  const isOnlyLogin = (/** @type {Element} */ scope, /** @type {Element[]} */ own) => {
+    if (scope.querySelector('input[type="file"], textarea')) return false;
+    const others = [...scope.querySelectorAll('input, select')].filter((other) => visible(other) && !own.includes(other) && !buttonsIn(scope).includes(/** @type {any} */ (other)));
+    return others.length <= 4;
+  };
+
+  const isAfter = (/** @type {Element} */ element, /** @type {Element} */ other) =>
+    Boolean(other.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  /** The questions on the page, besides passwords. Ticks are left out, since logins and cookie notices have them too. */
+  const asked = () => {
+    const seen = new Set();
+    return /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('input, select, textarea, [role="combobox"], button[aria-haspopup="listbox"]')]).filter((control) => {
+      if (['hidden', 'submit', 'button', 'image', 'reset', 'checkbox', 'search'].includes(control.type) && !control.matches('button')) return false;
+      if (control.closest(PAGE_CHROME) || isSecret(control) || !shown(control) || ASIDE.test(aboutOf(control))) return false;
+      if (control.type !== 'radio') return true;
+      return !seen.has(control.name) && seen.add(control.name);
+    });
+  };
+
+  /** The heading a box comes under. A title or a heading further up may be left over from signing in. */
+  const headingOver = (/** @type {Element} */ box) =>
+    clean([...document.querySelectorAll('h1, h2, h3, h4, legend, [role="heading"]')].filter((heading) => visible(heading) && isAfter(box, heading)).at(-1)?.textContent);
+
+  /** @typedef {{scope: Element, kind: 'create' | 'existing', emails: HTMLInputElement[], passwords: HTMLInputElement[]}} LoginForm */
+
+  /** @returns {LoginForm[]} */
+  const logins = () => {
+    const codes = codeBoxes().flat();
+    /** @type {Map<Element, HTMLInputElement[]>} */
+    const scopes = new Map();
+    for (const box of inputs(document, ['password', 'text'])) {
+      if (!isSecret(box) || codes.includes(box) || !shown(box)) continue;
+      const scope = scopeOf(box);
+      scopes.set(scope, [...(scopes.get(scope) ?? []), box]);
+    }
+    const titles = [...document.querySelectorAll('h1, h2, h3, legend')].filter(visible).map((heading) => clean(heading.textContent));
+    const headings = titles.join('. ');
+
+    const emailsIn = (/** @type {Element} */ scope, /** @type {HTMLInputElement[]} */ passwords) => {
+      const boxes = inputs(scope, ['text', 'email', 'tel', '']).filter((box) => !codes.includes(box) && !isSecret(box) && shown(box));
+      const emails = boxes.filter((box) => box.type === 'email' || box.autocomplete === 'email' || /\be-?mail\b/i.test(aboutOf(box)));
+      if (emails.length) return emails;
+      const names = boxes.filter((box) => box.autocomplete === 'username' || /\b(user ?name|log ?in|user ?id)\b/i.test(aboutOf(box)));
+      const before = boxes.filter((box) => passwords[0] && box.compareDocumentPosition(passwords[0]) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return names.length ? names : before.slice(-1);
+    };
+
+    /** @type {LoginForm[]} */
+    const found = [];
+    for (const [scope, passwords] of scopes) {
+      // Three boxes means changing a password, not signing in.
+      if (passwords.length > 2) continue;
+      const buttons = buttonsIn(scope);
+      const kinds = buttons.map((button) => kindOf(wordsOn(button)));
+      const main = kinds[buttons.findIndex(isSubmit)];
+      const kind =
+        passwords.length === 2 ? 'create'
+        : main ?? (kinds.includes('existing') ? 'existing' : kinds.includes('create') ? 'create' : undefined)
+          ?? (passwords[0].autocomplete === 'new-password' ? 'create' : kindOf(headings) ?? 'existing');
+      found.push({ scope, kind, emails: emailsIn(scope, passwords), passwords });
+    }
+
+    // Some sites ask for the email on its own first.
+    if (!found.length && !codes.length) {
+      const place = `${headings}. ${document.title}. ${location.pathname.replace(/[/_]+/g, ' ')}`;
+      const boxes = inputs(document, ['text', 'email', 'tel', '']);
+      // "Sign in to apply" is a login. "Apply" is not, and nor is a page with other questions.
+      const isApplying = titles.some((title) => APPLYING.test(title) && !kindOf(title)) || asked().some((control) => control !== boxes[0]);
+      if (boxes.length === 1 && !isApplying) {
+        const scope = scopeOf(boxes[0]);
+        const [email] = emailsIn(scope, []);
+        // A button above the box belongs to the page's header.
+        const button = buttonsIn(scope).find((item) => isAfter(item, boxes[0]) && (kindOf(wordsOn(item)) || VAGUE.test(wordsOn(item))));
+        const isLogin = button && (kindOf(wordsOn(button)) === 'existing' || ((SIGN_IN.test(place) || SIGN_UP.test(place)) && !STEP.test(headingOver(boxes[0]))));
+        const isNewsletter = /\b(newsletter|alerts?|subscribe|notif)/i.test(/** @type {HTMLElement} */ (scope).innerText);
+        if (email && isLogin && !isNewsletter && isOnlyLogin(scope, [email])) {
+          found.push({ scope, kind: kindOf(wordsOn(button)) ?? kindOf(headings) ?? 'existing', emails: [email], passwords: [] });
+        }
+      }
+    }
+    return found;
+  };
+
+  /** Whether the page is past any login and asking the Applicant things, whatever its title and header still say. */
+  const isPastLogin = () => {
+    if (logins().length || codeBoxes().length) return false;
+    const questions = asked();
+    return questions.length > 1 || questions.some((control) => control.matches('textarea, input[type="file"]') || STEP.test(headingOver(control)));
+  };
+
+  /** The button for signing in by email, on a page that only offers ways to sign in. */
+  const emailWay = () =>
+    logins().length || codeBoxes().length || isPastLogin()
+      ? undefined
+      : /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll(BUTTON)].find((button) => visible(button) && !isCovered(button) && /^(sign|log)[- ]?in (with|using) (your )?e-?mail\b/i.test(wordsOn(button))));
+
+  const idFor = (/** @type {LoginForm} */ { scope }) => idOf(scope, 'login', String([...document.querySelectorAll('*')].indexOf(scope)));
+  const codeId = (/** @type {HTMLInputElement[]} */ boxes) => idOf(boxes[0].parentElement, 'emailed code');
+  const loginOf = (/** @type {string} */ id) => {
+    const scope = elementOf(id);
+    return logins().find((login) => login.scope === scope);
+  };
+
+  /** The button that sends the form. Undefined if pressing it might send an application instead. */
+  const buttonFor = (/** @type {LoginForm} */ { scope, kind, emails, passwords }) => {
+    const buttons = buttonsIn(scope).sort((a, b) => Number(isSubmit(b)) - Number(isSubmit(a)));
+    const onlyLogin = isOnlyLogin(scope, [...emails, ...passwords]);
+    const button =
+      buttons.find((button) => kindOf(wordsOn(button)) === kind && (onlyLogin || !APPLYING.test(wordsOn(button)))) ??
+      buttons.find((button) => onlyLogin && VAGUE.test(wordsOn(button)) && !APPLYING.test(wordsOn(button)));
+    return button && (layerOver(button) ?? button);
+  };
+
+  /** What the layer over this form's button says, if there is one. */
+  const layerWords = (/** @type {LoginForm} */ login) => {
+    const button = buttonFor(login);
+    return button && layerOver(button) ? wordsOn(button) : undefined;
+  };
+
+  /** Required answers that aren't Form's to give, such as a name or agreeing to terms. */
+  const missingFrom = (/** @type {LoginForm} */ login) => {
+    const { scope, emails, kind } = login;
+    const fields = form.questions();
+    const isEmpty = (/** @type {any} */ value) => !value || (Array.isArray(value) && !value.length);
+    // Workday doesn't mark its consent box as required, and only complains after the press.
+    const asksConsent = kind === 'create' && layerWords(login) !== undefined;
+    const missing = fields.filter((/** @type {any} */ { id, type, label, required, value }) => {
+      const element = elementOf(id);
+      const isConsent = asksConsent && type === 'checkbox' && CONSENT.test(label) && !MARKETING.test(label);
+      return (required || isConsent) && isEmpty(value) && element && scope.contains(element) && !emails.includes(element);
+    });
+    const known = fields.map((/** @type {any} */ { id }) => elementOf(id));
+    for (const box of /** @type {NodeListOf<HTMLInputElement>} */ (scope.querySelectorAll('input[type="checkbox"]'))) {
+      const seen = visible(box) || [...(box.labels ?? [])].some(visible);
+      if (box.required && !box.checked && seen && !known.includes(box)) missing.push({ id: idOf(box), label: labelOf(box) });
+    }
+    return missing.map((/** @type {any} */ { id, label }) => ({ id, label }));
+  };
+
+  /** The site's rules for a new password, in its own words. */
+  const rulesFor = (/** @type {LoginForm} */ { scope, passwords }) => {
+    const described = passwords.flatMap((box) => (box.getAttribute('aria-describedby') ?? '').split(/\s+/)).map((id) => (id ? document.getElementById(id)?.textContent : ''));
+    const around = /** @type {HTMLElement} */ (scope).innerText.split('\n').filter((line) => RULE.test(line));
+    return [...new Set([...described, ...around].map(clean).filter(Boolean))].join('\n').slice(0, 600);
+  };
+
+  const COMPLAINT = '[role="alert"], [aria-live]:not([aria-live="off"]), [class*="error" i], [class*="invalid" i], [id*="error" i], [data-automation-id*="error" i]';
+
+  /** What a page says and which logins it shows. */
+  form.lookForLogin = () => {
+    noticeSecrets();
+    const complaints = [...document.querySelectorAll(COMPLAINT)]
+      .filter((element) => visible(element) && !element.querySelector('input'))
+      .map((element) => clean(element.textContent).slice(0, 300));
+    const lines = (document.body?.innerText ?? '').split('\n').slice(0, 2000).map((line) => clean(line).slice(0, 300));
+    const found = [];
+    for (const login of logins()) {
+      const { kind, passwords } = login;
+      const limits = passwords.map((box) => box.maxLength).filter((limit) => limit > 0);
+      found.push({
+        id: idFor(login), kind, asksPassword: passwords.length > 0, rules: rulesFor(login),
+        limit: limits.length ? Math.min(...limits) : undefined,
+        refused: passwords.some((box) => box.getAttribute('aria-invalid') === 'true' || (box.value !== '' && !box.validity.valid)),
+        missing: missingFrom(login),
+        layer: layerWords(login),
+        filled: passwords.length > 0 && passwords.every((box) => box.value !== ''),
+      });
+    }
+    return {
+      logins: found,
+      choosing: Boolean(emailWay()),
+      pastLogin: isPastLogin(),
+      codes: codeBoxes().map((boxes) => ({ id: codeId(boxes), boxes: boxes.length })),
+      lines: [...new Set(lines.filter(Boolean))],
+      complaints: [...new Set(complaints.filter(Boolean))],
+    };
+  };
+
+  /** Presses whatever switches the page to signing up, or back to signing in. */
+  form.showLogin = (/** @type {'create' | 'existing'} */ kind) => {
+    // Leaving a page that's being filled in would lose the answers.
+    if (isPastLogin() || (!logins().length && document.querySelector('input[type="file"], textarea'))) return false;
+    const way = kind === 'existing' ? emailWay() : undefined;
+    if (way) {
+      way.click();
+      return true;
+    }
+    const main = logins().map(buttonFor);
+    const links = /** @type {HTMLElement[]} */ (buttonsWithin(document, LINK).filter((/** @type {any} */ element) => {
+      const words = wordsOn(element);
+      return visible(element) && words.length <= 60 && kindOf(words) === kind && !OTHER_WAY.test(words) && !main.includes(/** @type {any} */ (element)) && !isCovered(element);
+    }));
+    // The one nearest the form belongs to it. The one in the page's header may lead elsewhere.
+    let near = /** @type {Element | null | undefined} */ (logins()[0]?.scope);
+    while (near && !links.some((element) => near?.contains(element))) near = near.parentElement;
+    const link = links.find((element) => near?.contains(element)) ?? links[0];
+    if (link) (buttonIn(link) ?? link).click();
+    return Boolean(link);
+  };
+
+  form.typeEmail = async (/** @type {string} */ id, /** @type {string} */ email) => {
+    const login = loginOf(id);
+    if (!login) return false;
+    for (const box of login.emails) if (box.value !== email) form.setText(box, email);
+    await sleep(100);
+    return true;
+  };
+
+  /** `origin` is checked again here, by the document that's about to get the password. */
+  form.typePassword = async (/** @type {string} */ id, /** @type {string} */ origin, /** @type {string} */ password) => {
+    const login = self.origin === origin && location.origin === origin ? loginOf(id) : undefined;
+    if (!login?.passwords.length) return 'gone';
+    for (const box of login.passwords) {
+      secrets.add(box);
+      form.setText(box, password);
+    }
+    await sleep(100);
+    return login.passwords.every((box) => box.value === password) ? 'typed' : 'refused';
+  };
+
+  const isOff = (/** @type {any} */ button) => [button, buttonIn(button)].some((part) => part?.matches(':disabled, [disabled], [aria-disabled="true"]'));
+
+  const pressWhenReady = async (/** @type {() => HTMLElement | undefined} */ find) => {
+    for (let waited = 0; waited < 2000; waited += 100) {
+      const button = find();
+      if (!button) return 'no_button';
+      if (!isOff(button)) {
+        (buttonIn(button) ?? button).click();
+        return 'pressed';
+      }
+      await sleep(100);
+    }
+    return 'disabled';
+  };
+
+  form.pressLogin = (/** @type {string} */ id) =>
+    pressWhenReady(() => {
+      const login = loginOf(id);
+      return login && buttonFor(login);
+    });
+
+  const codeOf = (/** @type {string} */ id) => codeBoxes().find((boxes) => codeId(boxes) === id);
+
+  form.typeCode = async (/** @type {string} */ id, /** @type {string} */ typed) => {
+    let boxes = codeOf(id);
+    if (!boxes) return { status: 'gone' };
+    const bare = typed.replace(/[\s-]+/g, '');
+    const [first] = boxes;
+    const count = boxes.length;
+    const isSplit = count > 1;
+    const code = isSplit || first.maxLength === bare.length || /^[\d\s-]+$/.test(typed) ? bare : typed.trim();
+    const room = isSplit ? count : first.maxLength;
+    if (isSplit ? code.length !== room : room > 0 && code.length > room) return { status: 'wrong_length', room };
+
+    const held = () => codeOf(id)?.map((box) => box.value).join('');
+    /** The page moves on by itself once some codes are complete. */
+    const isDone = () => held() === undefined || held() === code;
+
+    // Pasting comes first, because some boxes take nothing else.
+    first.focus();
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', code);
+    first.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true, clipboardData }));
+    await sleep(150);
+
+    if (!isDone()) {
+      for (let index = 0; index < count; index++) {
+        // The page may have redrawn the boxes after the last character.
+        boxes = codeOf(id);
+        const box = boxes?.[index];
+        if (!box) break;
+        const text = isSplit ? code[index] : code;
+        if (box.value === text) continue;
+        form.setText(box, text);
+        await sleep(40);
+      }
+      await sleep(150);
+    }
+    return { status: isDone() ? 'typed' : 'refused' };
+  };
+
+  form.pressCode = (/** @type {string} */ id) =>
+    pressWhenReady(() => {
+      const boxes = codeOf(id);
+      if (!boxes) return undefined;
+      const scope = scopeOf(boxes[0]);
+      if (!isOnlyLogin(scope, boxes)) return undefined;
+      return buttonsIn(scope).find((button) => /^(verify|confirm|continue|next|submit|activate|validate|(sign|log) ?in)\b/i.test(wordsOn(button)) && !APPLYING.test(wordsOn(button)));
+    });
+
+  // What the Bot sees
+
+  form.sections.login = () => {
+    noticeSecrets();
+    const way = emailWay();
+    return [
+      ...(way ? [{ id: idOf(way), kind: 'existing' }] : []),
+      ...logins().map((login) => ({ id: idFor(login), kind: login.kind, email: login.emails[0]?.value || undefined })),
+      ...codeBoxes().map((boxes) => ({ id: codeId(boxes), kind: 'code', boxes: boxes.length })),
+    ];
+  };
+
+  /** Codes the page still wants. With a box for each character, they aren't among the questions. */
+  form.emptyCodes = () => codeBoxes().filter((boxes) => boxes.some((box) => !box.value)).map(codeId);
+
+  const { questions } = form;
+  form.questions = () => {
+    noticeSecrets();
+    const split = codeBoxes().filter((boxes) => boxes.length > 1).flat();
+    return questions().filter((/** @type {any} */ { id }) => {
+      const element = elementOf(id);
+      return !isSecret(element) && !split.includes(/** @type {any} */ (element));
+    });
+  };
+
+  const fill = form.fill;
+  form.fill = (/** @type {string} */ id, /** @type {any} */ value) => {
+    noticeSecrets();
+    return isSecret(elementOf(id)) ? { status: 'not_understood', message: 'This is a password box. Use sign_in instead.' } : fill(id, value);
+  };
+})();

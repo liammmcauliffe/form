@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width">
+    <meta name="color-scheme" content="light dark">
+    <title>Form setup</title>
+    <link rel="stylesheet" href="colors.css">
+    <link rel="stylesheet" href="setup.css">
+    <script type="module" src="setup.js"></script>
+    <script type="module" src="setup-submitting.js"></script>
+    <script type="module" src="setup-passwords.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Set up Form</h1>
+        <p>Answer each question once, and Form fills it in on every application. Changes save as you go.</p>
+        <p>Your answers are kept on this Mac. When your agent uses one, the company that runs it, such as OpenAI for ChatGPT, can see it too.</p>
+      </header>
+
+      <div id="offline" class="notice" role="alert" hidden>
+        <strong>Form can’t save your answers right now</strong>
+        <p>The part of Form that runs on your Mac isn’t responding. Open Terminal, go to the Form folder and run <code>npm run check</code>. This page reconnects by itself.</p>
+      </div>
+
+      <div class="progress">
+        <p id="progress" role="status">Loading your answers…</p>
+        <button id="next" type="button" hidden>Go to the next one</button>
+      </div>
+
+      <!-- Each section stands alone. New ones only need a heading and a .rows list. -->
+      <fieldset id="sections" disabled>
+        <section aria-labelledby="resume-title">
+          <div class="heading"><h2 id="resume-title">Résumé</h2><span class="left" id="resume-left"></span></div>
+          <div class="rows">
+            <div class="row resume" id="resume">
+              <div>
+                <p id="resume-name">No résumé yet</p>
+                <p class="hint" id="resume-detail">PDF, Word, RTF or plain text, up to 10 MB. You can also drop it here.</p>
+              </div>
+              <span class="state" id="resume-state"></span>
+              <button id="resume-choose" type="button" aria-describedby="resume-name resume-detail">Choose file…</button>
+              <input id="resume-file" type="file" accept=".pdf,.doc,.docx,.rtf,.txt" aria-label="Résumé file" hidden>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="contact-title">
+          <div class="heading"><h2 id="contact-title">Contact details</h2><span class="left"></span></div>
+          <div class="rows" data-facts="contact"></div>
+        </section>
+
+        <section aria-labelledby="work-title">
+          <div class="heading"><h2 id="work-title">Work</h2><span class="left"></span></div>
+          <div class="rows" data-facts="work"></div>
+        </section>
+
+        <section aria-labelledby="conditions-title">
+          <div class="heading"><h2 id="conditions-title">Common job questions</h2><span class="left"></span></div>
+          <p class="about">Employers ask these again and again. Answer them here and nobody has to stop and ask you. Check the usual answers are true for you.</p>
+          <div class="rows" data-facts="conditions"></div>
+          <button id="usual" type="button">Use the usual answers for the rest</button>
+        </section>
+
+        <section aria-labelledby="permission-title">
+          <div class="heading"><h2 id="permission-title">Right to work and pay</h2><span class="left"></span></div>
+          <p class="about">Form never guesses these. Give your answer once, here or to your agent, and it’s filled in from then on.</p>
+          <div class="rows" data-facts="permission"></div>
+        </section>
+
+        <section aria-labelledby="background-title">
+          <div class="heading"><h2 id="background-title">Background</h2><span class="left"></span></div>
+          <div class="rows" data-facts="background"></div>
+        </section>
+
+        <section aria-labelledby="demographics-title">
+          <div class="heading"><h2 id="demographics-title">About you</h2><span class="left"></span></div>
+          <p class="about">Many employers ask these for their own reporting. “Prefer not to say” is always a fine answer.</p>
+          <div class="rows" data-facts="demographics"></div>
+          <button id="decline" type="button">Use “Prefer not to say” for the rest</button>
+        </section>
+
+        <section aria-labelledby="submitting-title">
+          <div class="heading"><h2 id="submitting-title">Submitting</h2></div>
+          <div class="rows">
+            <div class="row choice">
+              <div>
+                <label for="auto-submit">Submit applications for me</label>
+                <p class="hint" id="auto-submit-hint">When this is on, Form sends each finished application without asking you first; when it’s off, each one stays open in Chrome for you to check and submit.</p>
+              </div>
+              <span class="state" id="auto-submit-state" role="status"></span>
+              <input id="auto-submit" class="switch" type="checkbox" role="switch" aria-describedby="auto-submit-hint" disabled>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="passwords-title" id="passwords">
+          <div class="heading"><h2 id="passwords-title">Passwords</h2></div>
+          <p class="about">Some employers need an account before you can apply. Form creates it and keeps the password in your Mac’s Keychain. Form never shows it to your agent.</p>
+          <div class="rows" role="radiogroup" aria-labelledby="passwords-title">
+            <label class="row password-choice">
+              <input type="radio" name="passwords" value="random" aria-describedby="random-hint">
+              <span>A random password for each site<span class="optional">Recommended</span>
+                <span class="hint" id="random-hint">If one site leaks its passwords, your other accounts stay safe.</span></span>
+            </label>
+            <label class="row password-choice">
+              <input type="radio" name="passwords" value="shared" aria-describedby="shared-hint">
+              <span>One password of my own for every site
+                <span class="hint" id="shared-hint">If one site leaks it, someone could get into your account on every other site that uses it.</span></span>
+            </label>
+            <form class="row" id="shared" hidden>
+              <div>
+                <label for="shared-password" id="shared-label">Your password</label>
+                <p class="hint" id="shared-detail"></p>
+              </div>
+              <span class="state" id="shared-state"></span>
+              <div class="answer with-button">
+                <input id="shared-password" type="password" autocomplete="new-password" aria-describedby="shared-detail">
+                <button type="submit">Save</button>
+              </div>
+            </form>
+          </div>
+          <p class="state problem" id="passwords-state"></p>
+          <div id="logins" hidden>
+            <p class="about">Sites Form has a login for:</p>
+            <ul class="rows"></ul>
+          </div>
+        </section>
+
+        <section aria-labelledby="other-title" id="other" hidden>
+          <div class="heading"><h2 id="other-title">Saved along the way</h2></div>
+          <p class="about">Other answers your agent has saved for you. Clear one to remove it.</p>
+          <div class="rows" data-facts="other"></div>
+        </section>
+      </fieldset>
+    </main>
+    <p id="announcer" class="unseen" role="status"></p>
+  </body>
+</html>

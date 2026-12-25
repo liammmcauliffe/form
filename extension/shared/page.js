@@ -1,0 +1,200 @@
+import { FormError } from './peer.js';
+import { formTabs } from './tabs.js';
+
+/** Scripts that make up the page engine, in load order. */
+const ENGINE = [
+  'page/engine.js', 'page/dom.js', 'page/lists.js', 'page/fields.js', 'page/fill.js',
+  'page/upload.js', 'page/buttons.js', 'page/login.js', 'page/checks.js',
+];
+
+/** How long a page may take over one call. Sites can take a while to accept a file. */
+const ANSWER_MS = 45_000;
+const UPLOAD_MS = 110_000;
+
+/**
+ * Lets a page keep drawing while its tab is in the background, where Form's tabs are. Chrome
+ * gives those tabs no animation frames. ADP draws its whole page in them, so without this it
+ * stays blank. It runs in the page's own world, and does nothing while the tab is in view.
+ */
+function keepDrawing() {
+  const page = /** @type {any} */ (window);
+  const mark = Symbol.for('form.drawing');
+  if (page[mark]) return;
+  Object.defineProperty(page, mark, { value: true });
+
+  /** As many frames a second as a tab in view gets, so an endless animation can't use up the Mac. */
+  const MOST = 60;
+  const ask = window.requestAnimationFrame.bind(window);
+  const cancel = window.cancelAnimationFrame.bind(window);
+  /** @type {Map<number, FrameRequestCallback>} */
+  const waiting = new Map();
+  // Chrome slows a hidden page's timers to one a second, but not its messages.
+  const { port1, port2 } = new MessageChannel();
+  let isComing = false;
+  let second = 0;
+  let drawn = 0;
+
+  const draw = () => {
+    isComing = false;
+    if (!document.hidden) return; // Chrome's own frames are back.
+    drawn++;
+    const now = performance.now();
+    for (const [id, callback] of [...waiting]) {
+      if (!waiting.delete(id)) continue; // An earlier one cancelled it.
+      cancel(id);
+      try {
+        callback(now);
+      } catch (error) {
+        reportError(error);
+      }
+    }
+  };
+  const drawSoon = () => {
+    if (isComing || !waiting.size || !document.hidden) return;
+    isComing = true;
+    if (performance.now() - second >= 1000) {
+      second = performance.now();
+      drawn = 0;
+    }
+    if (drawn < MOST) port2.postMessage(null);
+    else setTimeout(draw, 1000);
+  };
+  port1.onmessage = draw;
+  document.addEventListener('visibilitychange', drawSoon);
+
+  window.requestAnimationFrame = (callback) => {
+    const id = ask((now) => {
+      if (waiting.delete(id)) callback(now);
+    });
+    waiting.set(id, callback);
+    drawSoon();
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    waiting.delete(id);
+    cancel(id);
+  };
+}
+
+// This has to reach a page before its own scripts ask for a frame, because one asked for earlier never comes.
+chrome.webNavigation.onCommitted.addListener(async ({ tabId, documentId }) => {
+  if (!documentId || !(await formTabs()).includes(tabId)) return;
+  await chrome.scripting
+    .executeScript({ target: { tabId, documentIds: [documentId] }, world: 'MAIN', injectImmediately: true, func: keepDrawing })
+    .catch(() => {}); // The page has gone, or is one Form can't enter.
+});
+
+/** How often to check on a page that's taking a while. */
+const CHECK_MS = 1500;
+
+/**
+ * Wakes a tab Chrome has frozen. It freezes busy tabs in the background when the battery is
+ * low, and a frozen page answers nothing. Only showing the tab wakes it, so this shows it for
+ * a moment and then goes back to the one the Applicant was on.
+ * @param {number} tab
+ */
+async function wake(tab) {
+  const { frozen, windowId, active } = /** @type {any} */ (await chrome.tabs.get(tab).catch(() => ({})));
+  if (!frozen || active) return;
+  const [current] = await chrome.tabs.query({ active: true, windowId });
+  await chrome.tabs.update(tab, { active: true });
+  for (let tries = 0; tries < 20; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (!(/** @type {any} */ (await chrome.tabs.get(tab).catch(() => ({}))).frozen)) break;
+  }
+  // Unless the Applicant has moved to another tab in the meantime.
+  const [now] = await chrome.tabs.query({ active: true, windowId });
+  if (now?.id === tab && current?.id !== undefined) await chrome.tabs.update(current.id, { active: true }).catch(() => {});
+}
+
+/** Keeps a tab awake while a page is working. @template T @param {number} tab @param {Promise<T>} work @returns {Promise<T>} */
+async function awake(tab, work) {
+  // Chrome can freeze the page partway through, and picks up where it left off once it wakes.
+  const check = setInterval(() => void wake(tab).catch(() => {}), CHECK_MS);
+  try {
+    return await work;
+  } finally {
+    clearInterval(check);
+  }
+}
+
+/** A page that's showing a pop-up message runs nothing until someone closes it. @template T @param {Promise<T>} work @param {number} limitMs @returns {Promise<T>} */
+function inTime(work, limitMs) {
+  /** @type {any} */
+  let timer;
+  const tooLong = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new FormError('page_busy', "The page isn't answering. It may be showing a pop-up message. Set this job aside and ask the Applicant to look at the tab.")), limitMs);
+  });
+  return /** @type {Promise<T>} */ (Promise.race([work, tooLong])).finally(() => clearTimeout(timer));
+}
+
+/** @type {Map<number, Promise<unknown>>} */
+const lanes = new Map();
+
+/**
+ * Runs work on one tab at a time, so commands never overlap on a page.
+ * @template T @param {number} tab @param {() => Promise<T>} work @returns {Promise<T>}
+ */
+export function inTab(tab, work) {
+  const run = (lanes.get(tab) ?? Promise.resolve()).then(work, work);
+  const settled = run.catch(() => {});
+  lanes.set(tab, settled);
+  void settled.then(() => {
+    if (lanes.get(tab) === settled) lanes.delete(tab);
+  });
+  return run;
+}
+
+/**
+ * Calls a page engine function in every frame, or in one.
+ * Frames Form can't enter are left out.
+ *
+ * `frame` is a frame's number, or the id Chrome gave the document in it. A document's
+ * id stops working as soon as the frame goes anywhere else.
+ *
+ * @param {number} tab @param {string} name @param {any[]} [args] @param {number | string} [frame]
+ * @returns {Promise<{frame: number, document: string, result: any}[]>}
+ */
+export async function callPage(tab, name, args = [], frame) {
+  const target =
+    frame === undefined ? { tabId: tab, allFrames: true }
+    : typeof frame === 'string' ? { tabId: tab, documentIds: [frame] }
+    : { tabId: tab, frameIds: [frame] };
+  let results;
+  try {
+    await wake(tab).catch(() => {});
+    await inTime(awake(tab, chrome.scripting.executeScript({ target, files: ENGINE, injectImmediately: true })), ANSWER_MS);
+    const running = chrome.scripting.executeScript({
+      target,
+      injectImmediately: true,
+      func: async (/** @type {string} */ fn, /** @type {any[]} */ params) => {
+        if (!globalThis.__form) return { moved: true };
+        try {
+          return { ok: await globalThis.__form[fn](...params) };
+        } catch (/** @type {any} */ error) {
+          return { failed: String(error?.message ?? error) };
+        }
+      },
+      args: /** @type {[string, any[]]} */ ([name, args]),
+    });
+    results = await inTime(awake(tab, running), name === 'attachFile' ? UPLOAD_MS : ANSWER_MS);
+  } catch (/** @type {any} */ error) {
+    if (error instanceof FormError) throw error;
+    throw new FormError('page_unavailable', `Form can't work with this page: ${error.message}`);
+  }
+  const answers = [];
+  for (const { frameId, documentId, result } of results) {
+    if (result?.failed) throw new FormError('page_error', result.failed);
+    if (result?.moved) {
+      // Something meant for one document, such as a password, never follows the frame to the next.
+      if (typeof frame === 'string') continue;
+      // A frame that loaded a new document after getting the engine needs it again.
+      const again = callPage(tab, name, args, frameId).catch((error) => {
+        if (error.code === 'page_error') throw error;
+        return []; // The frame has gone.
+      });
+      answers.push(...(await again));
+    } else if (result) answers.push({ frame: frameId, document: documentId, result: result.ok });
+  }
+  return answers;
+}

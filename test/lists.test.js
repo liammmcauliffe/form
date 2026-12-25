@@ -1,0 +1,179 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { field, startForm } from './harness.js';
+import { promptPage } from './practice/lists.js';
+
+const QUESTION = 'How Did You Hear About Us?';
+const GROUPS = ['Job Board', 'Social Media', 'Employee Referral', 'Career Fair'];
+const cities = Array.from({ length: 80 }, (_, index) => `City ${index + 1}`);
+
+/** @type {Record<string, import('./practice/lists.js').Prompt>} */
+const pages = {
+  plain: {},
+  answered: { chosen: ['Glassdoor'] },
+  several: { several: true, chosen: ['Glassdoor'] },
+  silent: { nothing: 'blank' },
+  unchanged: { nothing: 'groups' },
+  listed: { auto: false },
+  slow: { searchMs: 4000 },
+  'slow-empty': { searchMs: 4000, waiting: 'empty', auto: false },
+  'slow-gone': { searchMs: 4000, waiting: 'gone', auto: false },
+  'slow-group': { groupMs: 1500 },
+  'slow-open': { openMs: 1200 },
+  stays: { stays: true },
+  boxes: { boxes: true, stays: true },
+  points: { points: true },
+  long: { rows: 6, tree: { ...Object.fromEntries(cities.map((city) => [city, []])), 'Far away': ['Moon', 'Mars'] } },
+};
+
+/** @type {Awaited<ReturnType<typeof startForm>>} */
+let form;
+const server = createServer((request, response) => {
+  response.setHeader('content-type', 'text/html');
+  response.end(promptPage(pages[(request.url ?? '').slice(1)]));
+});
+let url = '';
+before(async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  form = await startForm();
+});
+after(async () => {
+  await form?.close();
+  server.closeAllConnections();
+  server.close();
+});
+
+/** Opens a practice page. @param {string} name */
+const open = async (name) => {
+  const page = await form.call('open_application', { url: `${url}/${name}` });
+  const id = field(page, QUESTION).id;
+  return {
+    page,
+    search: (/** @type {string} */ query) => form.call('search_options', { tab: page.tab, field: id, query }),
+    /** The result, with what the question holds afterwards. @param {any} value */
+    fill: async (value) => {
+      const filled = await form.call('fill_form', { tab: page.tab, answers: [{ field: id, value }] });
+      return { ...filled.results[0], holds: field(filled, QUESTION).value };
+    },
+    holds: async () => field(await form.call('read_form', { tab: page.tab }), QUESTION).value,
+    site: form.page(`/${name}`),
+  };
+};
+
+test('the groups are listed, and a search for one shows what is inside', async () => {
+  const { page, search, fill, holds } = await open('plain');
+  assert.deepEqual(field(page, QUESTION).options, GROUPS);
+  assert.deepEqual((await search('Job Board')).options, ['Indeed', 'LinkedIn Jobs', 'Glassdoor', 'Other']);
+  assert.deepEqual(await holds(), []);
+  const filled = await fill('Indeed');
+  assert.deepEqual([filled.status, filled.holds], ['filled', ['Indeed']], JSON.stringify(filled));
+});
+
+test('a search that finds one option reports it without choosing it', async () => {
+  const { search, holds } = await open('plain');
+  assert.deepEqual((await search('Glassdoor')).options, ['Glassdoor']);
+  assert.deepEqual(await holds(), []);
+});
+
+test('a search keeps the answer that was there', async () => {
+  const { search, holds } = await open('answered');
+  assert.deepEqual((await search('Indeed')).options, ['Indeed']);
+  assert.deepEqual((await search('Glassdoor')).options, ['Glassdoor']);
+  assert.deepEqual(await holds(), ['Glassdoor']);
+});
+
+test('a search that finds nothing lists the groups', async () => {
+  for (const name of ['plain', 'silent', 'unchanged']) {
+    const { search } = await open(name);
+    assert.deepEqual((await search('Carrier pigeon')).options, GROUPS, name);
+  }
+});
+
+test('an answer that is a group says what is inside it', async () => {
+  for (const name of ['plain', 'slow-group']) {
+    const { fill } = await open(name);
+    const filled = await fill('Social Media');
+    assert.deepEqual([filled.status, filled.options, filled.holds], ['no_match', ['Facebook', 'Instagram', 'LinkedIn', 'Other'], []], name);
+  }
+});
+
+test('a group can hold an option with its own name', async () => {
+  const { fill } = await open('plain');
+  const filled = await fill('Employee Referral');
+  assert.deepEqual([filled.status, filled.holds], ['filled', ['Employee Referral']], JSON.stringify(filled));
+});
+
+test('an answer beside the groups can be chosen', async () => {
+  const { search, fill, holds } = await open('plain');
+  assert.deepEqual((await search('Career Fair')).options, ['Career Fair']);
+  assert.deepEqual(await holds(), []);
+  assert.deepEqual((await fill('Career Fair')).holds, ['Career Fair']);
+});
+
+test('a near match is never kept in place of the answer', async () => {
+  for (const [name, kept] of /** @type {[string, string[]][]} */ ([['plain', []], ['listed', []], ['answered', ['Glassdoor']], ['several', ['Glassdoor']]])) {
+    const { fill } = await open(name);
+    // Only "Facebook" contains this, and most of these pages then choose it by themselves.
+    const filled = await fill('Face');
+    assert.deepEqual([filled.status, filled.holds], ['no_match', kept], `${name} ${JSON.stringify(filled)}`);
+    for (const group of GROUPS) assert.ok(filled.options.includes(group), name);
+  }
+});
+
+test('one wrong answer among several changes nothing', async () => {
+  const { fill } = await open('several');
+  const wrong = await fill(['Indeed', 'Carrier pigeon']);
+  assert.deepEqual([wrong.status, wrong.holds], ['no_match', ['Glassdoor']]);
+  const right = await fill(['Indeed', 'Facebook']);
+  assert.deepEqual([right.status, right.holds], ['filled', ['Indeed', 'Facebook']]);
+});
+
+test('an option in two groups is chosen from the group that was looked in', async () => {
+  const first = await open('plain');
+  const unclear = await first.fill('Other');
+  assert.deepEqual([unclear.status, unclear.holds], ['no_match', []]);
+  assert.match(unclear.message, /More than one/);
+  await first.search('Social Media');
+  assert.deepEqual((await first.fill('Other')).holds, ['Other']);
+  const second = await open('plain');
+  await second.search('Social Media');
+  await second.search('Job Board');
+  assert.match((await second.fill('Other')).message, /More than one/);
+});
+
+test('results can take a few seconds', async () => {
+  for (const name of ['slow', 'slow-empty', 'slow-gone']) {
+    const { search, fill } = await open(name);
+    assert.deepEqual((await search('LinkedIn')).options, ['LinkedIn Jobs', 'LinkedIn'], name);
+    assert.deepEqual((await fill('LinkedIn')).holds, ['LinkedIn'], name);
+    assert.deepEqual((await fill('Glassdoor')).holds, ['Glassdoor'], name);
+  }
+});
+
+test('the popup can be slow to open', async () => {
+  const { page, search } = await open('slow-open');
+  assert.deepEqual(field(page, QUESTION).options, GROUPS);
+  assert.deepEqual((await search('Job Board')).options, ['Indeed', 'LinkedIn Jobs', 'Glassdoor', 'Other']);
+});
+
+test('a popup that stays open is closed, and its parts are not questions', async () => {
+  for (const name of ['stays', 'boxes', 'points']) {
+    const { page, search, fill, site } = await open(name);
+    assert.deepEqual(page.fields.map((/** @type {any} */ { label }) => label), [QUESTION, 'First Name'], name);
+    assert.deepEqual((await search('LinkedIn')).options, ['LinkedIn Jobs', 'LinkedIn'], name);
+    assert.equal(await site.locator('#popup [role=listbox]').count(), 0, name);
+    assert.deepEqual((await search('Job Board')).options, ['Indeed', 'LinkedIn Jobs', 'Glassdoor', 'Other'], name);
+    assert.deepEqual((await fill('LinkedIn')).holds, ['LinkedIn'], name);
+  }
+});
+
+test('a long list is read to the end, though only a few rows are on the page', async () => {
+  const { page, search, fill } = await open('long');
+  assert.deepEqual(field(page, QUESTION).options, [...cities, 'Far away']);
+  assert.deepEqual((await search('Far away')).options, ['Moon', 'Mars']);
+  assert.deepEqual((await search('City')).options, cities);
+  assert.deepEqual((await fill('City 57')).holds, ['City 57']);
+  assert.deepEqual((await fill('Mars')).holds, ['Mars']);
+});
