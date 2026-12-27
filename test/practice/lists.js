@@ -11,6 +11,7 @@
  * @property {'old' | 'empty' | 'gone'} [waiting] what the popup shows while it searches
  * @property {'message' | 'blank' | 'groups'} [nothing] what it shows when nothing is found
  * @property {boolean} [auto] whether a search that finds one chooses it
+ * @property {number} [late] how long after showing a search's results the page chooses the first, even if the popup was closed
  * @property {boolean} [stays] whether the popup stays open until Escape or a press elsewhere
  * @property {number} [rows] how many rows are on the page at once
  * @property {boolean} [boxes] whether each choice has a radio button, and only the inner part of a row can be pressed
@@ -91,7 +92,10 @@ function run(setup) {
     later(setup.searchMs, () => {
       const found = leaves.filter((text) => text.toLowerCase().includes(query));
       if (setup.auto && found.length === 1) choose(found[0]);
-      else if (found.length) show(found, false);
+      else if (found.length) {
+        show(found, false);
+        if (setup.late) setTimeout(() => choose(found[0]), setup.late);
+      }
       else nothing();
     });
   };
@@ -108,7 +112,7 @@ function run(setup) {
 /** @param {Prompt} [changes] */
 export function promptPage(changes = {}) {
   const setup = {
-    tree: SOURCES, openMs: 0, groupMs: 0, searchMs: 0, waiting: 'old', nothing: 'message', auto: true, stays: false,
+    tree: SOURCES, openMs: 0, groupMs: 0, searchMs: 0, waiting: 'old', nothing: 'message', auto: true, late: 0, stays: false,
     rows: 0, boxes: false, several: false, points: false, chosen: [], ...changes,
   };
   return `<!doctype html><meta charset="utf-8"><title>Apply</title><h2>My Information</h2>

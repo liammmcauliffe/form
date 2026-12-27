@@ -125,7 +125,12 @@ async function pressButton(tab, id) {
       (now.loading || !now.buttons.length || now.uploads?.some((/** @type {any} */ upload) => upload.label === 'File upload') || /\/applyManually\b/i.test(now.url))) {
     now = await readNewForm(tab);
   }
-  const held = button.kind === 'next' ? heldBy(form, now, before, await look(tab)) : [];
+  const after = await look(tab);
+  const dialog = changed ? undefined : after.map((/** @type {any} */ frame) => frame.dialog).find(Boolean);
+  if (dialog && !dialog.buttons.includes(splitId(button.id)?.local)) {
+    return { status: 'pressed', message: `Nothing changed. ${dialog.title ? `The dialog "${dialog.title}"` : 'A dialog'} is open on the page and may be in the way. Answer or close it, then press this again.`, form: now };
+  }
+  const held = button.kind === 'next' ? heldBy(form, now, before, after) : [];
   if (held.length) {
     return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.`, form: now };
   }

@@ -23,6 +23,7 @@ const optionsOf = (item) => (Array.isArray(item.options) ? JSON.stringify([item.
  */
 function shortenForm(form, results) {
   const before = results ? told.get(form.tab) : undefined;
+  const unmatched = new Set((results ?? []).filter((result) => result.status === 'no_match' && !result.options?.length).map((result) => result.field));
   const offered = new Map((results ?? []).map((result) => [result.field, optionsOf(result)]));
   /** @type {Map<string, {options: string, description?: string}>} */
   const now = new Map();
@@ -35,7 +36,7 @@ function shortenForm(form, results) {
     const key = optionsOf(field);
     const known = before?.get(field.id);
     // The Bot has to act on this one now, so it gets everything again.
-    const isFull = Boolean(before && field.error);
+    const isFull = Boolean(before && (field.error || unmatched.has(field.id)));
     now.set(field.id, { options: key, description });
 
     /** @type {any} */

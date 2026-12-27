@@ -11,12 +11,16 @@ const cities = Array.from({ length: 80 }, (_, index) => `City ${index + 1}`);
 /** @type {Record<string, import('./practice/lists.js').Prompt>} */
 const pages = {
   plain: {},
+  littelfuse: { tree: { 'Career Websites': ['Littelfuse Website'], 'Employee Referral': [] } },
+  ares: { tree: { 'Job Sites': ['Indeed', 'Ares Career Page'], 'Employee Referral': [] } },
   careers: { tree: { 'Career Websites': ['Corporate Website', 'Other'], 'Employee Referral': [] } },
   answered: { chosen: ['Glassdoor'] },
   several: { several: true, chosen: ['Glassdoor'] },
   silent: { nothing: 'blank' },
   unchanged: { nothing: 'groups' },
   listed: { auto: false },
+  late: { late: 900 },
+  'late-answered': { late: 900, chosen: ['Glassdoor'] },
   slow: { searchMs: 4000 },
   'slow-empty': { searchMs: 4000, waiting: 'empty', auto: false },
   'slow-gone': { searchMs: 4000, waiting: 'gone', auto: false },
@@ -62,6 +66,18 @@ const open = async (name) => {
     site: form.page(`/${name}`),
   };
 };
+
+test('a search never leaves an answer behind, even one the page chooses late', async () => {
+  const late = await open('late');
+  assert.deepEqual((await late.search('LinkedIn')).options, ['LinkedIn Jobs', 'LinkedIn']);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.deepEqual(await late.site.evaluate(() => /** @type {any} */ (window).picked), ['LinkedIn Jobs']);
+  assert.deepEqual(await late.holds(), []);
+  const answered = await open('late-answered');
+  await answered.search('LinkedIn');
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.deepEqual(await answered.holds(), ['Glassdoor']);
+});
 
 test('the groups are listed, and a search for one shows what is inside', async () => {
   const { page, search, fill, holds } = await open('plain');
@@ -185,4 +201,13 @@ test('autofill resolves the saved referral group to a unique company website', a
   const result = await form.call('autofill', { tab: page.tab });
   assert.deepEqual(result.results, []);
   assert.deepEqual([result.filled[0].value].flat(), ['Corporate Website']);
+});
+
+test('autofill finds employer websites inside referral groups', async () => {
+  await form.call('save_fact', { key: 'heard_about', question: QUESTION, value: 'Company career websites', source: 'applicant' });
+  for (const [name, expected] of [['littelfuse', 'Littelfuse Website'], ['ares', 'Ares Career Page']]) {
+    const { page, holds } = await open(name);
+    const reply = await form.call('autofill', { tab: page.tab });
+    assert.deepEqual(await holds(), [expected], JSON.stringify(reply));
+  }
 });

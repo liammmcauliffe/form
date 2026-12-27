@@ -59,7 +59,10 @@ export function isFromSite({ from }, page) {
   const site = siteOf(hostname);
   // A recent message from another tenant is not evidence for this application.
   const workday = ['myworkday.com', 'myworkdayjobs.com', 'myworkdaysite.com', 'workday.com'];
-  const tenant = hostname.split('.')[0].toLowerCase();
+  // Shared Workday shards put the employer in /recruiting/<tenant>/<site>/...
+  const tenant = site === 'myworkdaysite.com' && /^wd\d+\./.test(hostname)
+    ? /^\/recruiting\/([^/]+)\//i.exec(pathname)?.[1].toLowerCase()
+    : hostname.split('.')[0].toLowerCase();
   const mailbox = from.split('@')[0].toLowerCase();
   if (workday.includes(sender) && !/^(?:no-?reply|notifications?|careers?|recruiting)$/.test(mailbox)) {
     if (workday.includes(site)) return mailbox === tenant;

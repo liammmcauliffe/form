@@ -480,6 +480,8 @@ test('shared recruiting sites keep unrelated employers separate', () => {
   assert.equal(loginSite(sap + 'one&token=token'), loginSite(sap + 'one'));
   assert.equal(loginSite(sap + 'one&company=two'), null);
   assert.equal(loginSite('https://signin-us.ultipro.com/Login'), null);
+  assert.equal(loginSite('https://signin-us.ukg.net/u/signup?state=opaque'), null);
+  assert.notEqual(loginSite('https://signin-us.ukg.net/?tenantId=one'), loginSite('https://signin-us.ukg.net/?tenantId=two'));
   assert.notEqual(loginSite('https://signin-us.ultipro.com/?tenantId=one'), loginSite('https://signin-us.ultipro.com/?tenantId=two'));
   assert.equal(loginSite('https://example.com/?company=test'), 'https://example.com');
 });

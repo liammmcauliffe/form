@@ -22,8 +22,19 @@ export function isPrivacyField(field) {
   const label = String(field.label ?? '');
   if (/\b(?:phone|telephone)\b/i.test(label) && /\b(?:sms|text messages?)\b/i.test(field.description ?? '') &&
       /\b(?:by (?:providing|entering|giving|submitting)|agree|consent|permission)\b/i.test(field.description ?? '')) return true;
-  if (field.accountConsent && /^(?:yes[,\s]+)?(?:i )?(?:have read and )?(?:agree|consent|accept|acknowledge)\b/i.test(label)) return true;
-  if (/\b(?:sms|text messages?|text you)\b/i.test(label) && /\b(?:permission|consent|opt[- ]?in|agree|authorize)\b/i.test(label)) return true;
+  if (/\b(?:consent|permission)\b.*\b(?:personal info(?:rmation)?|personal data)\b/i.test(label)) return true;
+  if (/\ballow (?:us to process (?:your|my) personal information|ai to score (?:your|my) qualifications)\b/i.test(label)) return true;
+  if (/^i willingly accept the terms and conditions for submitting an application\b/i.test(label)) return true;
+  if (field.accountConsent && /\bterms (?:(?:and|&) conditions|of (?:use|service))\b/i.test(label)) return true;
+  if (field.accountConsent && /^(?:yes[,\s]+)?(?:i )?(?:willingly )?(?:have read and )?(?:agree|consent|accept|acknowledge)\b/i.test(label)) return true;
+  if (/\b(?:sms|texts|text messag(?:es?|ing)|text you)\b/i.test(label) && /\b(?:permission|consent|opt(?:ing)?[- ]?in|agree|authorize)\b/i.test(label)) return true;
+  if (/\b(?:consent|agree|permission|authorize)\b/i.test(label) &&
+      /\b(?:demographic (?:data|survey|information)|survey responses|self.identification data)\b/i.test(label)) return true;
+  if (/\b(?:data processing|retention of (?:my |your )?profile)\b/i.test(label) &&
+      field.options?.some((/** @type {string} */ option) => /\b(?:consent|retain|retaining|talent network)\b/i.test(option))) return true;
+  // Being matched to other jobs shares the profile beyond this application, whatever does the matching.
+  if (/\bmatch(?:ed|ing)?\b.{0,80}\b(?:other|future)\b.{0,40}\b(?:jobs?|roles?|positions?|openings?|opportunities)\b/i.test(label) &&
+      /\b(?:my|your) (?:[a-z]+ ){0,3}(?:profile|application|resume|résumé|information|data|qualifications)\b/i.test(label)) return true;
   const privacy = /\b(?:privacy|data protection|gdpr|protect(?:ing|s|ion of)? (?:my |your )?personal (?:data|information)|(?:my|your) (?:personal )?information being used for recruiting|(?:process(?:ing)?|use|storage|retention) of (?:my |your )?personal (?:data|information))\b/i;
   const text = label + ' ' + (field.description ?? '');
   if (ASSENT.test(label) && /\b(?:contact (?:me|you)|(?:be|being) contacted|send (?:me|you) (?:emails?|messages?)|provide my email address)\b/i.test(text) &&
@@ -49,9 +60,12 @@ export function isAgreementField(field) {
   const text = `${label} ${field?.description ?? ''}`;
   if (/\b(?:release|discharge|hold harmless|indemnify)\b[^.!?]{0,180}\b(?:liability|claims|damages)\b/i.test(text) &&
       /\b(?:i|agree|authorize|certify|acknowledge|accept|consent|yes)\b/i.test(label)) return true;
+  if (/\bunder (?:the )?(?:pains and )?penalt(?:y|ies) of perjury\b/i.test(label) && /\b(?:declare|certify|swear|affirm|attest|agree)\b/i.test(label)) return true;
+  if (ASSENT.test(label) && /\b(?:enter|type|write|print|provide) your (?:full |legal |first and last )*name\b[^.]{0,60}\bto (?:confirm|certify|agree|attest|accept|acknowledge|sign)\b/i.test(label)) return true;
   if (SIGNATURE_LABEL.test(label)) return true;
   if (NAME_LABEL.test(label)) return SIGNS.test(text);
   if (/\b(?:agree|accept|consent) to (?:the )?(?:above|foregoing)\b/i.test(label)) return true;
+  if (/\bsignify(?:ing)? (?:your |my )?(?:agreement|consent|acceptance)\b/i.test(label)) return true;
   return ASSENT.test(label) && (SIGNS.test(text) || GIVES_UP_RIGHTS.test(text));
 }
 
@@ -82,9 +96,12 @@ export function markSensitive(result) {
       if (field.initiallyChecked && (field.privacy || field.agreement)) {
         field.warning = 'Already checked when Form first saw it. Ask the Applicant before treating this as consent.';
       }
+      else if (field.initiallyChecked && /\b(?:notifications?|alerts?|newsletters?|updates|marketing|promotions?|sms|texts?|text messag(?:es?|ing))\b/i.test(label)) {
+        field.warning = 'Already checked when Form first saw it. Clear it unless the Applicant wants these messages.';
+      }
       delete field.initiallyChecked;
       delete field.accountConsent;
-      if (looksSensitive(label) && !onlyAcknowledges(label)) field.sensitive = true;
+      if ((looksSensitive(label) || /\bdiverse (?:candidate|applicant)\b/i.test(label)) && !onlyAcknowledges(label)) field.sensitive = true;
       else if (needsFact(label)) field.needsFact = true;
     }
   }

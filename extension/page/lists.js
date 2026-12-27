@@ -328,7 +328,7 @@
         text: textOf(item.querySelector('[data-automation-id="promptOption"]') ?? item),
       }))
     : [...surroundings(field).querySelectorAll('[aria-label^="remove" i], [aria-label^="delete" i]')]
-      .filter((button) => shown(button) && !CLEARS.test(clean(button.getAttribute('aria-label'))))
+      .filter((button) => shown(button) && !/^(?:remove|delete) (?:the )?(?:current |last )?selection$/i.test(clean(button.getAttribute('aria-label'))) && !CLEARS.test(clean(button.getAttribute('aria-label'))))
       .map((button) => ({ button, text: textOf(button.parentElement) || clean(button.getAttribute('aria-label').replace(/^(remove|delete)\s*/i, '')) }));
 
   form.isMultiList = (/** @type {any} */ field) =>
@@ -521,6 +521,23 @@
     await removeOthers(field, before);
   };
 
+  /**
+   * Puts a searchable list back, then keeps watching: a page can choose a result by itself
+   * a moment after its search was closed, and nobody asked for that answer.
+   * @param {any} field @param {string[]} before @param {number} quietMs
+   */
+  const settle = async (field, before, quietMs) => {
+    const isBack = () => {
+      const now = chosenTexts(field);
+      return now.length === before.length && before.every((answer) => has(field, answer));
+    };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!isBack()) await restore(field, before);
+      if (!(await until(() => !isBack(), quietMs))) return;
+    }
+    await removeOthers(field, before);
+  };
+
   /** Workday chooses as it searches, so this tries each answer and takes them all back if one isn't there. @param {any} field @param {string[]} wanted */
   const fillPrompt = async (field, wanted) => {
     const before = chosenTexts(field);
@@ -529,7 +546,7 @@
       const { several, offered, inside } = await choosePrompt(field, answer);
       await close(field, '');
       if (has(field, answer)) continue;
-      await restore(field, before);
+      await settle(field, before, 1500);
       if (inside?.length) return { status: 'no_match', message: `"${answer}" is a group. Choose one of the options inside it, exactly as written.`, ...form.listed(inside) };
       return noMatch(answer, { several, offered });
     }
@@ -548,16 +565,21 @@
     const { look } = await open(field);
     const top = await readAll(look, query);
     let options = top.options;
+    // A search that has said nothing yet can still answer later than one that has.
+    let quietMs = 0;
     if (top.option) {
       // Only an option with nothing inside has a button of its own, or this name.
       const single = top.option.element.querySelector('input[type="radio"], input[type="checkbox"], [data-automation-id="promptLeafNode"]');
       options = [top.option.text];
-      if (!single && (await pressRow(field, look, top.option)) === 'changed') {
+      const result = single ? undefined : await pressRow(field, look, top.option);
+      if (result) quietMs = result === 'same' ? 3000 : 500;
+      if (result === 'changed') {
         options = (await readAll(look)).options;
         remember(field, options, [top.option.text]);
       }
     } else if (query) {
       const result = await searchFor(field, look, query);
+      quietMs = result === 'same' ? 3000 : 1500;
       const found = result === 'changed' ? (await readAll(look)).options
         : result === 'chosen' ? chosenTexts(field).filter((text) => !before.includes(text))
         // Choosing the answer that's already there changes nothing.
@@ -566,7 +588,7 @@
       if (found.length) options = found;
     }
     await close(field, '');
-    await restore(field, before);
+    await settle(field, before, quietMs);
     return options;
   };
 

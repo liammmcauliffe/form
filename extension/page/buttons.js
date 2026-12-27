@@ -21,6 +21,10 @@
   const HARMLESS = /\bhelp$|\bskip to (the )?(main|content|navigation)\b|\b(next|previous) (month|year|week|day|slide|image|photo)\b|\b(share|copy|print|save) (this |the )?(job|link|page)\b|\bjob alerts?\b|\b(later|draft)\b|\b(re)?send\b.*\b(code|link)\b|\bresend\b.*\b(verification|activation|confirmation)\b/i;
   /** Leads to the application, though it also says "apply" or "application". */
   const STARTS = /^(start|begin) (the |your |an? )?(apply process|application process|applying|application)$/i;
+  /** Asks the site something, such as "Why am I being asked to complete this form?" */
+  const ASKS_WHY = /^(why|what|how|who|when|where)\b.*\?$/i;
+  /** Says outright that the application is still to come. */
+  const LEADS_ON = /^(continue|proceed|go) to (the |your |my )?application$/i;
   /** Shows an agreement, such as "Read and accept the data privacy statement". */
   const OPENS_TERMS = /^(please )?(read|view|see)\b.{0,40}\b(privacy|terms|agreement|policy)\b/i;
   /** These may fill in the form or send it, and there's no telling which. */
@@ -41,10 +45,13 @@
 
   /** @param {string} name */
   const kindOf = (name) => {
-    if (/^(?:skip to (?:main content|menu|navigation)|(?:next|previous) (?:slide|carousel item)|continue to job list|internal apply|apply as an internal candidate)$/i.test(name)) return 'other';
+    if (/^(?:skip to (?:the )?(?:main content|menu|navigation|job (?:description|details)|conversation widget)|(?:next|previous) (?:slide|carousel item)|continue to job list|internal apply|apply as an internal candidate)$/i.test(name)) return 'other';
+    if (/^submit feedback\W*$/i.test(name) || ASKS_WHY.test(name)) return 'other';
+    if (/^apply manually$/i.test(name)) return 'start';
     if (SUBMITS.test(name)) return 'submit';
     if (/\bjoin (?:our |the )?talent community\b|^(?:next|previous) similar jobs$|^add to cart$|^archive of previous .*privacy notices?$|^terms and conditions\b.*privacy notice/i.test(name)) return 'other';
     if (/^forgot (?:your )?(?:username or )?password\??$/i.test(name)) return 'sign_in';
+    if (/^create (?:a |your |my )?profile$/i.test(name)) return 'sign_in';
     if (/^new user$|^don['’]t have an account yet\??$/i.test(name)) return 'sign_in';
     if (/^continue with (?:google|linkedin|apple|facebook)$/i.test(name)) return 'sign_in';
     if (/^without resume$/i.test(name) && /\/ApplicationMethods\/?$/i.test(location.pathname)) return 'start';
@@ -84,8 +91,15 @@
   const nameOf = (/** @type {Element} */ control) =>
     clean([control.getAttribute('aria-label'), control.getAttribute('placeholder'), control.getAttribute('name'), control.id, ...[.../** @type {any} */ (control).labels ?? []].map((label) => label.textContent)].join(' '));
 
+  /** A Cornerstone or UKG Ready job page, whose own boxes aren't an application. The application has a file, a long answer or a password to give. */
+  const isPosting = () => (
+    (/(^|\.)csod\.com$/i.test(location.hostname) && /\/requisition\/\d+\/?$/i.test(location.pathname)) ||
+    (/(^|\.)saashr\.com$/i.test(location.hostname) && /\.careers$/i.test(location.pathname) && new URLSearchParams(location.search).has('ShowJob'))) &&
+    !document.querySelector('input[type=file], textarea, input[type=password]');
+
   /** The controls that ask the Applicant something. */
   const questions = () => {
+    if (isPosting()) return [];
     const controls = [...document.querySelectorAll('input, select, textarea, [role=combobox]:not(input), [contenteditable=true]')].filter((control) => {
       const type = control instanceof HTMLInputElement ? control.type : '';
       if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME) || inChat(control) || form.isJobSearch(control) || form.isLeftover(control)) return false;
@@ -149,6 +163,10 @@
    */
   const hasMoreSteps = () => {
     if (isLastStep()) return false;
+    if (/\/sites\/[^/]+\/job\/[^/]+\/apply\/email\/?$/i.test(location.pathname) &&
+        document.querySelector('input[type=email],input[autocomplete=email]') &&
+        !document.querySelector('input[type=file],textarea,[data-automation-id=submitApplication]') &&
+        !isReview()) return true;
     // "Page 1 of 2" could be about a document, so it only counts when it's marked as the current one.
     const counted = [...seenText().matchAll(/(\bcurrent\s+)?\b(step|page|section|part)\s+(\d+)\s*(?:of|\/)\s*(\d+)/gi)]
       .filter(([, mark, word]) => mark || !/page/i.test(word));
@@ -208,10 +226,15 @@
   const describe = (element) => {
     const names = namesOf(element);
     const kinds = names.map(kindOf);
-    const section = element.closest('section, fieldset, [role=group], [data-automation-id^="formSection"]');
-    const heading = clean(section?.querySelector('h2,h3,h4,legend,[role=heading]')?.textContent);
-    const addLabel = /^add$/i.test(names[0]) && heading ? 'Add ' + heading : '';
+    const section = element.closest('section, fieldset, [role=group], [data-automation-id^="formSection"], [data-automation-id="workExperienceSection"], [data-automation-id="educationSection"]');
+    const heading = clean(section?.querySelector('h2,h3,h4,legend,[role=heading],[data-automation-id="sectionTitle"]')?.textContent)
+      .replace(/\s*(?:[*✱]|\(required\))$/i, '');
+    const addLabel = /^(?:add|add work experience|add education)$/i.test(names[0]) && heading &&
+      (names[0].toLowerCase() === 'add' || names[0].toLowerCase() === 'add ' + heading.toLowerCase()) ? 'Add ' + heading : '';
     let kind = RISK.find((candidate) => kinds.includes(candidate)) ?? 'unknown';
+    // A site's header can invite a résumé on every page, whatever is being filled in.
+    if (kind === 'finish' && !sendsForm(element) && (goesToPage(element) || element.closest('header, [role=banner]')) &&
+        names.every((name) => /^send us your (r[eé]sum[eé]|cv)$/i.test(name))) kind = 'other';
     if (kind === 'unknown' && names.length && element.matches(WIDGET) && !sendsForm(element)) kind = 'other';
     if ((kind === 'next' || kind === 'start') && mayBeFinal(element)) kind = 'unknown';
     // "Please confirm your status: Select One" is a question, whatever its label sounds like.
@@ -231,20 +254,31 @@
       (/\/ApplicationMethods\/?$/i.test(location.pathname) || /\bselect your resume\b/i.test(seenText())) &&
       !sendsForm(element) && !document.querySelector('input:not([type=hidden]):not([type=file]):not([type=button]), textarea, select') &&
       /from device|select your resume/i.test(document.body.innerText);
-    if (methodChoice && !isReview() && !isLastStep()) kind = 'start';
+    // UKG Ready asks how to begin on a page of its own.
+    const waysIn = names.length > 0 && names.every((name) => /^(?:type it in myself|use my r[eé]sum[eé])$/i.test(name)) &&
+      !sendsForm(element) && !questions().length && !isReview() && !isLastStep();
+    if ((methodChoice && !isReview() && !isLastStep()) || waysIn) kind = 'start';
     const policyLink = element instanceof HTMLAnchorElement && /^(?:[*✱]\s*)?(?:terms of use|terms (?:and|&) conditions|(?:.* )?privacy (?:notice|policy|statement))\b/i.test(names[0]);
     const mandatoryPolicy = policyLink && (element.getAttribute('aria-required') === 'true' ||
       /^(?:[*✱]|required\b)|[*✱]$/i.test(names[0]) || Boolean(element.closest('.requiredFieldWrapper')));
-    let policy = '';
-    if (!cookie && /^(?:i )?(?:agree|disagree|accept|decline|acknowledge)$/i.test(names[0])) {
+    let policy = /^read and accept (?:the )?data privacy statement\.?$/i.test(names[0]) ? names[0] : '';
+    if (dialog && kind === 'next' && /^continue$/i.test(names[0]) && /\bsign in with\b/i.test(dialogText) &&
+        dialog.querySelector('input[type=email]') && !dialog.querySelector('textarea, input[type=file], input[type=checkbox], select') &&
+        !sendsForm(element)) kind = 'sign_in';
+    if (!cookie && /^(?:i )?(?:(?:agree|accept|consent|acknowledge)(?: (?:and|&) (?:continue|proceed))?|disagree|decline)$/i.test(names[0])) {
       policy = dialogText;
       if (!dialog) {
         const scope = element.closest('main, [role=main]') ?? document.body;
         const heading = [...scope.querySelectorAll('h1,h2,h3,[role=heading]')].find((node) =>
-          visible(node) && /^(?:data )?privacy (?:agreement|statement|notice|policy)$/i.test(clean(node.textContent)));
-        if (heading) policy = clean(/** @type {HTMLElement} */ (scope).innerText);
+          visible(node) && /^(?:data )?privacy (?:agreement|statement|notice|policy)(?: (?:and|&) .{1,40})?$/i.test(clean(node.textContent)));
+        const notice = [...scope.querySelectorAll('p,legend,strong')].some((node) =>
+          visible(node) && /\bprivacy (?:notice|agreement|statement|policy)\b/i.test(clean(node.textContent)));
+        if (heading || (notice && /^i (accept|decline)$/i.test(names[0]))) policy = clean(/** @type {HTMLElement} */ (scope).innerText);
       }
     }
+    // "Agree" on a privacy notice only closes it, as long as the page says more steps follow.
+    if (kind === 'unknown' && dialog && names.every((name) => /^agree$/i.test(name)) && !sendsForm(element) &&
+        /\bprivacy (?:notice|policy|statement|agreement)\b/i.test(dialogText) && hasMoreSteps()) kind = 'other';
     const doubtful = !isCode && sendsForm(element) && kind === 'other' && !/\b(save|cancel|reset|close)\b/i.test(names.join(' '));
     return {
       id: idOf(element),
@@ -252,7 +286,8 @@
       // Autofill can expand a single empty section, never a submit control or an existing record.
       ...(/^Add (?:Work Experience|Education)$/i.test(addLabel) && element.matches('button[type=button]') &&
         section && !section.querySelector('input:not([type=hidden]), textarea, select, [role=combobox], [data-automation-id^=delete], [aria-label^=Edit]') &&
-        clean(/** @type {HTMLElement} */ (section).innerText) === heading + ' Add' && { emptySection: true }),
+        /^(?:work experience|education)\s*(?:[*✱]|\(required\))?\s+(?:no (?:work experience|education|items|entries) (?:added|available|to display)\.?\s+)?add(?: work experience| education)?$/i
+          .test(clean(/** @type {HTMLElement} */ (section).innerText)) && { emptySection: true }),
       policyLink,
       ...(mandatoryPolicy && { required: true }),
       closeDialog,
@@ -263,7 +298,7 @@
       sends: sendsForm(element),
       link: goesToPage(element),
       opens: element.matches('[aria-haspopup]:not([aria-haspopup=false]), [data-toggle=dropdown], [data-bs-toggle=dropdown], [role=menuitem]') || undefined,
-      unproven: (kind === 'next' || kind === 'start') && !methodChoice && !goesToPage(element) && !hasMoreSteps(),
+      unproven: (kind === 'next' || kind === 'start') && !methodChoice && !waysIn && !goesToPage(element) && !names.every((name) => LEADS_ON.test(name)) && !hasMoreSteps(),
     };
   };
 
@@ -283,7 +318,7 @@
         if (element instanceof HTMLAnchorElement && goesToPage(element) && element.origin === location.origin &&
             element.matches('a.jobTitle-link, #searchresults a, .searchResults a') && /^\/(?:[^/]+\/)?job\/[^/]+/i.test(element.pathname)) return true;
         if (cookie || privacy || policyLink || closeDialog) return true;
-        if (kind === 'sign_in' && /^(?:register|create an account|new user)$/i.test(label)) return true;
+        if (kind === 'sign_in' && /^(?:register|create an account|create (?:a |your |my )?profile|new user)$/i.test(label)) return true;
         if (!sends && (element.matches('[aria-haspopup=listbox]') || /^the field will alphabetically return the first/i.test(label))) return false;
         const unclear = kind === 'other' || kind === 'unknown';
         if (element.closest(PAGE_CHROME)) return !unclear && kind !== 'sign_in' && kind !== 'add' && kind !== 'back';
@@ -371,11 +406,24 @@
       refusals: refusals(),
       step: stepNow(),
       address: location.href,
+      resumeReview: [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open], .modal')].filter(visible)
+        .map((node) => clean(/** @type {HTMLElement} */ (node).innerText)).find((text) => /review the res[uú]m[eé] information that was extracted/i.test(text))?.slice(0, 500),
       problem: seenText().split(/\n+/).map(clean).find((line) =>
-        /^(?:(?:this|the) (?:job|position|posting|job posting) (?:is no longer available|has (?:closed|expired|been filled))|the page you are looking for (?:doesn['’]t|does not) exist|(?:error )?503(?:\s*[:–-]?\s*service unavailable)?|service unavailable|we(?:['’]re| are) currently experiencing technical difficulties)[.!]?$/i.test(line)),
+        /^(?:(?:this|the) (?:job|position|posting|job posting) (?:is no longer available|has (?:closed|expired|been filled))|the page you are looking for (?:doesn['’]t|does not) exist|(?:error )?403(?:\s*[:–-]?\s*forbidden)?|access denied|(?:error )?503(?:\s*[:–-]?\s*service unavailable)?|service unavailable|we(?:['’]re| are) currently experiencing technical difficulties)[.!]?$/i.test(line)),
       isBroken: !clean(seenText()) || /\b(error|went wrong|not found|expired|unavailable|sorry|denied)\b/i.test(`${document.title} ${clean(document.querySelector('h1')?.textContent)}`),
     },
   ];
+
+  /** The dialog in front of the page, with its buttons, since it can keep the ones behind it from working. */
+  const openDialog = () => {
+    const dialog = [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].filter(visible).at(-1);
+    if (!dialog) return undefined;
+    const heading = dialog.querySelector('h1, h2, h3, h4, [role=heading]');
+    return {
+      title: (clean(heading?.textContent) || clean(dialog.getAttribute('aria-label'))).slice(0, 200),
+      buttons: [...dialog.querySelectorAll('button, a, input, [role=button]')].map((element) => idOf(element)),
+    };
+  };
 
   /** What can change after a press. */
   form.look = () => {
@@ -391,6 +439,7 @@
       sending: isSending(),
       menu: [...document.querySelectorAll('[role=menuitem]')].filter(visible).map((option) => clean(/** @type {HTMLElement} */ (option).innerText)),
       busy: [...document.querySelectorAll('[aria-busy=true], [class*=spinner i], [class*=loading i]')].some(visible),
+      dialog: openDialog(),
       headings: [...document.querySelectorAll('h1, h2, h3, [role=dialog], dialog[open]')].filter(visible).map((heading) => clean(heading.textContent).slice(0, 200)),
     };
   };

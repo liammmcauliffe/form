@@ -50,7 +50,7 @@
 
   /** CAPTCHAs are for the Applicant, so their frames have no questions. */
   const isCaptcha =
-    /(^|\.)(hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|arkoselabs\.com)$/.test(location.hostname) ||
+    /(^|\.)(hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|captcha-delivery\.com|arkoselabs\.com)$/.test(location.hostname) ||
     location.pathname.startsWith('/recaptcha/');
 
   const same = (/** @type {string} */ a, /** @type {string} */ b) => a.replace(STAR, '') === b.replace(STAR, '');
@@ -159,7 +159,7 @@
 
   const AGREES = /^(yes|agree|i agree|accept|i accept|acknowledge|i acknowledge|confirm|i confirm|i understand)[.!]?$/i;
   /** A box to agree to something, whose label may not say what. */
-  const CONSENTS = /\b(authorize|certify|release|consent|agree|accept|acknowledge(?:ment)?|acknowledgment|privacy)\b/i;
+  const CONSENTS = /\b(authorize|certify|release|consent|agree|accept|acknowledge(?:ment)?|acknowledgment|privacy|signify(?:ing)?)\b/i;
   const GROUP = 'fieldset, [role="group"], [role="radiogroup"]';
 
   /**
@@ -253,7 +253,11 @@
   /** What a choice says. */
   const choiceText = (/** @type {any} */ control) => {
     const labels = clean(labelsOf(control).map(textOf).join(' '));
-    const named = clean(targets(control, 'aria-labelledby').map(textOf).join(' ')) || clean(control.getAttribute('aria-label'));
+    // Workable names each choice with its question too, which the other choices then share.
+    const names = targets(control, 'aria-labelledby');
+    const beside = names.length > 1 ? [...(control.closest(GROUP)?.querySelectorAll('[aria-labelledby]') ?? [])].filter((other) => other !== control && !control.contains(other) && !other.contains(control)) : [];
+    const own = names.filter((/** @type {Element} */ name) => !beside.some((other) => targets(other, 'aria-labelledby').includes(name)));
+    const named = clean((own.length ? own : names).map(textOf).join(' ')) || clean(control.getAttribute('aria-label'));
     if (labels || named) return labels || named;
     const enclosing = control.closest('label');
     if (enclosing && textOf(enclosing)) return textOf(enclosing);
@@ -288,6 +292,11 @@
     if (index < 0) index = parts.length > 3 ? parts.length - 1 : 0;
     return { label: parts[index] ?? '', help: parts.slice(index + 1).join(' ') };
   };
+
+  /** A CAPTCHA the site made itself: a picture, and a box for what it says. */
+  const CAPTCHA_BOX = /\bcaptcha\b|\b(?:enter|type) the (?:characters|letters|text|code)\b.{0,20}\b(?:you see|shown|in the (?:image|picture))\b/i;
+  /** @type {Element[]} */
+  let captchaBoxes = [];
 
   /**
    * Describes each question: its label, help text, error and whether it's required.
@@ -358,12 +367,18 @@
           .join(' '),
       );
       if (kind === 'check') raw ||= choiceText(element);
+      // Ashby opens a group with a label that points at nothing, and a long form can follow it.
+      const first = isGroup && !raw && group && contains(group) && isAlone(group) ? group.firstElementChild : null;
+      const title = first instanceof HTMLLabelElement && !first.control && !first.querySelector('input') && shown(first) ? textOf(first) : '';
+      raw ||= title;
       const placeholder = /^(?:please )?select (?:one of the options|one|an option)\s*[.:…]*$/i;
-      if (/^required$/i.test(raw) || placeholder.test(raw)) raw = '';
+      // Paycom names some boxes after the kind of question, and shows the question itself above.
+      const generic = /^(?:text|numeric|number|date|multiple choice) question\s*[*✱]?$/i;
+      if (/^required$/i.test(raw) || placeholder.test(raw) || generic.test(raw)) raw = '';
       const part = partIn(element);
       // SmartRecruiters' own name for a dropdown is "Select" and then the question.
       if (part?.label && !isGroup && ariaLabel(named).endsWith(part.label)) raw ||= part.label;
-      if (!/^required$/i.test(ariaLabel(named)) && !placeholder.test(ariaLabel(named))) raw ||= ariaLabel(named);
+      if (!/^required$/i.test(ariaLabel(named)) && !placeholder.test(ariaLabel(named)) && !generic.test(ariaLabel(named))) raw ||= ariaLabel(named);
       const fieldset = isGroup ? null : element.closest('fieldset');
       const legend = fieldset && isAlone(fieldset) ? fieldset.querySelector('legend') : null;
       if (legend) raw ||= textOf(legend);
@@ -381,10 +396,10 @@
         }
       } else {
         for (let node = nearest; node && node !== document.documentElement; node = node.parentElement) {
-          const { above } = around(node);
+          const above = around(node).above.filter((text) => !generic.test(text));
           if (above.length) {
             const found = split(above);
-            help = raw && !raw.startsWith(found.label.replace(STAR, '')) ? '' : found.help;
+            help = title ? above.filter((text) => text !== title).join(' ') : raw && !raw.startsWith(found.label.replace(STAR, '')) ? '' : found.help;
             raw ||= found.label;
             break;
           }
@@ -395,7 +410,16 @@
         const wording = [...box.querySelectorAll('label, span, p')].find((node) => shown(node) && /^i (agree|consent|acknowledge)\b/i.test(textOf(node)));
         if (wording) raw = textOf(wording);
       }
-      raw ||= clean(boxOf(element).placeholder) || element.name || '';
+      if (kind === 'check' && /^(?:on|1|checkbox field)?$/i.test(raw)) {
+        const adjacent = clean(element.nextElementSibling?.textContent);
+        if (/^by checking this box\b.*\b(?:privacy|consent)\b/i.test(adjacent)) raw = adjacent;
+      }
+      if (['list', 'finder', 'select'].includes(kind) && /^(?:country|countrycode)$/i.test(element.name ?? '') &&
+          raw && same(raw, element.value) && !labels.length) raw = 'Country';
+      raw ||= clean(boxOf(element).placeholder) || ariaLabel(named) || element.name || '';
+      // Paycom numbers its questions "1 * . Are you…", which hides both the question and its star.
+      const numbered = /^\d{1,3}\s*[*✱＊]\s*\.\s*(?=\S)/.exec(raw)?.[0] ?? '';
+      raw = raw.slice(numbered.length);
       // Some pages put the word "Required" in its own element, right after the question.
       const tagged = /\S\s*\(?required\)?$/i.test(raw) && [...labels, ...targets(named ?? element, 'aria-labelledby'), ...box.querySelectorAll('label, legend')]
         .some((node) => [...node.querySelectorAll('*')].some((/** @type {Element} */ inner) => !inner.childElementCount && /^\(?required\)?$/i.test(clean(inner.textContent))));
@@ -404,6 +428,15 @@
       const notes = targets(named ?? element, 'aria-describedby');
       const noted = notes.filter((/** @type {Element} */ node) => !isError(node) && !/placeholder/i.test(node.id) && node.getAttribute('role') !== 'alert');
       let description = clean(noted.map((/** @type {Element} */ node) => node.textContent).join(' ')) || help;
+      if (!noted.length && /^e-?mail(?: address)?\s*[*:]?$/i.test(raw) && /forgot (?:your )?password/i.test(description))
+        description = description.split(/\bpassword\s*[:*]|forgot (?:your )?password/i)[0].trim();
+      if (/^location of residence and language/i.test(raw) && /\bprivacy (?:notice|policy|statement)/i.test(description)) description = '';
+      if (kind === 'check' && /^confirm\s*[*:]?$/i.test(raw)) {
+        const area = element.closest('fieldset, [role=group], [role=dialog], section, form');
+        const notices = [...area?.querySelectorAll('a,legend,h2,h3,p') ?? []].filter((node) =>
+          shown(node) && /\b(?:data )?privacy (?:notice|policy|statement)\b/i.test(clean(node.textContent)));
+        if (notices.length === 1) description = clean(notices[0].textContent);
+      }
       description = clean(description.replace(/\bhoneypot\b/gi, ''));
       if (/^(?:(?:mobile|contact|cell|primary) )?(?:phone|telephone)(?: number)?\s*[*✱]?$/i.test(raw)) {
         const notice = [...box.querySelectorAll('p,small,[role=note],span')].find((node) => shown(node) &&
@@ -491,7 +524,7 @@
             const title = [notice.getAttribute('aria-label'), notice.getAttribute('title')].find((name) => /privacy|data.protection/i.test(name ?? ''));
             statement = clean(statement + ' ' + (title || 'Privacy notice'));
           }
-          const policyUrls = links.filter((link) => /privacy|data.protection/i.test(textOf(link) + ' ' + link.href))
+          const policyUrls = links.filter((link) => /privacy|data.protection/i.test(textOf(link) + ' ' + link.href) || /\bterms\b/i.test(textOf(link)))
             .map((link) => link.href).filter((href) => /^https?:\/\//i.test(href) && href.length < 500);
           if (policyUrls.length) statement = clean(statement + ' ' + [...new Set(policyUrls)].join(' '));
           if (!noted.length && (/password|how we.ll communicate|by clicking .?continue/i.test(description) || /privacy|personal data/i.test(statement))) description = '';
@@ -522,7 +555,7 @@
         ...notes.filter((/** @type {Element} */ node) => !noted.includes(node)),
         ...[...box.querySelectorAll('[role="alert"], [class*="error" i], [slot*="error" i], [data-automation-id="inputAlert"][id^="error"]')].filter((node) => !controls.some((control) => node.contains(control) || control.contains(node))),
       ];
-      const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find((text) => text && !/^(?:bravo! we have your resume|successfully uploaded|upload successful)[.!]?$/i.test(text));
+      const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find((text) => text && !same(text, raw) && !/^(?:bravo! we have your resume|successfully uploaded|upload successful)[.!]?$/i.test(text));
       const refused = ['text', 'date'].includes(kind) && boxOf(element).value && !boxOf(element).validity?.valid ? boxOf(element).validationMessage : '';
 
       const markedGroup = [...box.querySelectorAll('span, abbr, sup, strong, b, i, em, [class*="required" i], img[alt], [title="Required" i]')]
@@ -548,7 +581,10 @@
         type: isMulti ? 'multi_choice' : type,
         // Some pages add this once the question has been missed. The question, and its id, stay the same.
         label: raw.replace(STAR, '').replace(/^[*✱＊]\s*/, '').replace(/(?<=\S)\s+is required\.?$/i, ''),
-        required: requiredConsent || markedGroup || starred || tagged || (element.matches('button[aria-haspopup]') && /\bRequired$/.test(clean(element.getAttribute('aria-label')))) || STAR.test(raw) || /\S\s+is required\.?$/i.test(raw.replace(STAR, '')) || [part && element, isGroup && nearest, named].some((node) => node && node.localName.includes('-') && node.hasAttribute('required')) || [named, part?.control, part?.list, ...controls].some((node) => node?.required || node?.getAttribute('aria-required') === 'true'),
+        required: Boolean(numbered) || /^\(required\)\s/i.test(raw) ||
+          (/(?:^|\.)adp\.com$/i.test(location.hostname) && /^(?:email(?: address)?|passcode)$/i.test(raw) &&
+            /\b(?:passcode|verification code|one.time code|sign in)\b/i.test(document.body.innerText)) ||
+          requiredConsent || markedGroup || starred || tagged || (element.matches('button[aria-haspopup]') && /\bRequired$/.test(clean(element.getAttribute('aria-label')))) || STAR.test(raw) || /\S\s+is required\.?$/i.test(raw.replace(STAR, '')) || [part && element, isGroup && nearest, named].some((node) => node && node.localName.includes('-') && node.hasAttribute('required')) || [named, part?.control, part?.list, ...controls].some((node) => node?.required || node?.getAttribute('aria-required') === 'true'),
         description: bounded(clean(kind === 'parts' ? `${description} Use ${partsFormat(controls)}.` : kind === 'date' && !['date', 'text', 'month'].includes(boxOf(element).type) ? `${description} Use ${dateFormat(element)}.` : description).replace(/<br\s*\/?>/gi, ' '), kind === 'check' || isConsent || isSignature || isName ? 2000 : 600) || undefined,
         // Some widgets start aria-invalid before a person has typed anything.
         error: complaint ?? (refused || (invalid && !(kind === 'finder' && !part?.control.value) ? 'Not accepted' : undefined)),
@@ -561,7 +597,12 @@
     /** @type {Map<string, number>} */
     const totals = new Map();
     for (const name of keys) totals.set(name, (totals.get(name) ?? 0) + 1);
+    captchaBoxes = [];
     return described.flatMap((field, index) => {
+      if (field.kind === 'text' && CAPTCHA_BOX.test(field.label)) {
+        captchaBoxes.push(boxOf(field.element));
+        return [];
+      }
       if (field.kind === 'file' || (field.kind === 'check' && /^(?:show|display|reveal) (?:my )?passwords?$/i.test(field.label))) return [];
       const name = keys[index];
       counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -571,6 +612,10 @@
 
   const fieldOf = (/** @type {Element} */ element) => scan().find((field) => field.element === element);
 
+  form.captchaBoxes = () => {
+    scan();
+    return captchaBoxes;
+  };
   form.finders.push(scan);
   Object.assign(form, { scan, fieldOf, choiceText, isOn, dateFormat, datePart, partsFormat });
 
@@ -602,7 +647,10 @@
       const entry = numberedJobs && workEntry(field.element);
       if (type === 'checkbox' && !initialChecks.has(field.element)) initialChecks.set(field.element, value === true);
       return {
-        id, label, ...(entry && { workEntry: entry }), type: form.typeOf(field) ?? type, required, value,
+        id, label,
+        ...(type === 'checkbox' && /\/sites\/[^/]+\/job\/[^/]+\/apply\/email\/?$/i.test(location.pathname) &&
+          /^i agree (?:with|to) the terms and conditions[.]?$/i.test(label) && { accountConsent: true }),
+        ...(entry && { workEntry: entry }), type: form.typeOf(field) ?? type, required, value,
         ...(value === true && initialChecks.get(field.element) && { initiallyChecked: true }),
         ...form.listed(form.optionsOf(field)), description, error,
       };

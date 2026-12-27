@@ -21,7 +21,7 @@
   const CODE = /\b(verification|security|confirmation|authentication|one[- ]?time|log[- ]?in|sign[- ]?in|access|e-?mailed|\d[- ]digit) ?(code|pin|passcode)\b|\bpasscode\b|\botp\b|\benter (the|your) code\b|^\W*code\W*$/i;
   const OTHER_CODE = /\b(zip|postal|country|area|promo|referral|discount|coupon|currency|invite)\b/i;
   /** Boxes a sign-up can't go ahead without, and ones it can. */
-  const CONSENT = /\b(consent|agree|accept|acknowledge|terms|privacy)\b/i;
+  const CONSENT = /\b(consent|agree|accept|acknowledge|terms|privacy|confirm (?:my |your )?account creation)\b/i;
   const MARKETING = /\b(optional|receive|contact(ed)?|updates|communications?|(other|further|more) (jobs|roles|positions|openings|opportunities)|marketing|newsletters?|promotion(s|al)?|offers|alerts?|talent (pool|community|network)|sms|text messages?|future (job openings|jobs|roles|positions|openings|opportunities))\b/i;
   const RULE = /\bcharacters?\b|\b(upper|lower)[- ]?case\b|\bcapital\b|\bdigit|\bsymbol|\bspecial\b|\bpassword (must|should|needs)\b|\b(at least|at most) (one|\d)/i;
   const BUTTON = 'button, input[type="submit"], input[type="button"], [role="button"]';
@@ -184,14 +184,17 @@
       const boxes = inputs(document, ['text', 'email', 'tel', '']);
       // "Sign in to apply" is a login. "Apply" is not, and nor is a page with other questions.
       const isApplying = titles.some((title) => APPLYING.test(title) && !kindOf(title)) || asked().some((control) => control !== boxes[0]);
-      if (boxes.length === 1 && !isApplying) {
+      const adpEmail = /(?:^|\.)adp\.com$/i.test(location.hostname) && boxes.length === 1 &&
+        /\b(?:email|e-mail)\b/i.test(aboutOf(boxes[0])) && !asked().some((control) => control !== boxes[0]) &&
+        /\b(?:passcode|verification code|one.time code|sign in)\b/i.test(document.body.innerText);
+      if (boxes.length === 1 && (!isApplying || adpEmail)) {
         const scope = scopeOf(boxes[0]);
         const [email] = emailsIn(scope, []);
         // A button above the box belongs to the page's header.
         const button = buttonsIn(scope).find((item) => isAfter(item, boxes[0]) && (kindOf(wordsOn(item)) || VAGUE.test(wordsOn(item))));
         const isLogin = button && (kindOf(wordsOn(button)) === 'existing' || ((SIGN_IN.test(place) || SIGN_UP.test(place)) && !STEP.test(headingOver(boxes[0]))));
         const isNewsletter = /\b(newsletter|alerts?|subscribe|notif)/i.test(/** @type {HTMLElement} */ (scope).innerText);
-        if (email && isLogin && !isNewsletter && isOnlyLogin(scope, [email])) {
+        if (email && (isLogin || (adpEmail && button && /^continue$/i.test(wordsOn(button)))) && !isNewsletter && isOnlyLogin(scope, [email])) {
           found.push({ scope, kind: kindOf(wordsOn(button)) ?? kindOf(headings) ?? 'existing', emails: [email], passwords: [] });
         }
       }
@@ -200,7 +203,11 @@
   };
 
   /** Whether the page is past any login and asking the Applicant things, whatever its title and header still say. */
+  const registering = () => [...document.querySelectorAll('h1,h2,[role=heading]')].some((node) =>
+    shown(node) && /^(?:register|sign up|create (?:an? )?account)$/i.test(clean(node.textContent))) &&
+    [...document.querySelectorAll('input[type=password],input[type=checkbox],[role=checkbox]')].some(shown);
   const isPastLogin = () => {
+    if (registering()) return false;
     if (logins().length || codeBoxes().length) return false;
     const questions = asked();
     return questions.length > 1 || questions.some((control) => control.matches('textarea, input[type="file"]') || STEP.test(headingOver(control)));
@@ -291,6 +298,7 @@
     }
     return {
       logins: found,
+      registering: registering(),
       choosing: Boolean(emailWay()),
       pastLogin: isPastLogin(),
       codes: codeBoxes().map((boxes) => ({ id: codeId(boxes), boxes: boxes.length })),

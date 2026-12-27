@@ -42,7 +42,8 @@ async function look(tab) {
     origin: originOf(url),
     logins,
     choosing: frames.some(({ result }) => result.choosing),
-    pastLogin: !logins.length && frames.some(({ result }) => result.pastLogin),
+    registering: frames.some(({ result }) => result.registering),
+    pastLogin: !frames.some(({ result }) => result.registering) && !logins.length && frames.some(({ result }) => result.pastLogin),
     codes: frames.flatMap(({ frame, document, result }) => result.codes.map((/** @type {any} */ code) => ({ ...code, frame, document }))),
     lines: frames.flatMap(({ result }) => /** @type {string[]} */ ([...result.complaints, ...result.lines])),
     complaints: frames.flatMap(({ result }) => /** @type {string[]} */ (result.complaints)),
@@ -108,6 +109,7 @@ function judge(before, now, login) {
   if (fresh.some(isEmailed) && !same) return 'email_link';
   if (same) return !login.asksPassword && same.asksPassword ? 'password_next' : undefined;
   if (now.logins.length || now.choosing) return login.kind === 'create' ? 'sign_in_next' : undefined;
+  if (now.registering) return 'unclear';
   return now.lines.length ? 'signed_in' : undefined;
 }
 

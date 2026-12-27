@@ -15,7 +15,7 @@ Form's tools open job applications in the Applicant's Chrome, read every questio
 
 1. Call `form_status`. If Form isn't connected, follow the connection steps in `form-setup`. Resume only when connected.
 2. Call `get_memory`. If the résumé, name, email or phone is missing, or most of the common facts are, follow the `form-setup` skill first. If only a few are missing, ask for them once, in one message, and start. Set aside only the jobs that turn out to need one.
-3. Read the résumé at the path `get_memory` gives you.
+3. Read the résumé at the path `get_memory` gives you. Before autofill, use `save_fact` with source `resume` for missing facts the résumé states explicitly. Use `school`, `degree`, `field_of_study`, `gpa`, `graduation_date` and comma-separated `skills` for an unambiguous profile. Keep degree names separate from majors. Use `work_1_company`, `work_1_title`, `work_1_start_date`, `work_1_end_date`, `work_1_current` (Yes or No) and `work_1_description` for the first job, then `work_2_…` in résumé order. Use YYYY-MM for month and year. Never mix different jobs or degrees, overwrite Applicant answers, infer missing dates, or assume the résumé lists every employer. If saved records conflict, leave them alone and check the relevant questions individually.
 4. Read the Application Log (below), then call `list_handoffs`. Finish any Handoff that's ready before starting new jobs.
 
 ## Find the jobs

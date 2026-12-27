@@ -192,7 +192,7 @@ test('a Lever application can be read and completed', async () => {
     'Are you legally authorized to work in the country for which you are applying?': 'No',
     'Keep my details for future jobs': false,
   });
-  assert.deepEqual(again.statuses, ['filled', 'filled', 'empty']);
+  assert.deepEqual(again.statuses, ['filled', 'filled', 'filled']);
   assert.deepEqual(await submitted('LV-fill'), {
     name: 'Ada Lovelace', email: 'ada@example.com', phone: '', location: 'San Diego, California, United States',
     selectedLocation: '{"name":"San Diego, California, United States"}', 'urls[LinkedIn]': '', 'urls[GitHub]': '',

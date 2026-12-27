@@ -123,12 +123,21 @@ let form;
 const server = createServer((_request, response) => {
   response.setHeader('content-type', 'text/html');
   if (_request.url === '/history') return response.end(`<main>
-    <section><h2>Work Experience</h2><button type=button onclick="this.replaceWith(document.querySelector('template').content.cloneNode(true))">Add</button></section>
+    <div data-automation-id="workExperienceSection"><h2>Work Experience *</h2><p>No items to display.</p><button type=button onclick="this.replaceWith(document.querySelector('template').content.cloneNode(true))">Add</button></div>
     <template>` + [1, 2, 3].map((n) => `<section><h3>Work Experience ${n}</h3>
       <label>Company<input value="${n === 3 ? 'Unrelated' : ''}"></label><label>Job Title<input></label>
       <label>From<input type=month></label><label>Role Description<textarea></textarea></label></section>`).join('') +
-    '</template><section><h2>Education</h2><button type=button onclick="this.replaceWith(document.querySelector(\'#study\').content.cloneNode(true))">Add</button></section>' +
+    '</template><section><h2>Education (Required)</h2><button type=button onclick="this.replaceWith(document.querySelector(\'#study\').content.cloneNode(true))">Add</button></section>' +
     '<template id=study><label>School or University<input></label><label>Degree<input></label></template></main>');
+  if (_request.url === '/fussy') return response.end(`<label>First Name<input></label><label>Email<input></label>
+    <div><label for=ph>Mobile Phone</label><input id=ph><span class=error id=bad></span></div><label>City<input></label><label>State/Province<input></label><label>School Name<input></label>
+    <script>ph.onblur = () => { bad.textContent = /^\\d{10}$/.test(ph.value) ? '' : 'Mobile Phone number is invalid'; };</script>`);
+  if (_request.url === '/places') return response.end(`<label>First Name<input></label><label for=c>City</label>
+    <div><input id=c role=combobox aria-autocomplete=list aria-expanded=false aria-controls=l><div id=l role=listbox></div></div>
+    <script>const all = ['Chicago, Illinois, USA', 'Chicago, Texas, USA'];
+    c.oninput = () => { l.innerHTML = all.filter((x) => c.value && x.startsWith(c.value)).map((x) => '<div role=option>' + x + '</div>').join('');
+      c.setAttribute('aria-expanded', String(Boolean(l.children.length)));
+      for (const o of l.children) o.onclick = () => { c.value = o.textContent; l.innerHTML = ''; c.setAttribute('aria-expanded', 'false'); }; };</script>`);
   if (_request.url === '/profile') return response.end('<label>Provide your LinkedIn URL<input></label>');
   response.end(_request.url === '/education' ? '<label>Field of Study<input></label><label>Degree<input></label>' : page);
 });
@@ -244,4 +253,132 @@ test('country-qualified disclosure options and explicit current jobs', () => {
   assert.equal(answer('Current employer', undefined, { facts: { current_company: 'Old job' } }), undefined);
   assert.equal(answer('Current employer', undefined, { facts: { work_1_current: 'Yes', work_1_company: 'Current job' } }), 'Current job');
   assert.equal(answer('Do you have relatives working at Example or have you worked there?', YES_NO, { facts: { employer_connections: 'No' } }), undefined);
+});
+
+test('Workday degree labels, graduation dates, profile and work authorization', () => {
+  const facts = { degree: 'Bachelor of Science (B.S.) in Finance', graduation_date: 'May 2028', linkedin: 'https://www.linkedin.com/in/example' };
+  for (const degree of ['B.S.', 'BS', 'Bachelor of Science (B.S)', 'Bachelor of Science']) {
+    assert.equal(answer('Degree', ['BA', degree], { facts }), degree);
+  }
+  assert.equal(answer('What is your expected graduation date?', undefined, { facts }), 'May 2028');
+  assert.equal(answer('Expected graduation month', ['April', 'May'], { facts }), 'May');
+  assert.equal(answer('Expected graduation year', ['2027', '2028'], { facts }), '2028');
+  assert.equal(answer('Intended graduation date', ['May 2028', 'June 2028'], { facts }), 'May 2028');
+  assert.equal(answer('Authorized to work in US?:', YES_NO, { others: [] }), 'Yes');
+  assert.equal(answer('Are you legally authorized to work in the United States for our Company?', YES_NO), 'Yes');
+  assert.equal(answer('Do you have a LinkedIn Account that would help us understand your experience?', undefined, { facts }), facts.linkedin);
+});
+
+test('previous employment needs a matching record and skills use exact choices', () => {
+  const page = { fact: (/** @type {string} */ key) => key === 'skills' ? 'Python, R, Finance' : undefined,
+    labels: [], employers: [{ name: 'S&T Bank', key: 'work_1_company' }] };
+  const question = { type: 'choice', id: 'q', label: 'Were you previously employed at S&T Bank?', options: YES_NO, value: '' };
+  assert.equal(answerKnown(question, page)?.value, 'Yes');
+  assert.equal(answerKnown({ ...question, label: 'Have you ever worked for Example or its subsidiaries?' }, page), undefined);
+  assert.deepEqual(answerKnown({ ...question, label: 'Skills', type: 'multi_choice', options: ['Python', 'R', 'Finance management'] }, page)?.value, ['Python', 'R']);
+  assert.equal(answer('Will you require visa sponsorship now or in the future?', YES_NO), 'No');
+});
+
+test('Workday and Greenhouse match phone, degree, source and sponsorship variants', () => {
+  assert.equal(answer('Phone Device Type', ['Mobile', 'Home'], { facts: { phone_type: 'Cell' } }), 'Mobile');
+  assert.equal(answer('Country', ['Canada +1', 'United States +1']), 'United States +1');
+  assert.equal(answer('Country', ['Canada +1', 'United States +1'], { facts: { phone: '(555) 010-0000', country: 'United States' } }), 'United States +1');
+  assert.equal(answer('Country', ['Canada +1', 'United States +1'], { facts: { phone: '+44 1234567890', country: 'United States' } }), undefined);
+  assert.equal(answer('Are you open to travel?', ['Yes', 'No'], { facts: { travel_overtime_availability: 'Yes' } }), 'Yes');
+  assert.equal(answer('Location (City)'), 'Chicago');
+  assert.equal(answer('Degree', ["Bachelor's Degree", "Master's Degree"], { facts: { degree: 'B.S.' } }), "Bachelor's Degree");
+  assert.equal(answer('How Did You Hear About Us?', ['Website', 'Other'], { facts: { heard_about: 'Company career websites' } }), 'Website');
+  assert.equal(answer('Will you now or in the future require employment visa sponsorship to work in the United States?', YES_NO), 'No');
+});
+
+test('numbered questions, combined checks and named sources are recognised', () => {
+  assert.equal(answer('3. Are you at least 18 years of age?', YES_NO), 'Yes');
+  const both = 'Are you willing to undergo a background check and drug screen?';
+  assert.equal(answer(both, YES_NO, { facts: { drug_test: 'Yes' } }), 'Yes');
+  assert.equal(answer(both, YES_NO), undefined);
+  const source = { facts: { heard_about: 'Company career websites' } };
+  assert.equal(answer('How Did You Hear About Us?', ['Website - Barings Website', 'Website - Other Website', 'Referral'], source), 'Website - Barings Website');
+  assert.equal(answer('Phone Device Type', ['Home Cellular', 'Work Cellular'], { facts: { phone_type: 'Mobile' } }), 'Home Cellular');
+});
+
+test('a city between a name and a school is where the Applicant lives', () => {
+  assert.equal(answer('City', undefined, { others: [] }), undefined);
+  const page = (/** @type {string[]} */ labels) => ({ labels: labels.map(plain), fact: (/** @type {string} */ key) => FACTS[key] });
+  const city = { id: 'c', label: 'City', type: 'text', value: '' };
+  assert.equal(answerKnown(city, page(['First Name', 'Email', 'City', 'School']))?.value, 'Chicago');
+  assert.equal(answerKnown(city, page(['First Name', 'Email', 'School', 'City'])), undefined);
+});
+
+test('a refused phone number is tried once more as plain digits', async () => {
+  const { tab } = await form.call('open_application', { url: url + 'fussy' });
+  await save('school', 'Example College');
+  const reply = await form.call('autofill', { tab });
+  const got = Object.fromEntries(answered(reply));
+  assert.equal(got['Mobile Phone'], '5550100000', JSON.stringify(reply));
+  assert.deepEqual([got.City, got['State/Province'], got['School Name']], ['Chicago', 'Illinois', 'Example College']);
+});
+
+test('a city list that words places its own way still finds the one in the right state', async () => {
+  const { tab } = await form.call('open_application', { url: url + 'places' });
+  const reply = await form.call('autofill', { tab });
+  assert.equal(Object.fromEntries(answered(reply)).City, 'Chicago, Illinois, USA', JSON.stringify(reply));
+});
+
+test('a company website filed under an unfamiliar category is found by searching', async () => {
+  const facts = { heard_about: 'Company career websites' };
+  await save('heard_about', facts.heard_about);
+  const source = { id: '0-s', label: 'How Did You Hear About Us?', type: 'multi_choice', required: true, value: [], options: ['Advertising', 'Online'] };
+  /** @type {any[]} */
+  const asked = [];
+  process.env.FORM_HOME = form.formHome;
+  const { autofill } = await import('../src/mcp/autofill.js');
+  const reply = await autofill(1, /** @type {any} */ ({ request: async (/** @type {string} */ name, /** @type {any} */ input) => {
+    asked.push([name, input.query ?? input.answers?.[0].value]);
+    if (name === 'form.search') return { options: ['Corporate Website', 'University Website'] };
+    const fields = [{ ...source, value: name === 'form.fill' ? input.answers[0].value : [] }];
+    const page = { tab: 1, url: 'https://example.com/', fields, buttons: [] };
+    return name === 'form.fill' ? { results: [{ field: '0-s', status: 'filled' }], form: page } : page;
+  } }));
+  assert.deepEqual(asked, [['form.read', undefined], ['form.search', 'website'], ['form.fill', ['Corporate Website']]]);
+  assert.deepEqual(reply.filled[0].value, ['Corporate Website']);
+});
+
+test("Greenhouse's education boxes and a question naming the employer are recognised", () => {
+  const facts = { field_of_study: 'Finance', graduation_date: 'May 2028', heard_about: 'Company career websites' };
+  const others = ['School', 'Degree'];
+  assert.equal(answer('Discipline', undefined, { facts, others }), 'Finance');
+  assert.equal(answer('Discipline', undefined, { facts }), undefined);
+  assert.equal(answer('End date year', undefined, { facts, others }), '2028');
+  assert.equal(answer('End date year', undefined, { facts, others: [...others, 'Company name'] }), undefined);
+  assert.equal(answer('How did you hear about Podium?', ['Careers Page', 'LinkedIn'], { facts }), 'Careers Page');
+  assert.equal(answer('How did you hear about our culture?', ['Careers Page', 'LinkedIn'], { facts }), undefined);
+});
+
+test('veteran status is recognised however it is spelled', () => {
+  const options = ['I am a veteran', 'I am not a veteran', 'I do not wish to answer'];
+  for (const label of ['Veterans Status', "Veteran's Status", 'Please select your veterans status']) assert.equal(answer(label, options), 'I am not a veteran', label);
+});
+
+test("the government's disability form is recognised by its choices", () => {
+  const label = 'Please check one of the boxes below:';
+  const options = ['Yes, I have a disability, or have had one in the past', 'No, I do not have a disability and have not had one in the past', 'I do not want to answer'];
+  assert.equal(answer(label, options, { facts: { disability_status: 'No' } }), options[1]);
+  assert.equal(answer(label, options, { facts: { disability_status: 'Yes' } }), options[0]);
+  assert.equal(answer(label, options), options[2]);
+  assert.equal(answer(label, ['Yes, I own a car', 'No'], { facts: { disability_status: 'No' } }), undefined);
+});
+
+test("an employer's named corporate website is its careers website", () => {
+  const source = { facts: { heard_about: 'Company career websites' } };
+  assert.equal(answer('How Did You Hear About Us?', ['TP ICAP Corporate Website', 'LinkedIn', 'Indeed'], source), 'TP ICAP Corporate Website');
+  assert.equal(answer('How Did You Hear About Us?', ['Other Corporate Website', 'LinkedIn'], source), undefined);
+});
+
+test('a longer veteran question, two ways of saying no, and an employer named with "at"', () => {
+  const options = ['I am a Veteran', 'I am not a Veteran.', 'I am not a protected veteran'];
+  assert.equal(answer('Please select the veteran status which most accurately describes how you identify yourself.', options), 'I am not a Veteran.');
+  const page = { fact: () => undefined, labels: [], employers: [{ name: 'Lozier', key: 'work_1_company' }] };
+  const worked = { id: 'w', type: 'choice', label: 'Have you previously worked at Lozier?', options: YES_NO, value: '' };
+  assert.equal(answerKnown(worked, page)?.value, 'Yes');
+  assert.equal(answerKnown({ ...worked, label: 'Have you previously worked at Example?' }, page), undefined);
 });

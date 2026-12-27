@@ -108,3 +108,10 @@ test('a field with an error comes back in full, and other results are left alone
   assert.deepEqual(sent(other), other);
   for (const result of [{ connected: true }, { tabs: [] }, { status: 'refused', message: 'No' }]) assert.deepEqual(sent(result), result);
 });
+
+test('an unmatched answer retains the field options when the result has none', () => {
+  const form = { tab: 777, fields: [{ id: 'source', options: MONTHS }] };
+  sent(form);
+  const result = sent({ form, results: [{ field: 'source', status: 'no_match' }] });
+  assert.deepEqual(result.form.fields[0].options, MONTHS);
+});

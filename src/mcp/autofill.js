@@ -1,7 +1,7 @@
 /** Fills in what Form can answer from Memory, and learns from what the Bot fills in. */
 import { listFacts } from '../store/facts.js';
 import { learnMatch, recallMatch } from '../store/matches.js';
-import { answerKnown, isBlank, optionsOf, plain } from './known-questions.js';
+import { answerKnown, isBlank, localPhone, optionsOf, plain } from './known-questions.js';
 import { needsDecision } from './sensitive.js';
 
 /** An answer can bring up more questions, so look again, but not forever. */
@@ -16,11 +16,12 @@ const aliases = /** @type {Record<string, string[]>} */ ({
   work_1_company: ['work_experience_1_company', 'work_1_employer', 'employer_1'],
   work_1_title: ['work_experience_1_title', 'work_1_job_title', 'job_title_1'],
   academic_level: ['academic_year', 'class_standing', 'school_year'],
-  gpa: ['cumulative_gpa', 'overall_gpa'],
+  gpa: ['cumulative_gpa', 'overall_gpa', 'college_gpa', 'university_gpa'],
   school: ['university', 'school_name', 'college_name', 'university_name'],
-  degree: ['degree_name', 'degree_type'],
-  field_of_study: ['major', 'college_major'],
+  degree: ['degree_name', 'degree_type', 'current_degree', 'degree_pursuing'],
+  field_of_study: ['major', 'college_major', 'academic_major', 'current_major'],
   graduation_date: ['expected_graduation_date', 'anticipated_graduation_date'],
+  graduation_month: ['expected_graduation_month'],
   graduation_year: ['expected_graduation_year'],
   phone_type: ['phone_device_type', 'contact_phone_type'],
 });
@@ -72,23 +73,57 @@ function workAnswers(fields, fact) {
   return answers;
 }
 
+/**
+ * The one place in a city list that's in the Applicant's state. Many states can have a city by the same name.
+ * @param {number} tab @param {string} field @param {(key: string) => string | undefined} fact @param {import('./link.js').Link} link
+ * @returns {Promise<string | undefined>}
+ */
+async function findCity(tab, field, fact, link) {
+  const [city, state] = [fact('city') ?? '', fact('state_region') ?? ''];
+  if (!city || !state) return undefined;
+  for (const query of [`${city}, ${state}`, city]) {
+    const { options = [], optionsTotal } = /** @type {any} */ (await link.request('form.search', { tab, field, query }));
+    if (optionsTotal) continue;
+    const places = options.filter((/** @type {string} */ option) => {
+      const [first, ...rest] = option.split(',').map(plain);
+      return first === plain(city) && rest.includes(plain(state));
+    });
+    if (places.length) return places.length === 1 ? places[0] : undefined;
+  }
+  return undefined;
+}
+
 /** @param {number} tab @param {import('./link.js').Link} link */
 export async function autofill(tab, link) {
   const facts = factsByKey();
   const source = (/** @type {string} */ key) => {
     if (facts.has(key)) return key;
-    const keys = (aliases[key] ?? []).filter((alias) => facts.has(alias));
+    const numbered = /^work_(\d+)_(company|title|description|current|start_date|end_date)$/.exec(key);
+    const alternatives = [...(aliases[key] ?? [])];
+    if (numbered) {
+      const [, n, column] = numbered;
+      alternatives.push('work_experience_' + n + '_' + column, 'employment_' + n + '_' + column);
+      if (column === 'company') alternatives.push('work_' + n + '_employer', 'employer_' + n);
+      if (column === 'title') alternatives.push('work_' + n + '_job_title', 'job_title_' + n);
+    }
+    const keys = alternatives.filter((alias) => facts.has(alias));
     return new Set(keys.map((alias) => facts.get(alias)?.value)).size === 1 ? keys[0] : key;
   };
   const fact = (/** @type {string} */ key) => facts.get(source(key))?.value;
+  const employers = [...facts].flatMap(([key, item]) => {
+    const match = /^(?:(?:work|work_experience|employment)_(\d+)_(?:company|employer)|employer_(\d+))$/.exec(key);
+    if (!match) return [];
+    const prefix = 'work_' + (match[1] || match[2]) + '_';
+    return fact(prefix + 'current') === 'No' && fact(prefix + 'company') === item.value ? [{ name: item.value, key }] : [];
+  });
   let form = /** @type {any} */ (await link.request('form.read', { tab }));
   const tried = new Set();
-  const referralChoices = new Map();
+  const betterChoices = new Map();
   if (!form.submitted && !form.login?.length && !form.checks?.length) {
     for (const section of ['Work Experience', 'Education']) {
       const ready = section === 'Education' ? fact('school') && fact('degree') : fact('work_1_company') && fact('work_1_title');
       const buttons = (form.buttons ?? []).filter((/** @type {any} */ b) =>
-        b.emptySection && b.kind === 'add' && !b.disabled && b.label === 'Add ' + section);
+        b.emptySection && b.kind === 'add' && !b.disabled && plain(b.label) === plain('Add ' + section));
       if (!ready || buttons.length !== 1 || form.submitted || form.login?.length || form.checks?.length) continue;
       const reply = /** @type {any} */ (await link.request('form.press', { tab, button: buttons[0].id }));
       if (!reply.form || reply.form.tab !== tab || reply.form.url !== form.url) {
@@ -101,20 +136,45 @@ export async function autofill(tab, link) {
   const filled = new Map();
   /** @type {any[]} */
   const results = [];
+  /** @type {{field: string, question: string, value: string, fact: string} | undefined} */
+  let refusedPhone;
 
   for (let round = 0; round < ROUNDS && !form.submitted && Array.isArray(form.fields); round++) {
     const isOnly = usedOnce(form.fields);
     const page = {
-      fact,
+      fact, employers,
       labels: form.fields.map((/** @type {any} */ { label }) => plain(label)),
       currentJob: form.fields.some((/** @type {any} */ field) =>
         field.type === 'checkbox' && field.value === true && isOnly(field) && plain(field.label) === 'i currently work here'),
     };
     const work = workAnswers(form.fields, fact);
+    // A Workday group is navigation, never an answer. Search it without selecting a leaf.
+    for (const field of form.fields) {
+      if (round || !isOnly(field) || needsDecision(field) || !isBlank(field.value) ||
+          !['search', 'multi_choice'].includes(field.type) || !/^how did you hear about us$/.test(plain(field.label)) ||
+          !/^(?:company|corporate|employer) (?:careers? )?websites?$/.test(plain(fact('heard_about') ?? ''))) continue;
+      const groups = (field.options ?? []).filter((/** @type {string} */ option) => /^(?:job sites|career websites)$/i.test(option));
+      if (!groups.length && !answerKnown({ ...field, type: 'choice' }, page)) {
+        // The categories can have any name, so look for the website itself.
+        const found = /** @type {any} */ (await link.request('form.search', { tab, field: field.id, query: 'website' }));
+        const site = found.options?.length && !found.optionsTotal ? answerKnown({ ...field, type: 'choice', options: found.options }, page) : undefined;
+        if (site) betterChoices.set(field.id, { ...site, value: field.type === 'multi_choice' ? [site.value] : site.value });
+        continue;
+      }
+      if (groups.length !== 1 || field.optionsTotal) continue;
+      const group = groups[0];
+      const children = /** @type {any} */ (await link.request('form.search', { tab, field: field.id, query: group }));
+      if (!children.options?.length || children.optionsTotal) continue;
+      const child = answerKnown({ ...field, type: 'choice', options: children.options }, page);
+      const single = children.options.length === 1 && /^career websites$/i.test(group) &&
+        /^(?!.*\b(?:other|college|university|external|third party|internal)\b).+ website$/i.test(children.options[0]);
+      const value = child?.value ?? (single ? children.options[0] : undefined);
+      if (value && value !== group) betterChoices.set(field.id, { value: field.type === 'multi_choice' ? [value] : value, fact: 'heard_about' });
+    }
     const answers = form.fields.flatMap((/** @type {any} */ field) => {
       if (tried.has(field.id) || needsDecision(field) || !isBlank(field.value) || (!isOnly(field) && !work.has(field.id))) return [];
       if (field.workEntry && !work.has(field.id) && (fact('work_' + field.workEntry + '_company') || !page.currentJob)) return [];
-      const answer = work.get(field.id) ?? referralChoices.get(field.id) ??
+      const answer = work.get(field.id) ?? betterChoices.get(field.id) ??
         (field.workEntry ? undefined : recallMatch({ ...field, options: optionsOf(field) }, facts)) ?? answerKnown(field, page);
       if (answer && field.type === 'text' && /\blinked ?in\b/i.test(field.label) && typeof answer.value === 'string') {
         return [{ field, ...answer, value: answer.value.replace(/^https:\/\/linkedin\.com\/in\//i, 'https://www.linkedin.com/in/') }];
@@ -131,20 +191,41 @@ export async function autofill(tab, link) {
         // Workday can show the saved source as a group. Use a single matching
         // child only, and only after the page reports the original choice failed.
         if (fact === 'heard_about' && result.status === 'no_match' && result.options?.length &&
-            !result.optionsTotal && !referralChoices.has(field.id) && round + 1 < ROUNDS) {
+            !result.optionsTotal && !betterChoices.has(field.id) && round + 1 < ROUNDS) {
           const child = answerKnown({ ...field, options: result.options, type: 'choice' }, page);
           if (child && ![value].flat().includes(child.value)) {
-            referralChoices.set(field.id, { ...child, value: field.type === 'multi_choice' ? [child.value] : child.value });
+            betterChoices.set(field.id, { ...child, value: field.type === 'multi_choice' ? [child.value] : child.value });
             tried.delete(field.id);
             continue;
           }
         }
-        results.push({ question: field.label, ...result });
+        // Some city lists find nothing for "City, State, Country", or name the state another way.
+        if (fact === 'city' && field.type === 'search' && result.status === 'no_match' && !betterChoices.has(field.id) && round + 1 < ROUNDS) {
+          const place = await findCity(tab, field.id, page.fact, link);
+          if (place) {
+            betterChoices.set(field.id, { value: place, fact: 'city' });
+            tried.delete(field.id);
+            continue;
+          }
+        }
+        const digits = fact === 'phone' && result.status === 'rejected' && typeof value === 'string' ? localPhone(value)?.replace(/\D/g, '') : undefined;
+        if (digits && digits !== value) refusedPhone = { field: field.id, question: field.label, value: digits, fact: source(fact) };
+        else results.push({ question: field.label, ...result });
       }
     }
     const changed = reply.form.tab !== tab || reply.form.url !== form.url;
     form = reply.form;
     if (changed) break;
+  }
+
+  // Some sites refuse a phone number with its country code or its usual spacing.
+  if (refusedPhone && !form.submitted && form.fields?.some((/** @type {any} */ { id }) => id === refusedPhone?.field)) {
+    const { field: id, question, value, fact: key } = refusedPhone;
+    const reply = /** @type {any} */ (await link.request('form.fill', { tab, answers: [{ field: id, value }] }));
+    form = reply.form;
+    const [result] = reply.results;
+    if (result.status === 'filled') filled.set(id, { field: id, question, value, fact: key });
+    else results.push({ question, ...result });
   }
 
   // A later answer can clear an earlier one, so only count what the page still holds.

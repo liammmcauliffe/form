@@ -171,6 +171,9 @@ test('codes, senders and links are recognised', () => {
   assert.equal(isFromSite(from('x@google.com'), 'https://jobs.lever.co/acme/1'), false);
   assert.equal(isFromSite(from('x@notgreenhouse.io'), 'https://acme.com'), false);
 
+  const shared = 'https://wd5.myworkdaysite.com/recruiting/wab/External/job/1';
+  assert.equal(isFromSite(from('wab@myworkday.com'), shared), true);
+  assert.equal(isFromSite(from('moog@myworkday.com'), shared), false);
   assert.equal(isFromSite(from('moog@myworkday.com'), 'https://pulte.wd1.myworkdayjobs.com/job/1'), false);
   assert.equal(isFromSite(from('moog@myworkday.com'), 'https://moog.wd1.myworkdayjobs.com/job/1'), true);
   assert.equal(isFromSite(from('moog@myworkday.com'), 'https://bdo.fa.oraclecloud.com/sites/CX/job/2/apply/email'), false);

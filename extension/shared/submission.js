@@ -146,6 +146,7 @@ export async function noteApplication({ application: frames = [], buttons = [], 
     ...form,
     ...(pathTitle && heading && { title: heading }),
     ...(main?.applicationHeading && !form.login?.length && /^sign in(?:\s*[-|].*)?$/i.test(form.title) && { title: main.applicationHeading }),
+    ...(main?.resumeReview && { dialog: main.resumeReview }),
     ...(main?.problem && { pageProblem: main.problem }),
     buttons: settled.map((/** @type {{button: any, kind: string}} */ item) => ({
       id: item.button.id,

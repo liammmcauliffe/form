@@ -28,6 +28,11 @@
       response: '[name="cf-turnstile-response"], [id^="cf-chl-widget"][id$="_response"]',
       passesItself: true,
     },
+    {
+      // SmartRecruiters' slider. It keeps its answer in a cookie, and its frame goes away once it's solved.
+      name: 'DataDome',
+      address: /^https:\/\/([^/]+\.)?captcha-delivery\.com\/captcha\//,
+    },
   ];
 
   // The page a CAPTCHA draws itself in has buttons and boxes of its own. The Bot never gets to use them.
@@ -116,7 +121,7 @@
       );
       const found = widgets.flatMap((frame) => {
         const memory = remember(frame);
-        const field = responseFor(frame, response);
+        const field = response ? responseFor(frame, response) : null;
         const solved = Boolean(field?.value);
         if (passesItself && !memory.neededPerson) {
           if (solved || !field) return [];
@@ -133,6 +138,11 @@
         ? found
         : challenges.slice(0, 1).map((frame) => ({ id: remember(frame).id, kind: /** @type {const} */ ('captcha'), name, solved: false }));
     });
+    if (!checks.length && (document.body?.innerText ?? '').split('\n').some((line) =>
+      /^\s*(?:please )?confirm (?:that )?you are not a robot\s*(?:\(required\)|[*])\s*[.!]?\s*$/i.test(line))) {
+      checks.push({ id: 'check-robot', kind: 'captcha', name: 'Confirm you are not a robot', solved: false });
+    }
+    for (const box of form.captchaBoxes()) checks.push({ id: remember(box).id, kind: 'captcha', name: 'Text CAPTCHA', solved: Boolean(box.value) });
     return { checks, mayPass };
   };
 

@@ -40,7 +40,8 @@ const statusOf = (/** @type {string} */ employer) =>
 for (const step of STEPS) {
   test(`an application that still says "Sign In" is not a login: ${step}`, async () => {
     const page = await open(`step-${step}`, `step/${step}`);
-    assert.equal(page.title, 'Sign In');
+    // Where the step has a heading of its own, Form gives that in place of the leftover title.
+    assert.equal(page.title, ['question', 'button'].includes(step) ? 'Sign In' : 'My Information');
     assert.deepEqual(kinds(page), []);
     // Going to the header's login would lose the answers.
     const result = await signIn(page);

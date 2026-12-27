@@ -7,7 +7,7 @@
 export function loginSite(address) {
   const url = new URL(address);
   const sap = /(?:^|\.)(?:successfactors|sapsf)\.(?:com|eu)$/i.test(url.hostname);
-  const ukg = /^signin(?:-[a-z]+)?\.ultipro\.com$/i.test(url.hostname);
+  const ukg = /^signin(?:-[a-z]+)?\.(?:ultipro\.com|ukg\.net)$/i.test(url.hostname);
   if (!sap && !ukg) return url.origin;
   const names = sap ? ['company', 'companyid'] : ['tenantid', 'tenant', 'companyid', 'company'];
   for (const name of names) {

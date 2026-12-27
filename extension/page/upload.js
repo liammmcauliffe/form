@@ -108,7 +108,10 @@
         zone = zone.parentElement;
       }
       if (!zone.matches('[class*=drop i], [id*=drop i], [data-testid*=drop i], [data-automation-id*=drop i]')) zone = parent;
-      const nearby = zone.parentElement ?? zone;
+      // Ashby names the words inside its drop area after it too, so the input is beside the outermost.
+      let outer = zone;
+      while (outer.parentElement && outer.parentElement !== root && outer.parentElement.matches('[class*=drop i]')) outer = outer.parentElement;
+      const nearby = outer.parentElement ?? outer;
       if (!nearby.querySelector('input[type=file]')) found.add(zone);
     }
     return [...found];
@@ -138,6 +141,12 @@
     }
     if (/\/ApplicationMethods\/?$/i.test(location.pathname) && document.querySelectorAll('input[type=file]').length === 1 &&
         /from device/i.test(document.body.innerText) && /without resume/i.test(document.body.innerText)) return { text: 'Resume from device' };
+    const explicit = element.closest('[data-field-path="resume"],[data-testid="resume-upload"],[data-automation-id="resumeUpload"]');
+    if (explicit && explicit.querySelectorAll('input[type=file]').length === 1)
+      return { text: 'Resume', parent: explicit };
+    // Jobvite builds the same popup for every upload, and only its paste box says which one it is.
+    const pasted = /^type or paste your (.{1,60}?) here$/i.exec(clean(element.closest('.jv-add-attachment')?.querySelector('label[for^="jv-paste"]')?.textContent));
+    if (pasted) return { text: pasted[1] };
     const heading = [...area.querySelectorAll('h2,h3,h4,legend,[role=heading],label,button,[role=button]')].find((node) =>
       visible(node) && /^(?:(?:add|upload) (?:your )?)?(?:resume|résumé|cv|cover letter|supporting documents?|additional documents?)(?:\s*\/\s*cv)?(?: only)?\s*[*✱]?$/i.test(clean(node.textContent)));
     if (heading) return { text: clean(heading.textContent), parent: heading };
@@ -204,6 +213,9 @@
   /** Uploads whose input the page took away once it had the file. @type {Map<string, {element: Element, areas: Element[], entry: any}>} */
   const accepted = new Map();
 
+  /** What each label was before a name was added to tell it from another. @type {Map<string, string>} */
+  const plainLabels = new Map();
+
   /** The part of the page still there after a redraw. @param {Element[]} areas */
   const stillThere = (areas) => areas.find((area) => area.isConnected);
 
@@ -228,7 +240,15 @@
         inputs.some((input) => widget.contains(input));
     };
     const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !inChat(zone) && !nativeZone(zone) && !around.some((element) => zone.contains(element) || element.contains(zone)))];
-    const entries = places.map((element) => {
+    const entries = places.filter((element) => {
+      // Ashby renders a separate unnamed drop input beside the named résumé input.
+      if (!element.matches('input[type=file]:not([name]), input[type=file][name=""]') || visible(element) ||
+          inputOf(element)?.files?.length || element.hasAttribute('aria-label') || element.hasAttribute('aria-labelledby')) return true;
+      const group = element.closest('fieldset, [role=group], [class*=upload i], [class*=attachment i]');
+      if (!group || group.querySelectorAll('input[type=file]').length !== 2) return true;
+      const named = group.querySelector('input[type=file][name="systemfield_resume" i],input[type=file][name="systemfield.resume" i]');
+      return !named || !inputs.includes(named) || !/^resume\b/i.test(clean(group.textContent));
+    }).map((element) => {
       const area = areaOf(element);
       const label = labelOf(element, area);
       const files = shownFiles(area);
@@ -246,9 +266,16 @@
       };
     });
     for (const [id, { element, areas, entry }] of accepted) {
-      if (element.isConnected) continue;
       const area = stillThere(areas);
-      const replaced = entries.some((other) => other.entry.file === entry.file);
+      const matching = entries.filter((other) => other.entry.file === entry.file &&
+        (other.element === element || (area && area.contains(other.element))));
+      if (matching.length === 1) {
+        // Its neighbours need the plain label too, to be told apart again below.
+        matching[0].entry.label = plainLabels.get(entry.label) ?? entry.label;
+        matching[0].entry.required ||= entry.required;
+      }
+      if (element.isConnected) continue;
+      const replaced = matching.length > 0;
       if (area && !replaced && allText(area).includes(entry.file)) entries.push({ element: area, entry });
       else accepted.delete(id);
     }
@@ -260,6 +287,7 @@
       const unique = new Set(names).size === same.length;
       same.forEach((item, index) => {
         item.entry = { ...item.entry, label: `${label} (${unique ? names[index] : index + 1})` };
+        plainLabels.set(item.entry.label, label);
       });
     }
     return entries

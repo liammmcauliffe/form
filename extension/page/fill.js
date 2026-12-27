@@ -161,7 +161,15 @@
       if (element.maxLength >= 0 && text.length > element.maxLength) {
         return { status: 'rejected', message: `This field takes at most ${element.maxLength} characters. Send a shorter answer.` };
       }
-      setText(element, text);
+      // Some compensation widgets commit on a debounced input event before blur.
+      if (/\b(?:desired|expected) (?:compensation|salary|pay)\b/i.test(field.label) &&
+          (element instanceof HTMLTextAreaElement || element.type === 'text')) {
+        focus(element);
+        form.type(element, text);
+        await sleep(350);
+        if (element.isConnected && element.value === text) element.dispatchEvent(new Event('change', { bubbles: true }));
+        blur(element);
+      } else setText(element, text);
       if (isPhone(field)) await keepPhone(element, text);
       return DONE;
     },
@@ -341,6 +349,7 @@
       const held = form.valueOf(field);
       const { validity } = boxOf(element);
       const shows = Array.isArray(held) ? held.join(', ') : held;
+      if (field.kind === 'check' && asBoolean(value, field) === false && held === false && value === false) return { status: 'filled' };
       if (isEmpty(value) || (field.kind === 'check' && asBoolean(value, field) === false)) {
         return isEmpty(held) ? { status: 'empty' } : { status: 'rejected', message: `The page wouldn't clear this. It still holds "${shows}".` };
       }
@@ -373,7 +382,13 @@
     const element = form.elementOf(id);
     const field = element && fieldOf(element);
     if (!field) return undefined;
-    if (field.kind === 'list') return results(await form.searchList(field, query));
+    if (field.kind === 'list') {
+      const before = JSON.stringify(form.listValue(field));
+      const found = results(await form.searchList(field, query));
+      const left = [form.listValue(fieldOf(element) ?? field)].flat().filter(Boolean);
+      if (!left.length || JSON.stringify(form.listValue(fieldOf(element) ?? field)) === before) return found;
+      return { ...found, message: `The page chose "${left.join('", "')}" during the search, and Form couldn't undo it. Correct this field with fill_form before going on.` };
+    }
     if (field.kind === 'finder') return results(await form.searchFinder(field, query));
     const options = form.optionsOf(field);
     if (!options) return { options: [], message: 'This field has no options. Fill it with fill_form.' };

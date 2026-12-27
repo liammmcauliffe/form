@@ -180,6 +180,9 @@ export async function callPage(tab, name, args = [], frame) {
     results = await inTime(awake(tab, running), name === 'attachFile' ? UPLOAD_MS : ANSWER_MS);
   } catch (/** @type {any} */ error) {
     if (error instanceof FormError) throw error;
+    if (/showing error page/i.test(error.message)) {
+      throw new FormError('page_unavailable', "The site couldn't be reached. Its address may be wrong or no longer in use, or the site may be down.");
+    }
     throw new FormError('page_unavailable', `Form can't work with this page: ${error.message}`);
   }
   const answers = [];

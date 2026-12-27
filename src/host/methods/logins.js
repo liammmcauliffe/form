@@ -230,6 +230,13 @@ async function conclude({ result, pressed, button, rules, said, missing }, login
         // One more refusal after this, and it really is the password.
         if (!justCreated) confirming.add(login.origin);
         setLoginStatus(login, 'created');
+        if (!justCreated) {
+          return {
+            status: 'confirm_email',
+            message: "The site still won't let the new account in. If it emailed a link, give that to confirm_account and call sign_in again. If there's no email, and the page has no button to send one again, call set_aside with reason \"sign_in\" and start the next job.",
+            said,
+          };
+        }
         return { ...confirmEmail("The account was created, but the site won't let it in yet. It has probably emailed a link to confirm it."), said };
       }
       // falls through
@@ -274,7 +281,7 @@ export const loginMethods = {
   async 'login.signIn'({ tab, mode }, { extension }) {
     const answer = await signIn({ tab, mode }, extension);
     const form = await extension('form.read', { tab });
-    if (answer.status === 'press_needed' && form.checks?.some((/** @type {any} */ check) => !check.solved)) {
+    if (['press_needed', 'unclear', 'signed_in', 'missing_fields'].includes(answer.status) && form.checks?.some((/** @type {any} */ check) => !check.solved)) {
       return { status: 'needs_applicant', message: 'The site is checking that a person is there. Call set_aside with reason "captcha", then start the next job.', form };
     }
     return { ...answer, form };

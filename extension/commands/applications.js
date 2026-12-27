@@ -67,7 +67,7 @@ export async function readForm(tab) {
   const page = await snapshot(tab);
   if (!page.fields.length && !page.login?.length && !page.submitted && !page.pageProblem &&
       (page.buttons.some((/** @type {any} */ item) => item.disabled && /^(save and continue|next)$/i.test(item.label)) ||
-       /\/applyManually\b/i.test(page.url) && !page.buttons.some((/** @type {any} */ item) => !item.disabled && ['start', 'next', 'submit'].includes(item.kind)))) {
+       /\/apply(?:Manually\b|\/?(?:[?#]|$))/i.test(page.url) && !page.buttons.some((/** @type {any} */ item) => !item.disabled && ['start', 'next', 'submit'].includes(item.kind)))) {
     page.loading = true;
   }
   return page;
