@@ -17,6 +17,16 @@ const SIGNS = /\b(?:your|my|an?|as|legal|binding) (?:legal |binding )*(?:electro
 const GIVES_UP_RIGHTS = /\barbitrat(?:e|ion)\b|\bjury trial\b|\btrial by jury\b|\bclass[- ]action\b|\bwaive (?:my|your|any|all|the) (?:legal )?(?:rights?|claims?)\b|\brelease of liability\b/i;
 const ASSENT = /\b(?:agree|accept|acknowledge|confirm|consent|certify|attest|understand|bound)\b/i;
 
+/** Privacy notices need a new choice even when phrased as a simple acknowledgment. @param {any} field */
+export function isPrivacyField(field) {
+  const label = String(field.label ?? '');
+  const privacy = /\b(?:privacy|data protection|gdpr|(?:process(?:ing)?|use|storage|retention) of (?:my |your )?personal (?:data|information))\b/i;
+  return privacy.test(label) || ((ASSENT.test(label) || field.type === 'checkbox') && privacy.test(field.description ?? ''));
+}
+
+/** @param {any} field */
+export const needsDecision = (field) => isPrivacyField(field) || isAgreementField(field);
+
 /**
  * Whether answering this signs something or gives up a legal right, which needs the Applicant's
  * own Yes for this job. Ordinary terms, privacy notices and "my answers are true" don't count:
@@ -54,6 +64,7 @@ export function markSensitive(result) {
     for (const field of Array.isArray(form?.fields) ? form.fields : []) {
       const label = String(field.label ?? '');
       if (isAgreementField(field)) field.agreement = true;
+      else if (isPrivacyField(field)) field.privacy = true;
       if (looksSensitive(label) && !onlyAcknowledges(label)) field.sensitive = true;
       else if (needsFact(label)) field.needsFact = true;
     }

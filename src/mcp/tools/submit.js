@@ -18,6 +18,12 @@ export const submitTools = [
     description:
       'Submits a finished application, unless the Applicant has turned Auto-submit off. Call it once every answer is right. The status says what happened. "submitted": the site confirmed it, with the evidence. "ready_to_submit": Auto-submit is off, so nothing was pressed and the tab is waiting for the Applicant; if they press a button and another page follows, fill that in too. "rejected": it isn\'t accepted yet; fix each error in the returned form and call this again. "code_needed": the site emailed the Applicant a code and hasn\'t taken the application; get it from their email yourself, use enter_code, then call this again. "another_page": there is another page to fill in. "needs_applicant": the site wants to see a person, so ask the Applicant. "unclear": the site didn\'t say, so never apply to this job again until the Applicant has checked. Only "submitted" means the employer has it.',
     input: { tab },
-    run: (input, link) => link.request('application.submit', input),
+    run: async (input, link) => {
+      const result = await link.request('application.submit', input);
+      if (['unclear', 'needs_applicant', 'ready_to_submit'].includes(result.status)) {
+        result.nextAction = 'Leave this tab open. Log the outcome and immediately work on the next eligible job in the current batch. Never resubmit an unclear application.';
+      }
+      return result;
+    },
   },
 ];

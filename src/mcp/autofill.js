@@ -2,7 +2,7 @@
 import { listFacts } from '../store/facts.js';
 import { learnMatch, recallMatch } from '../store/matches.js';
 import { answerKnown, isBlank, optionsOf, plain } from './known-questions.js';
-import { isAgreementField } from './sensitive.js';
+import { needsDecision } from './sensitive.js';
 
 /** An answer can bring up more questions, so look again, but not forever. */
 const ROUNDS = 4;
@@ -30,7 +30,7 @@ export async function autofill(tab, link) {
     const isOnly = usedOnce(form.fields);
     const page = { fact: (/** @type {string} */ key) => facts.get(key)?.value, labels: form.fields.map((/** @type {any} */ { label }) => plain(label)) };
     const answers = form.fields.flatMap((/** @type {any} */ field) => {
-      if (tried.has(field.id) || isAgreementField(field) || !isBlank(field.value) || !isOnly(field)) return [];
+      if (tried.has(field.id) || needsDecision(field) || !isBlank(field.value) || !isOnly(field)) return [];
       const answer = recallMatch({ ...field, options: optionsOf(field) }, facts) ?? answerKnown(field, page);
       return answer ? [{ field, ...answer }] : [];
     });
@@ -67,7 +67,7 @@ export async function fillAndLearn({ tab, answers }, link) {
     for (const [index, { status, message }] of reply.results.entries()) {
       const { field: id, value, fact } = answers[index];
       const field = reply.form.fields.find((/** @type {any} */ candidate) => candidate.id === id);
-      if (status === 'filled' && !message && field && !isAgreementField(field) && isOnly(field)) learnMatch({ ...field, options: optionsOf(field) }, value, fact ? facts.get(fact) : undefined);
+      if (status === 'filled' && !message && field && !needsDecision(field) && isOnly(field)) learnMatch({ ...field, options: optionsOf(field) }, value, fact ? facts.get(fact) : undefined);
     }
   } catch (error) {
     // The page has the answers either way, so don't report a failure.

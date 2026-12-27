@@ -301,6 +301,13 @@ test('if the connector stops, the memory page says so, keeps the answer and save
   await page.getByLabel('Last name', { exact: true }).fill('Lovelace');
   await page.getByText('Form can’t save your answers right now').waitFor();
   assert.match((await page.locator('#offline').textContent()) ?? '', /\.\/form check/);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', { value: async (/** @type {string} */ text) => { document.body.dataset.copied = text; } });
+  });
+  await page.getByRole('button', { name: 'Copy message for my agent' }).click();
+  const message = await page.locator('body').getAttribute('data-copied') ?? '';
+  assert.match(message, /Developer mode.*Load unpacked.*reconnects/);
+  assert.doesNotMatch(message, /Lovelace/);
   assert.equal(await page.getByLabel('Last name', { exact: true }).inputValue(), 'Lovelace');
   assert.equal(await fact('last_name'), undefined);
 

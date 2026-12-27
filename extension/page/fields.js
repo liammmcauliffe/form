@@ -96,6 +96,17 @@
   /** What part an element plays in a question, if any. */
   const kindOf = (/** @type {any} */ element) => {
     if (element.type === 'file') return 'file';
+    // SAP's visible text box mirrors the file selection.
+    if (element.matches('.sapUiFup .sapUiFupVisual input')) return undefined;
+    // Lever renders the school picker with Select2. Its visible caption changes
+    // after each choice. The adjacent select owns the required flag and values.
+    if (element.closest('.application-university')) {
+      const widget = element.closest('.select2-container');
+      const select = widget ? widget.previousElementSibling : element;
+      if (select instanceof HTMLSelectElement && select.matches('select.select2-hidden-accessible') &&
+          select.options.length > 1 && select.nextElementSibling?.matches('.select2-container') &&
+          shown(select.nextElementSibling)) return widget ? undefined : 'select';
+    }
     if (element.getAttribute('aria-hidden') === 'true') return undefined;
     if (datePart(element)) return element.parentElement && shown(element.parentElement) ? 'parts' : undefined;
     // Workday's lists have a radio button or checkbox in each option.

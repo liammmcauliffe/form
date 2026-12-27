@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { answerKnown } from '../src/mcp/known-questions.js';
 import { markSensitive, needsFact } from '../src/mcp/sensitive.js';
 
 test('questions about history, people and conditions need a saved answer', () => {
@@ -30,4 +31,13 @@ test('the skill never tells the Bot to assume an answer', () => {
   const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8');
   assert.match(skill, /`needsFact`/);
   assert.doesNotMatch(skill, /answer No, without asking|the answer the employer hopes for, and|choose for the Applicant|or 40 if it/);
+});
+
+test('privacy choices are never filled as routine acknowledgments', () => {
+  const page = { fact: () => undefined, labels: [] };
+  const box = { id: 'notice', label: 'I acknowledge the privacy policy', type: 'checkbox', required: true, value: false };
+  assert.equal(markSensitive({ fields: [box] }).fields[0].privacy, true);
+  assert.equal(answerKnown(box, page), undefined);
+  assert.equal(answerKnown({ ...box, label: 'I understand', description: 'Data privacy statement' }, page), undefined);
+  assert.deepEqual(answerKnown({ ...box, label: 'I understand the hiring process' }, page), { value: true });
 });

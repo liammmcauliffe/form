@@ -204,8 +204,8 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 .wait .you{opacity:0}
 
 /* Form's memory. Each spoke is something it remembers about you, and it grows as you apply */
-.memo{height:460vh;margin:0 var(--gap);border-radius:48px;background:var(--peach)}
-.hold{position:sticky;top:0;height:100svh;min-height:600px;border-radius:48px;overflow:clip}
+.memo{margin:0 var(--gap);border-radius:48px;background:var(--peach)}
+.hold{position:relative;height:clamp(680px,96svh,960px);border-radius:48px;overflow:clip}
 .told{position:absolute;z-index:2;left:clamp(20px,5vw,80px);top:50%;width:min(33%,480px);translate:0 calc(-50% + 24px)}
 .memo h2{font-size:clamp(34px,min(4.6vw,8.4svh),84px)}
 .memo .lead{max-width:21em;margin-top:20px}
@@ -375,8 +375,7 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 /* On its own line, so the page doesn't jump when the job is a long one */
 @media(max-width:600px){.end label span{display:block}}
 /* On short screens, or with motion turned down, the whole memory is there from the start */
-.flat{height:auto}.flat .hold{position:relative;height:800px}
-@media(max-width:960px){.flat .hold{height:clamp(780px,120vw,1000px)}}
+@media(max-width:960px){.hold{height:clamp(780px,120vw,1000px)}}
 /* Most phones, once the browser's own bars are counted */
 @media(max-width:480px) and (max-height:780px){
   .told{padding-top:84px}.memo h2{font-size:7vw}.memo h2 span{display:inline}.memo .lead{margin-top:6px;font-size:1rem;line-height:1.35}
@@ -387,7 +386,7 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 @media(max-width:340px){.apps button{width:32px;height:36px;font-size:17px}.end label{font-size:33px}}
 /* Small but wide windows keep the two sides */
 @media(min-width:700px) and (max-width:960px) and (min-aspect-ratio:1/1){
-  .flat .hold{height:640px}
+  .hold{height:640px}
   .told{left:32px;right:auto;top:50%;width:35%;padding:0;background:none;translate:0 calc(-50% + 24px)}
   .memo h2{font-size:4.6vw}.apps button{width:40px;height:40px;font-size:19px}.now{font-size:2vw}.learned{font-size:11px}
   .mind{left:42%;right:28px;top:calc(50% + 24px);bottom:auto;max-width:none;translate:0 -50%}.recall.one b{font-size:2.4vw}
@@ -962,8 +961,9 @@ const apps=[...STEPS,{at:'Every job after that',asks:[]}].map((x,i)=>{
   b.setAttribute('aria-label',i===WILD?x.at:`${x.at}: ${x.asks.length?s(x.asks.length,'question','questions'):'no questions'}`);
   b.innerHTML=i===WILD?'<svg class="i more-on" viewBox="0 0 24 24"><circle cx="4" cy="12" r="2.6"/><circle cx="12" cy="12" r="2.6"/><circle cx="20" cy="12" r="2.6"/></svg>':i?icon(x.at.toLowerCase()):'<svg class="i"><use href="#mark"/></svg>';
   b.onclick=()=>{
-    if(memo.classList.contains('flat'))return remember(i);
-    const top=memo.getBoundingClientRect().top+scrollY;scrollTo({top:top+(memo.offsetHeight-innerHeight)*(i+.5)/apps.length});
+    manual=true;
+    clearTimeout(nextMemory);
+    remember(i);
   };
   li.append(b);return li;
 });
@@ -989,15 +989,25 @@ const bar=$('.bar'),lift=up=>{
   const spots=()=>[...bar.children].map(c=>c.getBoundingClientRect().left),from=spots();bar.classList.toggle('up',up);
   spots().forEach((x,i)=>move(bar.children[i],[{transform:`translateX(${from[i]-x}px)`},{transform:'none'}],{duration:400,easing:'cubic-bezier(.2,.9,.25,1)'}));
 };
+// Play once while visible. Choosing a company leaves that example on screen.
+let nextMemory,manual=false;
+remember(still?STEPS.length-1:0);
+const advanceMemory=()=>{
+  clearTimeout(nextMemory);
+  if(!manual&&step<WILD)nextMemory=setTimeout(()=>{
+    remember(step+1);
+    advanceMemory();
+  },step===0?950:800);
+};
+if(!still)new IntersectionObserver(([entry])=>{
+  if(entry.isIntersecting)advanceMemory();
+  else clearTimeout(nextMemory);
+},{rootMargin:'-12% 0px'}).observe(memo);
 const scroll=()=>{
   lift(scrollY>40);
-  const flat=still||innerHeight<=620||innerWidth<=340;memo.classList.toggle('flat',flat);
-  if(flat&&step<0)remember(STEPS.length-1);
   if(still)return lights.forEach(w=>w.classList.add('lit'));
-  const r=tell.getBoundingClientRect(),m=memo.getBoundingClientRect(),done=(innerHeight*.45-r.top)/(r.height-innerHeight*.75);
+  const r=tell.getBoundingClientRect(),done=(innerHeight*.45-r.top)/(r.height-innerHeight*.75);
   lights.forEach((w,i)=>w.classList.toggle('lit',i<done*lights.length));
-  if(flat)return;
-  remember(Math.max(0,Math.min(WILD,Math.floor(-m.top/(m.height-innerHeight)*apps.length))));
 };
 let due=false;addEventListener('scroll',()=>{if(!due){due=true;requestAnimationFrame(()=>{due=false;scroll()})}},{passive:true});scroll();
 

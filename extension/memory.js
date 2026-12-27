@@ -493,6 +493,18 @@ function arrange() {
 }
 search.addEventListener('input', arrange);
 
+find('#repair').addEventListener('click', async () => {
+  const message = "Form can’t save my answers. Keep my Memory tab open and preserve unsaved edits. Run Form’s check command from my installed Form folder (./form check or .\\form.cmd check on Windows). Repair the connector with setup if needed. If you can control Chrome, open chrome://extensions, enable Developer mode if needed and use Load unpacked on the installed Form extension folder only if missing. Enable an existing copy instead. Don’t reload the extension or close the tab while edits are pending. If you can’t control Chrome, walk me through that step. Run check again, verify Memory reconnects and pending edits save, then continue Set up Form if needed. Never ask for my password or submit applications.";
+  try {
+    await navigator.clipboard.writeText(message);
+    find('#repair').textContent = 'Copied';
+    announce('Copied');
+    setTimeout(() => (find('#repair').textContent = 'Copy message for my agent'), 2400);
+  } catch {
+    window.prompt('Copy this message for your agent', message);
+  }
+});
+
 find('#copy').addEventListener('click', async () => {
   await navigator.clipboard.writeText('Set up Form');
   find('#copy span').textContent = 'Copied';

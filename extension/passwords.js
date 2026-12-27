@@ -33,7 +33,7 @@ function showShared(saved) {
   find('#shared-label').textContent = saved ? 'Change your password' : 'Your password';
   find('#shared-detail').textContent = saved
     ? 'One is saved, but can’t be shown. A new one is used for new accounts only; accounts you already have keep theirs.'
-    : 'At least 10 characters, with capital letters, small letters and numbers.';
+    : 'At least 8 characters, with capital letters, small letters and numbers.';
 }
 
 /** @typedef {{origin: string, email: string, status: string}} Login */

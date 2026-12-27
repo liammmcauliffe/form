@@ -1,15 +1,19 @@
 ---
 name: form-setup
-description: Set up Form once by interviewing the Applicant and saving their answers and résumé, so Form can fill in job applications by itself. Use when someone asks to set up Form, finish setting it up, or change the answers Form has saved, or when the form skill finds that setup isn't finished.
+description: Use for “Update Form”, “sync Form with GitHub”, and requests to upgrade the installed Form software. Set up Form once by interviewing the Applicant and saving their answers and résumé, so Form can fill in job applications by itself. Use when someone asks to set up Form, finish setting it up, or change the answers Form has saved, or when the form skill finds that setup isn't finished.
 ---
 
 # Set up Form
+
+## Update Form
+
+When asked to update the software or sync it with GitHub, follow [UPDATE.md](UPDATE.md) beside this skill and stop there. Skip the interview, inbox checks and job search. Requests to update a résumé, saved answer or application are separate. Never update software in the background during an application.
 
 You ask the questions once, and Form fills in the answers on every application after that. Aim for a few short messages, not a questionnaire.
 
 ## 1. See what's there
 
-1. Call `form_status`. If the extension isn't connected, carry on: saving answers works without it. Deal with it at the end.
+1. Call `form_status`. If disconnected, run the installed Form check command and repair the connector with setup when needed. Follow the local `INSTALL.md` steps 3 and 4 yourself if you have screen controls. On chrome://extensions, enable an existing Form or turn on Developer mode and use Load unpacked on Form's extension folder if missing. Keep Memory open to retry pending edits. Don't reload it with unsaved changes. If a step needs the Applicant, ask only for that step. Verify the connection again and continue saving answers. If Chrome is still unavailable, save through the memory tools and retry the connection at the end.
 2. Call `get_memory`. `missing` lists what Form still needs, with the choices for each. Ask only about those. If nothing is missing, say so, and ask what they'd like to change.
 
 ## 2. Start with the résumé
@@ -30,6 +34,8 @@ Send one message for each group below. Make every question multiple choice, so t
 4. **Background and identity.** Age 18 or over, criminal history, accommodations, and the demographic questions. Say why you're asking: many applications include these, answering is up to them, and they can say "prefer not to say" to any or all.
 
 Save each reply with `save_fact` as soon as it arrives, with source `applicant`. Use the key and choices from `missing`, word for word where one fits. For groups 3 and 4, save only what they told you. List their choices evenly, without suggesting one, and include "Prefer not to say" on the demographic questions. Never fill in a likely answer, and never work one out from their name, résumé or photo. If they skip one, leave it unsaved and don't press.
+
+Look for multiple-choice opportunities in every follow-up, including self-identification and privacy policies. Present all self-identification options neutrally. Never preselect a sensitive answer. If the interface forces a default, use lettered choices in chat. Ask about a privacy policy only when it comes up. Offer Accept, Do not accept and Review policy for that specific notice. Never save or reuse consent.
 
 Ask each question once. If an answer is unclear, ask about only that one.
 

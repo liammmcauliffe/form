@@ -21,7 +21,7 @@ import { readPassword, removePassword, savePassword } from './keychain.js';
  */
 
 const SHARED = 'shared password';
-const SHORTEST = 10;
+const SHORTEST = 8;
 const LONGEST = 64;
 
 const pathIn = (/** @type {string} */ home) => join(home, 'logins.json');

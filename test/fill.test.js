@@ -138,6 +138,22 @@ test('the Bot can search a list that loads as you type', async () => {
   }
 });
 
+test('Lever Select2 school picker keeps the question and submits the selected college', async () => {
+  const page = await open('lever/LV-school');
+  const label = 'Which school do you attend?';
+  const school = field(page, label);
+  assert.equal(school.required, true);
+  assert.equal(school.value, '');
+  assert.equal(school.optionsTotal, 151);
+  const found = await form.call('search_options', { tab: page.tab, field: school.id, query: 'College 143' });
+  assert.deepEqual(found.options, ['College 143']);
+  assert.deepEqual((await fill(page, { [label]: 'College 143' })).statuses, ['filled']);
+  const site = form.page('LV-school');
+  assert.equal(await site.locator('#school-value').innerText(), 'College 143');
+  assert.equal(await site.evaluate(() => new FormData(document.forms[0]).get('school')), 'College 143');
+  assert.deepEqual((await fill(page, { [label]: 'Unknown College' })).statuses, ['no_match']);
+});
+
 test('a Lever application can be read and completed', async () => {
   const page = await open('lever/LV-fill');
   assert.deepEqual(outline(page), [

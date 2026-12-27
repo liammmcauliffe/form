@@ -101,6 +101,14 @@ This adds an agent to the ones already connected.
 
 ## Update
 
+Tell your agent **Update Form** on the computer you want to update. It checks GitHub’s `main` branch, refreshes the installed software and skills, and checks the Chrome connection. It may need you to reload Form in Chrome or restart the agent. Each computer keeps its own answers, passwords, documents and application history.
+
+If your agent has an older copy of the skill, send this once:
+
+> Update my existing Form installation by following https://raw.githubusercontent.com/liammmcauliffe/form/main/setup-skill/UPDATE.md
+
+### Manual update
+
 Run the install command again, or `git pull` and `./form setup` if you cloned it (`.\form.cmd setup` on Windows). Then open `chrome://extensions`, choose the reload button on Form, and restart your agent.
 
 If you move the folder, run `./form setup` from its new place (`.\form.cmd setup` on Windows) and load the extension again.

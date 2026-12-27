@@ -25,7 +25,9 @@
     <main>
       <div id="offline" class="notice" role="alert" hidden>
         <strong>Form can’t save your answers right now</strong>
-        <p>The part of Form that runs on your computer isn’t responding. Open a terminal, go to the Form folder and run <code>./form check</code>. On Windows, run <code>~/Form/form.cmd check</code>. This page reconnects by itself.</p>
+        <p>Keep this tab open and paste the message into your agent. Form will retry your edits when it reconnects.</p>
+        <button id="repair" type="button">Copy message for my agent</button>
+        <details><summary>Check it yourself</summary><p>From the Form folder, run <code>./form check</code> or <code>.\form.cmd check</code> on Windows.</p></details>
       </div>
 
       <div id="blank" hidden>

@@ -360,7 +360,9 @@ test("the Applicant's own password is asked for once, never shown, and used for 
     await setup.locator('#shared').getByRole('button').click();
     await setup.locator('#shared-state', { hasText: answer }).waitFor();
   };
-  await save('Short1!', /at least 10 characters/);
+  await save('Short1!', /at least 8 characters/);
+  await save('Short12!', /Saved in Keychain/);
+  assert.equal(await box.inputValue(), '');
   await save(OWN, /Saved in Keychain/);
   assert.equal(await box.inputValue(), '');
   assert.equal((await signIn(await open('shared1', 'join'), 'create')).status, 'signed_in');

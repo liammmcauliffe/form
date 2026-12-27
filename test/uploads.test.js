@@ -72,6 +72,29 @@ test('an application embedded in a company page takes the résumé', async () =>
   assert.equal(upload(result, 'Resume/CV').file, 'Ada Lovelace.pdf');
 });
 
+test('Career41 opens the résumé source picker and confirms the file after the dialog disappears', async () => {
+  await addResume('Ada Lovelace.pdf', Buffer.from('%PDF-1.7 Ada'));
+  const page = await open('career41');
+  const slot = upload(page, 'Resume / CV');
+  assert.equal(slot.required, true);
+  const result = await attach(page, 'Resume / CV');
+  assert.equal(result.status, 'attached');
+  assert.equal(upload(result, 'Resume / CV').file, 'Ada Lovelace.pdf');
+  assert.equal(practice.received.filter(({page}) => page === '/career41').length, 1);
+});
+
+test('SAP file uploader keeps the résumé separate and confirms the displayed filename', async () => {
+  await addResume('Ada Lovelace.pdf', Buffer.from('%PDF-1.7 Ada'));
+  const page = await open('sap');
+  assert.equal(page.fields.length, 0);
+  assert.equal(upload(page, 'Resume').required, true);
+  const result = await attach(page, 'Resume');
+  assert.equal(result.status, 'attached');
+  assert.equal(upload(result, 'Resume').file, 'Ada Lovelace.pdf');
+  assert.equal(upload(result, 'Cover Letter').file, null);
+  assert.equal(practice.received.at(-1)?.slot, 'resume');
+});
+
 test('Lever: Form waits while the page works on the file', async () => {
   const page = await open('lever');
   assert.equal(upload(page, 'Resume/CV').required, true);

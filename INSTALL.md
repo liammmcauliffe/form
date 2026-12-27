@@ -76,7 +76,7 @@ On Windows (preview), run `~/Form/form.cmd extension` instead.
 
 This opens Chrome's extensions page and copies the extension folder path to the clipboard. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar. Chrome only lets someone at the screen add it.
 
-**If you can control the screen,** do this on that page:
+Use your screen controls yourself when available. Check for Form first. If already installed, enable it if needed and skip loading a second copy. Keep any Memory tab with pending edits open. If Form is missing:
 
 1. Turn on **Developer mode**, at the top right.
 2. Choose **Load unpacked**, at the top left.
@@ -106,7 +106,9 @@ Fix anything marked ✗ using the line under it, then check again. Carry on when
 
 ## 5. Hand over
 
-You won't see Form's tools until your app restarts. Don't restart it yourself, because that would end this conversation. Finish with one short message that says:
+If Form's tools are already available, verify the connection with `form_status`, check that any pending edits have saved, then start **Set up Form** now if the person still needs onboarding. Skip the restart in that case.
+
+Otherwise, you won't see Form's tools until your app restarts. Don't restart it yourself, because that would end this conversation. Finish with one short message that says:
 
 - Form is installed.
 - Quit this app and open it again, then send **Set up Form**.
@@ -114,6 +116,6 @@ You won't see Form's tools until your app restarts. Don't restart it yourself, b
 
 ## Updating
 
-Run the install commands from step 2 again. Then have the person press the reload button on Form at `chrome://extensions` and restart you.
+For “Update Form”, follow [the update instructions](https://raw.githubusercontent.com/liammmcauliffe/form/main/setup-skill/UPDATE.md) on the computer running Form. Skip the setup interview.
 
 To connect another agent or move the folder, run `~/Form/form setup --agent NAME` on macOS or Linux, or `~/Form/form.cmd setup --agent NAME` on Windows (preview), then reload the extension.

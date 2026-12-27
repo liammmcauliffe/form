@@ -233,6 +233,12 @@ test('native form elicitation asks one required Yes/No string and only Yes permi
     return { action: 'accept', content: { answer: 'Yes' } };
   });
   try {
+    const pending = await bot.call('set_aside', {
+      tab: page.tab, reason: 'agreement', note: 'Confirm signing', question, employer: 'Acme', job: 'Product Designer', deferPrompt: true,
+    });
+    assert.equal(Boolean(request), false);
+    assert.equal(pending.can_sign, false);
+    assert.match(pending.nextAction, /next eligible job/);
     const reply = await bot.call('set_aside', {
       tab: page.tab, reason: 'agreement', note: 'Confirm signing', question, employer: 'Acme', job: 'Product Designer',
     });

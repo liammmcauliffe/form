@@ -153,6 +153,53 @@ const Questions = () => (
   </>
 );
 
-const PAGES = { greenhouse: Greenhouse, lever: Lever, ashby: Ashby, drop: DropOnly, plain: Plain, questions: Questions };
+// SAP-style file controls clear the real file input after uploading.
+function SapFile({ title, slot }) {
+  const [name, setName] = useState('');
+  const pick = async (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    await receive(slot, file);
+    setName(file.name);
+  };
+  return <div>
+    <span id={slot}>{title}</span>
+    <div className="sapUiFup" aria-labelledby={slot}>
+      <div className="sapUiFupInputMask"><input type="file" name="upload" hidden accept=".pdf" onChange={pick} /></div>
+      <div className="sapUiFupVisual"><input readOnly type="text" value={name} placeholder="Choose file" /></div>
+    </div>
+  </div>;
+}
+function Sap() {
+  return <><SapFile slot="resume" title="Resume *" /><SapFile slot="letter" title="Cover Letter" /></>;
+}
+
+// SuccessFactors places the source picker outside the field it updates.
+function Career41() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const pick = async (event) => {
+    const [file] = event.target.files;
+    setOpen(false);
+    await receive('resume', file);
+    setName(file.name);
+  };
+  return <>
+    <div className="attachmentField"><span id="91:">* Resume / CV</span>
+      <div className="attachmentComponentInput">{name || <div className="requiredFieldWrapper">
+        <span id="94:_ariaActionLabel" style={hidden}>Upload a Resume Opens a dialog</span>
+        <span role="button" tabIndex={0} aria-labelledby="91: 94:_ariaActionLabel" aria-describedby=" 97:" className="addAttachments"
+          style={{display:'block', width:20, height:20}} onClick={() => setOpen(true)} />
+      </div>}</div>
+    </div>
+    <div className="attachmentField">Cover Letter</div>
+    {open && <div role="dialog" className="globalCallout" aria-label="Select a source for your file upload">
+      <div id="97:"><span className="attachmentLabel chooseUpload"><span id="95:_uploadComputer">Upload from Device</span>
+      <input type="file" aria-labelledby="95:_uploadComputer" className="fileUpload" name="fileData1" onChange={pick} /></span></div>
+    </div>}
+  </>;
+}
+
+const PAGES = { career41: Career41, sap: Sap, greenhouse: Greenhouse, lever: Lever, ashby: Ashby, drop: DropOnly, plain: Plain, questions: Questions };
 const Page = PAGES[location.pathname.slice(1)];
 createRoot(document.getElementById('app')).render(<main><h1>Apply</h1><form><Page /></form></main>);

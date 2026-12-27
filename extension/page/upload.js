@@ -34,12 +34,28 @@
   /** The file input behind an upload: itself, or the one inside it. @param {Element} element */
   const inputOf = (element) => (isFileInput(element) ? /** @type {HTMLInputElement} */ (element) : uploadIn(element));
 
+  // SuccessFactors creates the local file input in a separate source dialog.
+  // Its trigger points at a panel inside that dialog, not at the file input.
+  const SAP_TRIGGER = '.attachmentField span.addAttachments[role="button"][aria-describedby]';
+  /** @param {Element} trigger */
+  const sapInput = (trigger) => {
+    for (const panel of form.targets(trigger, 'aria-describedby')) {
+      if (!panel.closest('[role=dialog].globalCallout') || !visible(panel)) continue;
+      const inputs = panel.querySelectorAll('.chooseUpload input.fileUpload[type=file]');
+      if (inputs.length === 1 && inputs[0] instanceof HTMLInputElement) return inputs[0];
+    }
+    return undefined;
+  };
+
   /** Other questions, which mark the edge of an upload's own part of the page. */
   const hasOtherFields = (/** @type {Element} */ element) =>
     [...element.querySelectorAll('input:not([type=file]):not([type=hidden]), select, textarea')].some(visible);
 
   /** The part of the page that belongs to one upload and nothing else. @param {Element} element */
   function areaOf(element) {
+    if (element.matches(SAP_TRIGGER)) return element.closest('.attachmentField') ?? element;
+    const uploader = element.closest('.sapUiFup');
+    if (uploader && uploader.querySelectorAll('input[type=file]').length === 1) return uploader;
     let area = element;
     for (let step = 0; step < 7; step++) {
       const parent = area.parentElement;
@@ -86,10 +102,15 @@
 
   /** @param {Element} element @param {Element} area @returns {{text: string, parent?: Element}} */
   function labelOf(element, area) {
+    if (element.matches(SAP_TRIGGER)) {
+      const title = byIds(element)[0];
+      if (title) return { text: clean(title.textContent).replace(/^[*✱]\s*/, ''), parent: title };
+    }
     const group = element.closest('fieldset, [role=group][aria-labelledby]');
     const labels = /** @type {HTMLInputElement} */ (element).labels ?? [];
     const named = [
       ...(group && area.contains(group) ? [...byIds(group), group.querySelector('legend')] : []),
+      ...(area.matches('.sapUiFup') ? byIds(area) : []),
       ...byIds(element),
       ...labels,
     ];
@@ -126,7 +147,16 @@
   }
 
   /** @param {Element} area */
-  const shownFiles = (area) => [...new Set(allTexts(area).filter((text) => FILE_NAME.test(text)))];
+  const shownFiles = (area) => {
+    const texts = allTexts(area);
+    // SAP may clear its hidden file input and show the filename only in the visual control.
+    if (area.matches('.sapUiFup')) {
+      for (const input of area.querySelectorAll('.sapUiFupVisual input')) {
+        if (input instanceof HTMLInputElement && visible(input)) texts.push(input.value);
+      }
+    }
+    return [...new Set(texts.filter((text) => FILE_NAME.test(text)))];
+  };
 
   /** Whether this is the file's name with its end cut off, such as "Ada_Lovelace_...pdf". @param {string} shown @param {string} name */
   const isCut = (shown, name) => {
@@ -141,7 +171,11 @@
   const stillThere = (areas) => areas.find((area) => area.isConnected);
 
   form.sections.uploads = () => {
-    const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element) && !inChat(element));
+    const triggers = [...document.querySelectorAll(SAP_TRIGGER)].filter((e) =>
+      visible(e) && !inChat(e) && /upload/i.test(form.referenced(e, 'aria-labelledby')));
+    const linked = new Set(/** @type {Element[]} */ (triggers.map(sapInput).filter(Boolean)));
+    const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element) && !linked.has(element) && !inChat(element));
+    inputs.push(...triggers);
     const around = inputs.filter((element) => !isFileInput(element));
     const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !inChat(zone) && !around.some((element) => zone.contains(element) || element.contains(zone)))];
     const entries = places.map((element) => {
@@ -153,7 +187,7 @@
         entry: {
           id: idOf(element),
           label: clean(label.text.replace(REQUIRED_MARK, '')),
-          required: isRequired(element, area, label),
+          required: isRequired(element, area, label) || (element.matches(SAP_TRIGGER) && Boolean(element.closest('.requiredFieldWrapper'))),
           accepts: inputOf(element)?.accept || undefined,
           file: inputOf(element)?.files?.[0]?.name ?? files[0] ?? null,
           // Workday takes every document in one place.
@@ -225,7 +259,17 @@
     const file = new File(parts, name, { type });
     parts = [];
 
-    const input = inputOf(element);
+    const sap = element.matches(SAP_TRIGGER);
+    let input = inputOf(element);
+    if (sap) {
+      input = sapInput(element);
+      if (!input && element instanceof HTMLElement && visible(element) && element.getAttribute('aria-disabled') !== 'true') {
+        element.click();
+        const deadline = Date.now() + 3000;
+        while (!(input = sapInput(element)) && Date.now() < deadline) await sleep(80);
+      }
+      if (!input) return { status: 'not_confirmed', message: 'Could not find Upload from Device for this attachment.' };
+    }
     if (input?.disabled) return { status: 'rejected', message: 'This upload is turned off on the page right now.' };
     if (input && !allows(input.accept, file)) {
       return { status: 'rejected', message: `This upload only takes ${input.accept}. The file is ${name}.` };
@@ -248,7 +292,7 @@
       const place = stillThere(areas);
       const text = place ? allText(place) : '';
       return {
-        shows: text.includes(name) || Boolean(place && shownFiles(place).some((shown) => isCut(shown, name))),
+        shows: text.includes(name) || Boolean(place && shownFiles(place).some((shown) => shown === name || isCut(shown, name))),
         busy: BUSY_WORDS.test(text),
         error: place && errorsIn(place).find((message) => !oldErrors.includes(message)),
       };
@@ -259,7 +303,7 @@
         await settle(400, 3000);
         const { shows, busy, error } = look();
         if (!busy && error) return { status: 'rejected', message: `The page said: ${error}` };
-        if (!busy && (shows || holds())) return { status: 'attached', file: name, shows };
+        if (!busy && (shows || (!sap && holds()))) return { status: 'attached', file: name, shows };
         if (Date.now() > deadline && !busy) return undefined;
         if (Date.now() > deadline + ACCEPT_WAIT_MS) return undefined;
         await sleep(200);
@@ -273,7 +317,7 @@
       input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
       result = await outcome(4000);
     }
-    const dropsToo = !input || DROP_WORDS.test(allText(area));
+    const dropsToo = !sap && (!input || DROP_WORDS.test(allText(area)));
     if (dropsToo && (!result || (result.status === 'attached' && !result.shows))) {
       drop(element, transfer);
       result = (await outcome(4000)) ?? result;

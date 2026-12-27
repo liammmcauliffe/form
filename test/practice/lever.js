@@ -89,6 +89,15 @@ export const leverPage = ({ job, extras = '' }) => `<!doctype html><meta charset
 <div class="section application-form"><h4>Work Authorization</h4><ul>
   ${card('Are you legally authorized to work in the country for which you are applying?', boxes('radio', 'cards[2][field0]', ['Yes', 'No'], true), { required: true })}
   ${card('When could you start?', boxes('radio', 'cards[2][field1]', ['Right away', 'Within a month', 'Later']), { help: 'A rough idea is fine.' })}
+  ${job === 'LV-school' ? card('Which school do you attend?', `
+    <div class="application-university">
+      <select class="select2-hidden-accessible" data-qa="university-dropdown" name="school" required aria-hidden="true" tabindex="-1" style="position:absolute;width:1px;height:1px"
+        onchange="document.getElementById('school-value').textContent = this.selectedOptions[0].textContent">
+        <option value="">Select a university or college</option>
+        ${UNIVERSITIES.map((name) => `<option>${name}</option>`).join('')}
+      </select>
+      <span class="select2-container"><span class="select2-selection" role="combobox" aria-labelledby="school-value" tabindex="0"><span id="school-value">Select a university or college</span></span></span>
+    </div>`, { required: true }) : ''}
   ${card('Which university did you last attend?', dropdown('cards[3][field0]', UNIVERSITIES, true), { required: true })}
   ${card('What are you most proud of?', '<textarea class="card-field-input" name="cards[4][field0]"></textarea>')}
 </ul></div>
