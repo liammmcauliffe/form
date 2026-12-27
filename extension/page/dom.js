@@ -109,6 +109,8 @@
   const CHOICE = 'input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"], [role="switch"]';
   const BOX = 'textarea, input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], input[type="password"]';
   const CONTROL = `input, select, textarea, button[aria-haspopup], [role="combobox"], ${CHOICE}`;
+  /** The names of elements that hold several questions, rather than being one. */
+  const HOLDS_QUESTIONS = /^[a-z][\w.]*-(.*-)?(form|forms|questions|page)$/;
   const shadowOf = (/** @type {Element} */ element) =>
     element.localName.includes('-') && element instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(element) : null;
 
@@ -123,20 +125,22 @@
    * The control a page's own kind of element keeps inside itself, where querySelector doesn't
    * look. ADP builds its radio buttons, dropdowns and text boxes this way.
    * @param {Element} element
-   * @returns {{kind: 'radio' | 'checkbox' | 'text' | 'picker', control: any, list?: any, label: string} | undefined}
+   * @returns {{kind: 'radio' | 'checkbox' | 'text' | 'picker' | 'finder', control: any, list?: any, label: string} | undefined}
    */
   const partIn = (element) => {
     // One that wraps ordinary controls is only part of the layout.
     if (element.matches(CHOICE) || element.querySelector(CONTROL)) return undefined;
     const root = shadowOf(element);
-    if (!root) return undefined;
+    if (!root || HOLDS_QUESTIONS.test(element.localName)) return undefined;
     // A box that filters a dropdown's options isn't a question.
     const boxes = deep(root, BOX).filter((box) => box.getAttribute('role') !== 'combobox' && box.type !== 'password');
-    const label = () => clean(element.getAttribute('label')) || clean(deep(root, 'label').map((part) => [...part.childNodes].filter((node) => node instanceof Text).map((node) => node.data).join(' ')).find((text) => clean(text)));
+    const label = () => clean(element.getAttribute('label')) || clean([...element.querySelectorAll(':scope > [slot="label-content"], :scope > [slot="label"]')].map((part) => part.textContent).join(' ')) || clean(deep(root, 'label').map((part) => [...part.childNodes].filter((node) => node instanceof Text).map((node) => node.data).join(' ')).find((text) => clean(text)));
     if (boxes.length) return boxes.length === 1 || /date|phone/.test(element.localName) ? { kind: 'text', control: boxes[0], label: label() } : undefined;
     const lists = deep(root, '[role="listbox"]');
     if (lists.length) {
       const [control] = deep(root, '[aria-expanded]:not(input)');
+      const finders = deep(root, 'input[role="combobox"][aria-autocomplete="list"]');
+      if (!control && lists.length === 1 && finders.length === 1) return { kind: 'finder', control: finders[0], list: lists[0], label: label() };
       return lists.length === 1 && control ? { kind: 'picker', control, list: lists[0], label: label() } : undefined;
     }
     const choices = deep(root, CHOICE);
@@ -144,6 +148,17 @@
     if (choices.length !== 1) return undefined;
     return { kind: choices[0].matches('[type="radio"], [role="radio"]') ? 'radio' : 'checkbox', control: choices[0], label: label() };
   };
+
+  /**
+   * Every element a question could be: those on the page, and those inside an element that holds a
+   * whole form. SmartRecruiters keeps its screening questions that way.
+   * @param {ParentNode} [root] @returns {any[]}
+   */
+  const everywhere = (root = document) =>
+    [...root.querySelectorAll('*')].flatMap((element) => {
+      const shadow = HOLDS_QUESTIONS.test(element.localName) ? shadowOf(element) : null;
+      return shadow ? [element, ...everywhere(shadow)] : [element];
+    });
 
   /** The words an element shows from inside itself. ADP's Yes and No are kept there. @param {Element} element */
   const innerText = (element) => {
@@ -257,6 +272,6 @@
   };
 
   Object.assign(form, {
-    clean, visible, inChat, shown, layerOver, isCovered, deep, partIn, choiceIn, innerText, boxOf, buttonIn, buttonsWithin, buttonText, uploadIn, shadowOf, nameOf, isError, lines, textOf, targets, referenced, focus, blur, key, press, type, setText,
+    clean, visible, inChat, shown, layerOver, isCovered, deep, everywhere, partIn, choiceIn, innerText, boxOf, buttonIn, buttonsWithin, buttonText, uploadIn, shadowOf, nameOf, isError, lines, textOf, targets, referenced, focus, blur, key, press, type, setText,
   });
 })();

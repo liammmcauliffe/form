@@ -2,7 +2,7 @@
 (() => {
   const form = globalThis.__form;
   if (form.sections.fields) return;
-  const { clean, shown, nameOf, isError, lines, textOf, targets, partIn, choiceIn, innerText, boxOf, idOf } = form;
+  const { clean, shown, nameOf, isError, lines, textOf, targets, partIn, choiceIn, innerText, boxOf, idOf, everywhere } = form;
 
   /**
    * One question. `element` stands for it; `controls` are all the parts that answer it.
@@ -107,7 +107,8 @@
           select.options.length > 1 && select.nextElementSibling?.matches('.select2-container') &&
           shown(select.nextElementSibling)) return widget ? undefined : 'select';
     }
-    if (element.getAttribute('aria-hidden') === 'true') return undefined;
+    if (element.getAttribute('aria-hidden') === 'true' || form.isInPopup(element)) return undefined;
+    if (form.popupOf(element)) return shown(element) ? 'popup' : undefined;
     if (datePart(element)) return element.parentElement && shown(element.parentElement) ? 'parts' : undefined;
     // Workday's lists have a radio button or checkbox in each option.
     if (element.closest('[role="option"], [data-automation-id="activeListContainer"]')) return undefined;
@@ -183,7 +184,7 @@
   const gather = () => {
     /** @type {Map<any, string>} */
     const kinds = new Map();
-    for (const element of document.querySelectorAll('*')) {
+    for (const element of everywhere()) {
       if ((!element.matches(CANDIDATES) && !partIn(element)) || form.inChat(element)) continue;
       const kind = kindOf(element);
       if (kind) kinds.set(element, kind);
@@ -219,7 +220,7 @@
       const single = kind === 'checkbox' && controls.length === 1 && !(element.closest('fieldset') && AGREES.test(choiceText(element)));
       questions.push({
         kind: single ? 'check' : ['radio', 'checkbox', 'press'].includes(kind) ? 'toggles' : kind,
-        multi: kind === 'checkbox' && !single,
+        multi: (kind === 'checkbox' && !single) || kind === 'popup',
         controls,
       });
     }
@@ -311,7 +312,7 @@
       };
 
       // The widest part of the page that holds only this question.
-      let box = element.parentElement;
+      let box = element.parentElement ?? element.getRootNode().host;
       while (!contains(box)) box = box.parentElement;
       const nearest = box;
       while (box.parentElement && !box.matches('form, main, body') && !box.parentElement.matches('form, main, body') && isAlone(box.parentElement)) {
@@ -332,12 +333,14 @@
           .join(' '),
       );
       if (kind === 'check') raw ||= choiceText(element);
+      const part = partIn(element);
+      // SmartRecruiters' own name for a dropdown is "Select" and then the question.
+      if (part?.label && !isGroup && ariaLabel(named).endsWith(part.label)) raw ||= part.label;
       raw ||= ariaLabel(named);
       const fieldset = isGroup ? null : element.closest('fieldset');
       const legend = fieldset && isAlone(fieldset) ? fieldset.querySelector('legend') : null;
       if (legend) raw ||= textOf(legend);
       if (kind === 'parts') raw ||= [...(element.closest('[data-automation-id^="formField"]')?.querySelectorAll('label, legend') ?? [])].map(textOf).find(Boolean) ?? '';
-      const part = partIn(element);
       if (part && !isGroup) raw ||= part.label;
 
       let help = '';
@@ -436,11 +439,11 @@
         if (nearby && (!isName || SIGNS.test(nearby)) && !description.includes(nearby)) description = clean(`${nearby} ${same(description, raw) ? '' : description}`);
       }
 
-      const invalid = [named, ...controls].some((node) => node?.getAttribute('aria-invalid') === 'true');
+      const invalid = [named, part?.control, ...controls].some((node) => node?.getAttribute('aria-invalid') === 'true');
       const complaints = [
         ...targets(element, 'aria-errormessage'),
         ...notes.filter((/** @type {Element} */ node) => !noted.includes(node)),
-        ...[...box.querySelectorAll('[role="alert"], [class*="error" i], [data-automation-id="inputAlert"][id^="error"]')].filter((node) => !controls.some((control) => node.contains(control) || control.contains(node))),
+        ...[...box.querySelectorAll('[role="alert"], [class*="error" i], [slot*="error" i], [data-automation-id="inputAlert"][id^="error"]')].filter((node) => !controls.some((control) => node.contains(control) || control.contains(node))),
       ];
       const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find(Boolean);
       const refused = ['text', 'date'].includes(kind) && boxOf(element).value && !boxOf(element).validity?.valid ? boxOf(element).validationMessage : '';
@@ -449,7 +452,7 @@
         .filter((node) => !isGroup || !owner.has(node))
         .some((node) => /[*✱＊]/.test(getComputedStyle(node, '::after').content + getComputedStyle(node, '::before').content));
 
-      let type = /** @type {Record<string, string>} */ ({ list: 'choice', picker: 'choice', select: 'choice', check: 'checkbox', rich: 'long_text', parts: 'date' })[kind] ?? kind;
+      let type = /** @type {Record<string, string>} */ ({ list: 'choice', picker: 'choice', finder: 'choice', select: 'choice', check: 'checkbox', rich: 'long_text', parts: 'date' })[kind] ?? kind;
       if (boxOf(element) instanceof HTMLTextAreaElement && kind === 'text') type = 'long_text';
       if (kind === 'toggles') {
         const choices = controls.map((control) => choiceText(control).toLowerCase()).sort().join();
@@ -462,7 +465,7 @@
         type: isMulti ? 'multi_choice' : type,
         // Some pages add this once the question has been missed. The question, and its id, stay the same.
         label: raw.replace(STAR, '').replace(/^[*✱＊]\s*/, '').replace(/(?<=\S)\s+is required\.?$/i, ''),
-        required: starred || tagged || (element.matches('button[aria-haspopup]') && /\bRequired$/.test(clean(element.getAttribute('aria-label')))) || STAR.test(raw) || /\S\s+is required\.?$/i.test(raw.replace(STAR, '')) || [part && element, named].some((node) => node?.localName.includes('-') && node.hasAttribute('required')) || [named, part?.control, part?.list, ...controls].some((node) => node?.required || node?.getAttribute('aria-required') === 'true'),
+        required: starred || tagged || (element.matches('button[aria-haspopup]') && /\bRequired$/.test(clean(element.getAttribute('aria-label')))) || STAR.test(raw) || /\S\s+is required\.?$/i.test(raw.replace(STAR, '')) || [part && element, isGroup && nearest, named].some((node) => node && node.localName.includes('-') && node.hasAttribute('required')) || [named, part?.control, part?.list, ...controls].some((node) => node?.required || node?.getAttribute('aria-required') === 'true'),
         description: bounded(clean(kind === 'parts' ? `${description} Use ${partsFormat(controls)}.` : kind === 'date' && !['date', 'text'].includes(boxOf(element).type) ? `${description} Use ${dateFormat(element)}.` : description), kind === 'check' || isSignature || isName ? 2000 : 600) || undefined,
         error: complaint ?? (refused || (invalid ? 'Not accepted' : undefined)),
       };
@@ -507,6 +510,7 @@
   form.sections.fields = async () => {
     // Looking inside a dropdown can make the page redraw, so finish that before describing anything.
     await form.lookInside(scan());
+    await form.lookInFinders(scan());
     return form.questions();
   };
 })();

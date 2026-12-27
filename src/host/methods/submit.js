@@ -3,6 +3,6 @@ import { readSettings } from '../../store/settings.js';
 
 /** @type {import('./index.js').HostMethods} */
 export const submitMethods = {
-  'application.submit': ({ tab }, { extension }) =>
-    extension('internal.submit', { tab, maySubmit: readSettings().autoSubmit }),
+  'application.submit': ({ tab, notSent }, { extension }) =>
+    extension('internal.submit', { tab, maySubmit: readSettings().autoSubmit, notSent: notSent === true }),
 };

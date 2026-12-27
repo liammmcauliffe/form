@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deleteData } from '../src/install/data.js';
 import { readPassword, removePassword, savePassword } from '../src/store/keychain.js';
@@ -230,6 +230,30 @@ test("a refused random password is made once more to fit the site's rules", asyn
   assert.equal(sentTo('narrow')[0].password.length, 16);
 });
 
+test('a password fits a site that says how long it must not be, and SAP refusing one is understood', async () => {
+  const page = await open('sap', 'join?rules=sap');
+  const result = await signIn(page, 'create');
+  assert.equal(result.status, 'signed_in', JSON.stringify(result));
+  assert.equal(sentTo('sap').length, 1, 'right the first time');
+  assert.equal(sentTo('sap')[0].password.length, 18);
+
+  // With a limit Form can't read, it's told only that the password is invalid.
+  const vague = await signIn(await open('sapvague', 'join?rules=sap-vague'), 'create');
+  assert.equal(vague.status, 'password_rejected', JSON.stringify(vague));
+  assert.equal(listed('sapvague'), undefined, "a refused password isn't kept");
+});
+
+test('a saved password the site can never have taken is replaced', async () => {
+  const file = join(form.formHome, 'logins.json');
+  const { logins } = JSON.parse(readFileSync(file, 'utf8'));
+  const origin = originOf('sapstuck');
+  writeFileSync(file, JSON.stringify({ logins: [...logins, { origin, email: EMAIL, kind: 'random', status: 'unconfirmed', worked: false, createdAt: new Date().toISOString() }] }));
+  await savePassword(`${origin} ${EMAIL}`, 'Abcdefgh23456789!@#$', 'Form test');
+  assert.equal((await signIn(await open('sapstuck', 'join?rules=sap'), 'create')).status, 'signed_in');
+  assert.equal(sentTo('sapstuck').length, 1);
+  assert.equal(sentTo('sapstuck')[0].password.length, 18);
+});
+
 test('a site that keeps refusing is reported with its rules, and leaves no login behind', async () => {
   const page = await open('never', 'join?rules=never&echo');
   const result = await signIn(page, 'create');
@@ -435,4 +459,8 @@ test('rules about repeated characters are not taken for a length limit', () => {
   assert.equal(rules.length, 20);
   assert.equal(readRules('Use 8 to 12 characters.').length, 12);
   assert.equal(readRules('', 6).length, 6);
+  assert.equal(readRules('Password must not be longer than 18\ncharacters.').length, 18);
+  assert.equal(readRules("Your password can't exceed 16 characters.").length, 16);
+  assert.equal(readRules('Must not be less than 10 characters.').length, 20);
+  assert.equal(readRules('Must be shorter than 16 characters.').length, 15);
 });

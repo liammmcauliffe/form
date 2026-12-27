@@ -15,6 +15,7 @@ export const applicationTools = [
       url: z.string().describe('The http(s) address of the application page'),
       employer: z.string().trim().min(1).optional().describe('Employer for duplicate checking. Omit only if unknown or the Applicant requested multiple roles there.'),
       resumePending: z.boolean().optional().describe('Only to reopen a lost tab for a known unfinished job. Never for an uncertain submission.'),
+      notSent: z.boolean().optional().describe('Only to reopen an uncertain submission after the Applicant has said in this conversation that they checked and the employer does not have it.'),
     },
     run: async (input, link) => {
       const status = checkHistory(input);

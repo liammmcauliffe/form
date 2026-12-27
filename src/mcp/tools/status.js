@@ -7,7 +7,7 @@ export const statusTools = [
     name: 'form_status',
     title: 'Check Form',
     description:
-      'Checks whether Form is connected to Chrome, whether the Applicant has finished setup, and what is still missing. It also says whether Auto-submit is on: only the Applicant can change that, on the memory page or in the toolbar popup. `readEmail` says whether the Applicant has let Form look for emailed codes in Gmail. Call this before starting a run. If setup is incomplete, follow the form-setup skill: ask the Applicant for what is missing in chat, and save it.',
+      'Checks whether Form is connected to Chrome, whether the Applicant has finished setup, and what is still missing. It also says whether Auto-submit is on: only the Applicant can change that, on the memory page or in the toolbar popup. `readEmail` says whether Form may look for emailed codes in Gmail: it starts on, and only the Applicant can change it, on the memory page. Call this before starting a run. If setup is incomplete, follow the form-setup skill: ask the Applicant for what is missing in chat, and save it.',
     input: {},
     readOnly: true,
     async run(_input, link) {

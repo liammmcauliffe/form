@@ -6,6 +6,7 @@ import { askHost } from './host.js';
  * - `sent`: 'pressing' is written before a submit button is pressed, so a restart can't lead to a second press.
  *   'checking' means a check for a person appeared afterwards; passing it can finish the submission by itself.
  * - `ready`: everything is filled in and the Applicant is the one to submit it.
+ * - `refusals` and `step`: what the page said was missing, and which step it was on, just before submit was pressed.
  * - `addresses` and `confirmations`: what the page showed while the Application Form was still there.
  *
  * @typedef {{
@@ -15,6 +16,8 @@ import { askHost } from './host.js';
  *   addresses?: string[],
  *   confirmations?: string[],
  *   codeSent?: boolean,
+ *   refusals?: string[],
+ *   step?: number,
  * }} TabRecord
  */
 
@@ -72,9 +75,30 @@ export function proofIn(frames, before) {
   return words && `The page says: "${words.slice(0, 300)}"`;
 }
 
+/** What the page says is missing, and the step it's on. @param {any[]} frames */
+export const progressOf = (frames) => ({
+  refusals: frames.flatMap((frame) => frame.refusals ?? []),
+  step: frames.map((frame) => frame.step).find((step) => step !== undefined),
+});
+
+/**
+ * What shows the site did not take the Application: it still asks its questions, and names one that's
+ * missing or went back a step. @param {any[]} frames @param {TabRecord} before @returns {string | undefined}
+ */
+export function refusalIn(frames, before) {
+  const asking = frames.filter((frame) => frame.isApplication);
+  if (!asking.length || !before.refusals) return undefined;
+  const now = progressOf(asking);
+  const words = now.refusals.find((line) => !before.refusals?.includes(line));
+  if (words) return words;
+  return now.step !== undefined && before.step !== undefined && now.step < before.step ? `It went back to step ${now.step}.` : undefined;
+}
+
 /** @param {any} button @param {{isApplication: boolean, wasApplication: boolean}} place */
-function settleKind({ kind, sends, link }, { isApplication, wasApplication }) {
+function settleKind({ kind, sends, link, opens }, { isApplication, wasApplication }) {
   if (kind === 'apply') {
+    // A job page can have questions of its own, such as SAP's job alerts. A link or a menu there only leads to the application.
+    if ((link || opens) && isApplication && !sends) return 'start';
     if (isApplication) return 'submit';
     // After the questions, a bare "Apply" could be the last step of a review page.
     return wasApplication && !link ? 'unknown' : 'start';
@@ -105,6 +129,10 @@ export async function noteApplication({ application: frames = [], buttons = [], 
   } else if (record.addresses && record.sent !== 'submitted') {
     const evidence = evidenceIn(frames, record);
     if (evidence) record = await updateRecord(form.tab, { sent: 'submitted', evidence });
+  }
+  // The page can show what's wrong only after Form stopped watching. Nothing was sent, so it can be fixed.
+  if ((record.sent === 'unclear' || record.sent === 'pressing') && refusalIn(frames, record)) {
+    record = await updateRecord(form.tab, { sent: undefined });
   }
   const settled = buttons.map((/** @type {any} */ button) => ({ button, kind: settleKind(button, place) }));
   const mayBeLast = (/** @type {{button: any, kind: string}} */ { button, kind }) =>

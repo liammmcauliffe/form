@@ -26,3 +26,9 @@ test('only an unfinished job can be resumed', () => {
   assert.equal(priorApplication(input, log('waiting on applicant', 'unclear')), 'duplicate_job');
   assert.equal(priorApplication(input, log('waiting on applicant') + '\n' + log()), 'duplicate_job');
 });
+
+test('an uncertain job can be reopened once the Applicant says it was not sent, but a submitted one never can', () => {
+  const input = { url, employer: 'Example', notSent: true };
+  assert.equal(priorApplication(input, log('waiting on applicant', 'unclear')), undefined);
+  assert.equal(priorApplication(input, log()), 'duplicate_job');
+});

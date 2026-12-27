@@ -68,12 +68,18 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('Gmail stays closed to Form until the Applicant turns it on', async () => {
-  assert.equal((await form.call('form_status')).readEmail, false);
-  assert.equal((await form.call('check_email')).status, 'turned_off');
+test('Form can look in Gmail from the start, until the Applicant turns that off', async () => {
+  assert.equal((await form.call('form_status')).readEmail, true);
+  assert.equal((await form.call('check_email')).status, 'ready');
 
   const page = await form.formPage('memory.html');
-  await page.locator('#read-email:not([disabled])').check();
+  const box = page.locator('#read-email:not([disabled])');
+  assert.equal(await box.isChecked(), true);
+  await box.uncheck();
+  await page.locator('#read-email-state', { hasText: 'Saved' }).waitFor();
+  assert.equal((await form.call('form_status')).readEmail, false);
+  assert.equal((await form.call('check_email')).status, 'turned_off');
+  await box.check();
   await page.locator('#read-email-state', { hasText: 'Saved' }).waitFor();
   await page.close();
   assert.equal((await form.call('form_status')).readEmail, true);

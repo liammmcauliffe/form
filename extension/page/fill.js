@@ -22,11 +22,14 @@
       const known = form.listInfo({ id }).options;
       return known?.length ? known : undefined;
     }
+    if (kind === 'popup') return form.popupOf(element)?.options.map((/** @type {any} */ { text }) => text);
+    if (kind === 'finder') return form.finderInfo({ id }).options?.length ? form.finderInfo({ id }).options : undefined;
     if (kind === 'text' && element.list) return [...element.list.options].map((option) => option.value || optionText(option));
     return undefined;
   };
 
   form.typeOf = (/** @type {any} */ field) => {
+    if (field.kind === 'finder') return form.finderInfo(field).options?.length ? 'choice' : 'search';
     if (field.kind !== 'list') return undefined;
     if (form.isMultiList(field)) return 'multi_choice';
     return form.listInfo(field).search ? 'search' : 'choice';
@@ -45,6 +48,8 @@
     const { kind, element, controls, multi } = field;
     if (kind === 'check') return isOn(element);
     if (kind === 'list') return form.listValue(field);
+    if (kind === 'finder') return form.finderValue(element);
+    if (kind === 'popup') return (form.popupOf(element)?.options ?? []).filter((/** @type {any} */ { box }) => box.checked).map((/** @type {any} */ { text }) => text);
     if (kind === 'rich') return element.innerText.trim();
     if (kind === 'date') return boxOf(element).type === 'text' ? toIso(boxOf(element).value, dateFormat(element)) : boxOf(element).value;
     if (kind === 'parts') {
@@ -249,6 +254,17 @@
       return DONE;
     },
 
+    async popup({ element }, value) {
+      const { found, problem } = findAll(form.popupOf(element)?.options ?? [], answers(value));
+      return problem ?? form.fillPopup(element, /** @type {any[]} */ (found).map(({ text }) => text));
+    },
+
+    async finder(field, value) {
+      const wanted = answers(value);
+      if (wanted.length > 1) return { status: 'no_match', message: 'This question takes one answer.', ...listed(form.finderInfo(field).options) };
+      return form.fillFinder(field, wanted);
+    },
+
     async check(field, value) {
       const want = asBoolean(value, field);
       if (want === undefined) return { status: 'no_match', message: 'This is a single checkbox. Send true or false.' };
@@ -310,6 +326,7 @@
       const before = { error: field.error, value: JSON.stringify(form.valueOf(field)) };
       const outcome = await fillKind[field.kind](field, value);
       form.forgetOptions();
+      form.forgetFinders();
       return { ...outcome, before };
     },
 
@@ -351,6 +368,7 @@
     const field = element && fieldOf(element);
     if (!field) return undefined;
     if (field.kind === 'list') return results(await form.searchList(field, query));
+    if (field.kind === 'finder') return results(await form.searchFinder(field, query));
     const options = form.optionsOf(field);
     if (!options) return { options: [], message: 'This field has no options. Fill it with fill_form.' };
     return results(options.filter((/** @type {string} */ option) => option.toLowerCase().includes(query.toLowerCase())));

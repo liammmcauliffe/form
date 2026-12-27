@@ -72,6 +72,8 @@ const MAYBE = /\b(might|may|could)\b.{0,20}\b(locked|suspended|disabled|blocked)
 const NO_ACCOUNT = words(`\\bno (?:account|user)\\b`, `${NOT} (?:find|have|locate)\\b.{0,30}\\b(?:account|user)`, `\\b(?:account|user|e-?mail)\\b.{0,30}(?:not found|n['’]t exist|not exist)`);
 const REFUSED = words(`${WRONG}.{0,60}\\b${WHO}`, `\\b${WHO}\\b.{0,60}${WRONG}`);
 const RULES = words("password\\b.{0,80}\\b(?:must|should|needs?|at least|at most|contain|include|too|characters|requirements?|cannot|can['’]t|not (?:meet|allowed|strong))", '(?:at least|at most|minimum|maximum|no more than|between)\\b.{0,20}\\bcharacters');
+/** SAP says only that the password is invalid, beside rules that were there all along. */
+const NOT_TAKEN = words('\\b(?:invalid|unacceptable) password\\b', '\\bpassword (?:is )?(?:invalid|not valid|not accepted)', '\\bvalid input\\b.{0,80}\\bpassword');
 const EMAILED = words('\\b(?:check|open)\\b.{0,20}\\b(?:e-?mail|inbox)', '\\b(?:verify|confirm|activate)\\b.{0,20}\\b(?:e-?mail|account)', '\\b(?:verification|confirmation|activation) (?:link|e-?mail)', "\\bsent\\b.{0,40}\\b(?:link|e-?mail)");
 /** "Check your email and password" is about a wrong password. */
 const BOTH = /\b(e-?mail|user ?name)( address)?\s*(and|or|&|\/|and\/or)\s*(your )?password/i;
@@ -95,7 +97,7 @@ function judge(before, now, login) {
   if (now.codes.length && !before.codes.length) return 'code_needed';
   if (login.kind === 'create') {
     if (says(EXISTS)) return 'account_exists';
-    if (same?.asksPassword && (says(RULES) || (same.refused && !login.refused))) return 'password_rejected';
+    if (same?.asksPassword && (says(RULES) || says(NOT_TAKEN) || (same.refused && !login.refused))) return 'password_rejected';
   } else {
     if (fresh.some(isEmailed)) return 'email_link';
     if (says(NO_ACCOUNT)) return 'no_account';

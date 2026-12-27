@@ -64,7 +64,10 @@ async function chooseLogin(origin, target, mode) {
   }
   if (saved) {
     const password = await loginPassword(saved);
-    if (password !== null) return { login: saved, password, isNew: false };
+    // A password too long for the site can't have an account behind it: an earlier try was refused.
+    const room = readRules(target.rules, target.limit).length;
+    const isTooLong = mode === 'create' && saved.status === 'unconfirmed' && saved.kind === 'random' && password !== null && password.length > room;
+    if (password !== null && !isTooLong) return { login: saved, password, isNew: false };
     await removeLogin(saved);
     if (mode === 'existing') return needsApplicant(`The password for this site is no longer in ${storeName()}. ${SIGN_IN_THEMSELVES}.`);
   }

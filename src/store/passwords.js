@@ -22,13 +22,17 @@ export function readRules(text, limit) {
     return found ? Number(found[1]) : undefined;
   };
   const range = /(\d+)\s*(?:-|–|to|and)\s*(\d+)\s*(?:characters|letters|symbols|long)/i.exec(text);
-  const least = Number(range?.[1] ?? number(/(?:at least|minimum(?: of| length(?: of| is)?)?:?|min\.?)\s*(\d+)/i) ?? 0);
-  const below = number(/(?:fewer|less|shorter) than\s*(\d+)/i);
+  // "Not less than 8" is the fewest, and "not longer than 18" the most.
+  const NOT = "(?:n['’]t|\\b(?:not|cannot|never|no))\\b[^.\\n\\d]{0,30}";
+  const floor = number(new RegExp(`${NOT}\\b(?:fewer|less|shorter) than\\s*(\\d+)`, 'i'));
+  const below = floor === undefined ? number(/(?:fewer|less|shorter) than\s*(\d+)/i) : undefined;
+  const least = Number(range?.[1] ?? number(/(?:at least|minimum(?: of| length(?: of| is)?)?:?|min\.?)\s*(\d+)/i) ?? floor ?? 0);
   const most = Math.min(
     ...(limit ? [limit] : []),
     ...[
       range ? Number(range[2]) : undefined,
       number(/(?:at most|no more than|no longer than|up to|maximum(?: of| length(?: of| is)?)?:?|max\.?)\s*(\d+)/i),
+      number(new RegExp(`${NOT}\\b(?:(?:longer|greater|more|larger) than|exceed)\\s*(\\d+)`, 'i')),
       number(/(\d+)\s*characters\s*(?:or (?:less|fewer)|max)/i),
       below === undefined ? undefined : below - 1,
     ].filter((value) => value !== undefined && value >= SHORTEST_LIMIT).map(Number),

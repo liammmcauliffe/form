@@ -55,7 +55,7 @@ Setup leaves your agent's other tools and skills alone, and saves a copy of its 
 
 Some sites email a code or a link before they let you in. There are two ways to have these dealt with for you:
 
-- **Gmail in Chrome.** Click Form in Chrome's toolbar, choose **Memory**, and turn on "Get emailed codes from Gmail". Form looks in the Gmail you're already signed in to, and gives your agent only the code or link for that job. There's no password to make. It's off until you turn it on.
+- **Gmail in Chrome.** Form looks in the Gmail you're already signed in to, and gives your agent only the code or link for that job. There's no password to make. This starts turned on. To turn it off, click Form in Chrome's toolbar, choose **Memory**, and switch off "Get emailed codes from Gmail".
 - **Your agent's own email connection.** In ChatGPT, that's under Apps in its settings.
 
 Use the inbox for the address you gave Form. Otherwise, your agent asks you for the code. Form never needs your email password or an app password, and only opens links to sites where it made an account.

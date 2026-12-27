@@ -25,8 +25,8 @@ export function postingKey(address) {
 /** @param {string} value */
 const company = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/ (inc|llc|ltd|corp|corporation|incorporated)$/, '');
 
-/** @param {{url: string, employer?: string, resumePending?: boolean}} input @param {string} log */
-export function priorApplication({ url, employer, resumePending }, log) {
+/** @param {{url: string, employer?: string, resumePending?: boolean, notSent?: boolean}} input @param {string} log */
+export function priorApplication({ url, employer, resumePending, notSent }, log) {
   const key = postingKey(url);
   const name = company(employer ?? '');
   let repeatedEmployer = false;
@@ -35,6 +35,10 @@ export function priorApplication({ url, employer, resumePending }, log) {
     const [, date, place, , , address, outcome, note] = line.split('|').map((cell) => cell.trim());
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !address || !outcome) continue;
     if (key && postingKey(address) === key) {
+      if (notSent && !/^submitted$/i.test(outcome)) {
+        pending = true;
+        continue;
+      }
       if (resumePending && /^(started|waiting on applicant)$/i.test(outcome) && !/unclear|unconfirmed|submit|receipt|confirmation/i.test(note ?? '')) {
         pending = true;
         continue;
@@ -46,7 +50,7 @@ export function priorApplication({ url, employer, resumePending }, log) {
   return repeatedEmployer && !pending ? 'repeat_employer' : undefined;
 }
 
-/** @param {{url: string, employer?: string, resumePending?: boolean}} input */
+/** @param {{url: string, employer?: string, resumePending?: boolean, notSent?: boolean}} input */
 export function checkHistory(input) {
   let log;
   try { log = readFileSync(join(formHome(), 'applications.md'), 'utf8'); }

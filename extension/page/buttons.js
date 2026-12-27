@@ -77,7 +77,7 @@
   const questions = () => {
     const controls = [...document.querySelectorAll('input, select, textarea, [role=combobox]:not(input), [contenteditable=true]')].filter((control) => {
       const type = control instanceof HTMLInputElement ? control.type : '';
-      if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME) || inChat(control)) return false;
+      if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME) || inChat(control) || form.isLeftover(control)) return false;
       if (type !== 'file' && !visible(control) && !['radio', 'checkbox'].includes(type)) return false;
       if (['radio', 'checkbox'].includes(type) && !visible(control.parentElement ?? control)) return false;
       return !SEARCHES.test(nameOf(control).replace(/[_-]/g, ' '));
@@ -201,6 +201,7 @@
       disabled: [element, buttonIn(element)].some((part) => part?.matches(':disabled, [disabled], [aria-disabled=true]')) || undefined,
       sends: sendsForm(element),
       link: goesToPage(element),
+      opens: element.matches('[aria-haspopup]:not([aria-haspopup=false]), [data-toggle=dropdown], [data-bs-toggle=dropdown]') || undefined,
       unproven: (kind === 'next' || kind === 'start') && !goesToPage(element) && !hasMoreSteps(),
     };
   };
@@ -230,6 +231,7 @@
     /\b(successfully (submitted|applied|sent)|(submitted|applied|sent) successfully)\b/i,
     /\bapplication (submitted|received|sent|complete|completed|successful)\b/i,
     /\bwe('ve|’ve| have)? (got|received) your (job )?(application|submission)\b/i,
+    /\bwe have all (of )?(the|your) information we need\b/i,
     /\byou('ve|’ve| have) (now |just )?(successfully )?applied\b/i,
   ];
   const NOT_YET = /\b(not|never|once|after|when|if|until|unless|before|will|cannot|can't|can’t|couldn't|couldn’t|unable|failed|already|almost|nearly|to be|being|draft|error)\b|\d ?%/i;
@@ -257,8 +259,31 @@
       .map((element) => clean(/** @type {HTMLElement} */ (element).innerText))
       .filter((message) => message && message.length < 300);
 
+  const REFUSALS = [
+    /(\b(is|was|are|were|has|have) not|n['’]t)( been)? (answered|completed?|filled|selected|provided|entered)\b/i,
+    /\bunanswered (required )?(question|field)s?\b/i,
+    /\b(question|field|answer|section)s?\b.{0,40}\b(is|are) (required|missing|blank|empty|incomplete)\b/i,
+  ];
+
+  /** Lines saying an answer is still missing, however the page marks them up. The site can't have taken the Application then. */
+  const refusals = () =>
+    [...new Set(seenText().split(/\n+/).map(clean).filter((line) => line.length < 300 && REFUSALS.some((words) => words.test(line))))];
+
+  /** Which step of the Application this is, if the page says so just once. */
+  const stepNow = () => {
+    const steps = [...seenText().matchAll(/\bstep\s+(\d+)\s*(?:of|\/)\s*(\d+)/gi)].map(([, now]) => Number(now));
+    return new Set(steps).size === 1 ? steps[0] : undefined;
+  };
+
   /** Every question or upload read() found, whichever script found it. */
   const items = () => [...form.questions(), ...form.sections.uploads()];
+
+  /** Whether there are questions inside an element that holds a whole form, where questions() doesn't look. */
+  const asksInside = () =>
+    form.scan().some((/** @type {any} */ { element }) => {
+      const root = element.getRootNode();
+      return root instanceof ShadowRoot && !root.host.closest(PAGE_CHROME) && !SEARCHES.test(root.host.localName.replace(/-/g, ' '));
+    });
 
   const loadedAt = performance.timeOrigin;
 
@@ -266,9 +291,11 @@
   form.sections.application = () => [
     {
       id: 'frame',
-      isApplication: questions().length > 0 || isReview(),
+      isApplication: questions().length > 0 || isReview() || asksInside(),
       confirmations: confirmations(),
       dialogs: inDialogs(),
+      refusals: refusals(),
+      step: stepNow(),
       address: location.href,
       isBroken: !clean(seenText()) || /\b(error|went wrong|not found|expired|unavailable|sorry|denied)\b/i.test(`${document.title} ${clean(document.querySelector('h1')?.textContent)}`),
     },
@@ -282,7 +309,7 @@
       loadedAt,
       questions: found.map((item) => `${item.id} ${item.label}`),
       errors: found.filter((item) => item.error).map((item) => `${item.label}: ${item.error}`),
-      messages: shownErrors(),
+      messages: [...new Set([...refusals(), ...shownErrors()])],
       empty: found.filter(isMissing).map((item) => item.id),
       wantsCode: found.filter((item) => /\b(verification|security|confirmation|one[- ]time)\b.*\bcode\b/i.test(item.label ?? '') && !item.value).map((item) => item.id).concat(form.emptyCodes?.() ?? []),
       sending: isSending(),

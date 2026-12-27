@@ -49,11 +49,11 @@ For a fixed list, process every remaining job, without adding replacements. For 
 |---|---|---|
 | `submitted` | Next job | `submitted` |
 | `ready_to_submit` | Leave the tab open for the Applicant. If they press the button and another page follows, fill that in too. Next job | `ready to submit` |
-| `rejected` | Fix the errors shown and submit again. If it lists questions still empty, answer the ones an employer would want, even if they aren't marked required, but not optional personal ones such as pronouns, and submit again. After three tries, set it aside | |
+| `rejected` | Nothing was sent, so keep going. Fix the errors shown, even if the site went back to an earlier page, press through the pages after it and submit again. If it lists questions still empty, answer the ones an employer would want, even if they aren't marked required, but not optional personal ones such as pronouns. Set it aside only after three tries at the same problem | |
 | `code_needed` | Get the code from their email yourself, use `enter_code`, then submit again | |
 | `another_page` | Fill in the next page | |
 | `needs_applicant` | Set it aside | `waiting on applicant` |
-| `unclear` | Don't submit again, in any tab. Set it aside and ask the Applicant to check it | `waiting on applicant` |
+| `unclear` | Read the form once more. If the page now names something missing, fix it and submit again. If not, don't submit again: ask the Applicant whether they got a confirmation, and carry on with other jobs. If they say it wasn't sent, finish it with `notSent: true`, on `submit_application` or, if the tab is gone, `open_application` | `waiting on applicant` |
 
 If a field or button won't work after two tries, or a page stays empty, set the job aside with reason `other` and say exactly what the Applicant has to do there. If a page is broken, the job has closed or the form is for a different job, log it as `failed` with the reason and find another job in its place.
 
@@ -111,7 +111,7 @@ If the Applicant has already said yes to signing this one, such as "I agree, do 
    - Re-read the form with `read_form`; do not rely on the old answers.
    - Use the known legal name from Memory or the résumé, or initials derived from the known name. Ask the Applicant only if the needed name or initials are unknown. Do not save the signature or initials as a fact.
    - Fill only that agreement field with `fill_form`, without a `fact` key, then read or otherwise verify that the page holds the expected value.
-   - Resume the application. If Auto-submit is off, leave it `ready_to_submit`; if a submission is `unclear`, never submit it again.
+   - Resume the application. If Auto-submit is off, leave it `ready_to_submit`; if a submission is `unclear`, submit it again only once the Applicant says it wasn't sent.
 4. An explicit No leaves the agreement unsigned. Do not fill it: finish its Handoff if one is still listed, close its tab, log the job as `failed` because the Applicant declined the agreement, and carry on with the next job.
 
 ## When something needs the Applicant
@@ -124,7 +124,7 @@ Set the job aside and keep going with the next one. Never wait for an answer in 
 
 When the Applicant answers a lasting factual question, save it with `save_fact` straight away, with source `applicant`. Then finish every job that was waiting on it. If two jobs wait on the same answer, ask only once. Never save a privacy decision, agreement answer, initials or signature to Memory.
 
-After each job, and again at the end, check `list_handoffs`. When a CAPTCHA is solved or an ordinary answer has come in, return to that tab, read it with `read_form` and finish the application. When an agreement question has an explicit Yes for that job and terms, follow "Agreements and signatures" before carrying on; an ambiguous answer stays pending, and a No skips the application. When `sign_in_done` is true, read the form and finish; if the page still shows a login, call `sign_in` again. If `captcha_solved` or `sign_in_done` is null, read the form to find out. If the tab is gone, reopen only a known unfinished application with `resumePending: true`. Never reopen an uncertain submission. Submitting takes a job off the list; for any other outcome, call `finish_handoff` once it no longer needs the Applicant.
+After each job, and again at the end, check `list_handoffs`. When a CAPTCHA is solved or an ordinary answer has come in, return to that tab, read it with `read_form` and finish the application. When an agreement question has an explicit Yes for that job and terms, follow "Agreements and signatures" before carrying on; an ambiguous answer stays pending, and a No skips the application. When `sign_in_done` is true, read the form and finish; if the page still shows a login, call `sign_in` again. If `captcha_solved` or `sign_in_done` is null, read the form to find out. If the tab is gone, reopen only a known unfinished application with `resumePending: true`. Reopen an uncertain submission only once the Applicant says it wasn't sent. Submitting takes a job off the list; for any other outcome, call `finish_handoff` once it no longer needs the Applicant.
 
 When you run out of other jobs and a sign-in or CAPTCHA is still waiting, don't end the run. Call `wait_for_applicant`, finish whatever is `ready`, and call it again until nothing is left or it has come back empty five times in a row. Agreements are chat questions, so don't call `wait_for_applicant` for one; leave it pending and mention it in your summary. If something is still waiting then, say in your summary that you've stopped checking, and ask them to message you once they've done it.
 
@@ -158,7 +158,7 @@ If you can't write to that file, ask the Applicant to allow it before you start.
 
 Close each tab with `close_tabs` once its job is logged as `submitted` or `failed`. Keep the tabs of jobs that are `ready to submit` or `waiting on applicant`, because closing one loses its answers.
 
-At the end of a run, call `list_tabs`. Close what's left of finished jobs, and any second tab for the same job. If a tab shows an unfinished application that's in neither group, finish it or log it as failed. If `submission_unclear` is there, tell the Applicant to check that tab, and don't apply again.
+At the end of a run, call `list_tabs`. Close what's left of finished jobs, and any second tab for the same job. If a tab shows an unfinished application that's in neither group, finish it or log it as failed. If `submission_unclear` is there, ask the Applicant whether they got a confirmation, and don't apply again unless they say it wasn't sent.
 
 ## At the end
 

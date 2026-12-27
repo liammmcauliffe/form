@@ -16,12 +16,17 @@ export const submitTools = [
     name: 'submit_application',
     title: 'Submit the application',
     description:
-      'Submits a finished application, unless the Applicant has turned Auto-submit off. Call it once every answer is right. The status says what happened. "submitted": the site confirmed it, with the evidence. "ready_to_submit": Auto-submit is off, so nothing was pressed and the tab is waiting for the Applicant; if they press a button and another page follows, fill that in too. "rejected": it isn\'t accepted yet; fix each error in the returned form and call this again. "code_needed": the site emailed the Applicant a code and hasn\'t taken the application; get it from their email yourself, use enter_code, then call this again. "another_page": there is another page to fill in. "needs_applicant": the site wants to see a person, so ask the Applicant. "unclear": the site didn\'t say, so never apply to this job again until the Applicant has checked. Only "submitted" means the employer has it.',
-    input: { tab },
+      'Submits a finished application, unless the Applicant has turned Auto-submit off. Call it once every answer is right. The status says what happened. "submitted": the site confirmed it, with the evidence. "ready_to_submit": Auto-submit is off, so nothing was pressed and the tab is waiting for the Applicant; if they press a button and another page follows, fill that in too. "rejected": nothing was sent; the site may have gone back to an earlier page. Don\'t stop or set it aside: fix what the returned form shows, press through the pages that follow and call this again. "code_needed": the site emailed the Applicant a code and hasn\'t taken the application; get it from their email yourself, use enter_code, then call this again. "another_page": there is another page to fill in. "needs_applicant": the site wants to see a person, so ask the Applicant. "unclear": the site didn\'t say, so read_form once more: if it now names something missing, fix it and call this again. Otherwise never apply to this job again until the Applicant has checked. Only "submitted" means the employer has it.',
+    input: {
+      tab,
+      notSent: z.boolean().optional().describe('Only after an "unclear" result, once the Applicant has said in this conversation that they checked and the employer does not have this application. Never your own guess.'),
+    },
     run: async (input, link) => {
       const result = await link.request('application.submit', input);
-      if (['unclear', 'needs_applicant', 'ready_to_submit'].includes(result.status)) {
-        result.nextAction = 'Leave this tab open. Log the outcome and immediately work on the next eligible job in the current batch. Never resubmit an unclear application.';
+      if (result.status === 'unclear') {
+        result.nextAction = 'Call read_form on this tab once. If the page names something missing, fix it and submit again. Otherwise leave the tab open, log it, ask the Applicant whether they got a confirmation, and start the next eligible job now. If they say it was not sent, finish it with notSent: true.';
+      } else if (['needs_applicant', 'ready_to_submit'].includes(result.status)) {
+        result.nextAction = 'Leave this tab open. Log the outcome and immediately work on the next eligible job in the current batch.';
       }
       return result;
     },

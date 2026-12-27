@@ -1,0 +1,183 @@
+/**
+ * Two kinds of question whose choices aren't on the page until they're opened:
+ *
+ * - finder: a search box and its list, both kept inside the page's own kind of element.
+ *   SmartRecruiters builds its dropdowns this way.
+ * - popup: Taleo's box that only shows what was chosen in a pop-up of checkboxes.
+ */
+(() => {
+  const form = globalThis.__form;
+  if (form.popupOf) return;
+  const { clean, shown, sleep, until, focus, blur, key, press, type, deep, partIn, textOf, same, match } = form;
+
+  // Taleo's pop-ups
+
+  const POPUP = '.oracletaleocwsv2-multiselect';
+  /** The pop-up behind a box, if it has one. @param {any} element */
+  form.popupOf = (element) => {
+    if (!element.matches(`${POPUP} input.oracletaleocwsv2-multiselect-input`)) return undefined;
+    const root = element.closest(POPUP);
+    const boxes = [...root.querySelectorAll('.oracletaleocwsv2-multiselect-content input[type="checkbox"]')];
+    if (!boxes.length) return undefined;
+    return {
+      opener: root.querySelector('button.oracletaleocwsv2-multiselect-trigger') ?? element,
+      save: root.querySelector('.oracletaleocwsv2-bottom-content .oracletaleocwsv2-close-popup-trigger:not(.oracletaleocwsv2-revert-data)'),
+      options: boxes.map((box) => ({ box, text: clean((box.labels?.[0] ?? box.nextElementSibling ?? box.parentElement)?.textContent) })),
+    };
+  };
+  /** Its checkboxes belong to that question, not to one of their own. */
+  form.isInPopup = (/** @type {Element} */ element) => Boolean(element.closest(`${POPUP}-popup`));
+
+  /** @param {any} element @param {string[]} wanted the options' own words */
+  form.fillPopup = async (element, wanted) => {
+    const now = () => form.popupOf(element);
+    const isOpen = () => now()?.options.some((/** @type {any} */ { box }) => shown(box) || shown(box.parentElement));
+    if (!isOpen()) {
+      press(now()?.opener);
+      if (!(await until(isOpen, 3000))) return { status: 'not_understood', message: "Form couldn't open this list. Ask the Applicant to choose on the page." };
+    }
+    for (const { text } of now().options) {
+      const option = now().options.find((/** @type {any} */ other) => other.text === text);
+      if (option && option.box.checked !== wanted.includes(text)) {
+        option.box.click();
+        await sleep(50);
+      }
+    }
+    // Closing it any other way puts the old answer back.
+    if (now().save) press(now().save);
+    await until(() => !isOpen(), 2000);
+    return { status: 'filled' };
+  };
+
+  // Search boxes with a list, inside one element
+
+  const NOTHING = /^(no|0) (items?|results?|match(es)?|options?|data|locations?)\b.{0,40}$|^(loading|searching)\b/i;
+  /** What each one offers before anything is typed, by field id. @type {Map<string, {options?: string[]}>} */
+  const learned = new Map();
+
+  const partsOf = (/** @type {any} */ element) => /** @type {{control: any, list: any}} */ (partIn(element));
+  /** @param {any} element @returns {{option: any, text: string}[]} */
+  const optionsIn = (element) => {
+    const { control, list } = partsOf(element) ?? {};
+    if (!list || control.getAttribute('aria-expanded') === 'false') return [];
+    const marked = deep(list, '[role="option"]');
+    return (marked.length ? marked : [...list.children])
+      .filter((/** @type {any} */ option) => shown(option) && option.getAttribute('aria-disabled') !== 'true')
+      .map((/** @type {any} */ option) => ({ option, text: textOf(option) || clean(option.getAttribute('aria-label')) || clean(option.getAttribute('label')) || form.innerText(option) }))
+      .filter((/** @type {any} */ { text }) => text && !NOTHING.test(text));
+  };
+
+  /** Whether an open list says it found nothing. It may say it's still searching instead. @param {any} element */
+  const foundNothing = (element) => {
+    const { list } = partsOf(element) ?? {};
+    return Boolean(list) && /^(no|0) /i.test(textOf(list)) && NOTHING.test(textOf(list));
+  };
+
+  /** Waits for the options to stop changing. @param {any} element @param {number} limitMs @param {string} [wanted] @param {string} [old] what was offered before a search */
+  const settled = async (element, limitMs, wanted, old) => {
+    const start = Date.now();
+    let [last, since] = ['', start];
+    for (;;) {
+      const options = optionsIn(element);
+      const state = options.map(({ text }) => text).join('\n');
+      const now = Date.now();
+      if (state !== last) [last, since] = [state, now];
+      const isAnswer = options.length && (state !== old || now - start > 1500);
+      if (isAnswer && now - since >= (wanted !== undefined && match(options, wanted).option ? 150 : 400)) return options;
+      if (now - start >= limitMs || (!options.length && now - start > 1500 && foundNothing(element))) return options;
+      await sleep(50);
+    }
+  };
+
+  const open = async (/** @type {any} */ element) => {
+    const { control } = partsOf(element);
+    focus(control);
+    await sleep(30);
+    if (control.getAttribute('aria-expanded') !== 'true') press(control);
+    if (!(await until(() => control.getAttribute('aria-expanded') === 'true', 300))) key(control, 'ArrowDown');
+    return settled(element, 1200);
+  };
+
+  const close = async (/** @type {any} */ element, /** @type {string} */ original) => {
+    const { control } = partsOf(element) ?? {};
+    if (!control) return;
+    if (control.value !== original) type(control, original);
+    if (control.getAttribute('aria-expanded') === 'true') key(control, 'Escape');
+    blur(control);
+    await sleep(50);
+  };
+
+  form.finderInfo = (/** @type {any} */ { id }) => learned.get(id) ?? {};
+  form.finderValue = (/** @type {any} */ element) => clean(partsOf(element)?.control.value);
+
+  /** Finds out what each one offers, so the Bot can choose. */
+  form.lookInFinders = async (/** @type {any[]} */ fields) => {
+    for (const { id, kind, element } of fields) {
+      if (kind !== 'finder' || learned.get(id)?.options || !element.isConnected || partsOf(element)?.control.disabled) continue;
+      const original = partsOf(element).control.value;
+      const options = await open(element);
+      learned.set(id, { options: [...new Set(options.map(({ text }) => text))] });
+      await close(element, original);
+    }
+  };
+  form.forgetFinders = () => {
+    for (const { id, kind, element } of form.scan()) if (kind === 'finder' && !form.finderValue(element)) learned.delete(id);
+  };
+
+  const search = async (/** @type {any} */ element, /** @type {string} */ query, /** @type {string} */ wanted = query) => {
+    const old = optionsIn(element).map(({ text }) => text).join('\n');
+    type(partsOf(element).control, query);
+    return settled(element, 6000, wanted, old);
+  };
+
+  /** @param {any} field @param {string[]} wanted */
+  form.fillFinder = async ({ element }, [wanted]) => {
+    const original = partsOf(element).control.value;
+    if (wanted === undefined) {
+      await close(element, '');
+      return { status: 'filled' };
+    }
+    if (same(original, wanted)) return { status: 'filled' };
+    const first = await open(element);
+    let options = first;
+    let found = match(options, wanted);
+    if (!found.option) {
+      options = await search(element, wanted);
+      found = match(options, wanted);
+    }
+    // Places are often listed under their first part: "Austin" finds "Austin, TX, United States".
+    if (!found.option && !found.several && wanted.includes(',')) {
+      const shorter = await search(element, wanted.split(',')[0].trim(), wanted);
+      if (shorter.length) options = shorter;
+      found = match(shorter, wanted);
+    }
+    if (!found.option) {
+      const offered = [...new Set((options.length ? options : first).map(({ text }) => text))];
+      await close(element, original);
+      return {
+        status: 'no_match',
+        message: found.several ? `More than one option says "${wanted}". Ask the Applicant to choose on the page.`
+          : offered.length ? `No option says "${wanted}". Choose one of the options exactly as written, or search for another.`
+          : `Nothing was found for "${wanted}". Use search_options with a shorter search.`,
+        ...form.listed(offered),
+      };
+    }
+    const { option, text } = /** @type {any} */ (found.option);
+    press(option);
+    await until(() => partsOf(element)?.control.getAttribute('aria-expanded') !== 'true', 1000);
+    await sleep(80);
+    const after = form.finderValue(element);
+    blur(partsOf(element).control);
+    // Typing alone isn't an answer: the page only keeps what was chosen.
+    return { status: 'filled', ...(after && (text.includes(after) || after.includes(text)) ? { shows: after } : {}) };
+  };
+
+  form.searchFinder = async (/** @type {any} */ { element }, /** @type {string} */ query) => {
+    const original = partsOf(element).control.value;
+    const options = await open(element);
+    const found = query ? await search(element, query) : options;
+    const texts = [...new Set(found.map(({ text }) => text))];
+    await close(element, original);
+    return texts;
+  };
+})();

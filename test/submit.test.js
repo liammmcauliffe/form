@@ -105,6 +105,17 @@ test('starting from the job page opens the Application Form in the same tab', as
   assert.deepEqual(started.form.fields.map((/** @type {any} */ item) => item.label), ['Name', 'Email']);
 });
 
+test('Apply on a job page with questions of its own starts the application instead of submitting', async () => {
+  const page = await open('sapjob/SapJob');
+  assert.equal(button(page, 'Apply now').kind, 'start');
+  const menu = await press(page, 'Apply now');
+  assert.equal(menu.status, 'pressed');
+  assert.ok(button(menu, 'Start applying'));
+  const opened = await press(menu, 'Apply now »');
+  assert.deepEqual(opened.form.fields.map((/** @type {any} */ item) => item.label), ['Name', 'Email']);
+  assert.equal(practice.received.SapJob, undefined);
+});
+
 test('a page that opens the Application Form in a new tab hands over that tab', async () => {
   const page = await open('popup/Popup');
   const started = await press(page, 'Apply now');
@@ -335,6 +346,35 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
     await fill(page, { Email: 'ada@example.com' });
     assert.equal((await submit(page)).status, 'submitted');
     assert.equal(practice.received.Fixable, 2);
+  });
+
+  for (const [job, query] of [['Returns', ''], ['ReturnsLate', '?wait=31500']]) {
+    test(`a site that goes back a step and names a missing answer can be finished (${job})`, { timeout: 120_000 }, async () => {
+      const page = await open(`returns/${job}${query}`);
+      const review = await press(page, 'Next');
+      let result = await submit(review.form);
+      if (query) {
+        assert.equal(result.status, 'unclear');
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        result = { status: 'rejected', form: await form.call('read_form', { tab: page.tab }) };
+      }
+      assert.equal(result.status, 'rejected', JSON.stringify(result));
+      await fill(result.form, { 'What is your work authorization?': 'US citizen' });
+      const again = await press(result, 'Next');
+      assert.equal((await submit(again.form)).status, 'submitted');
+      assert.equal(practice.received[job], 2);
+    });
+  }
+
+  test('an unclear application is sent again only once the Applicant says it wasn’t sent', async () => {
+    const page = await openFilled('page/Checked?mode=silent');
+    assert.equal((await submit(page)).status, 'unclear');
+    assert.equal((await submit(page)).status, 'unclear');
+    assert.equal(practice.received.Checked, 1);
+    await form.call('submit_application', { tab: page.tab, notSent: true });
+    assert.equal(practice.received.Checked, 2);
+    assert.equal((await submit(page)).status, 'unclear');
+    assert.equal(practice.received.Checked, 2);
   });
 
   test('a site that asks for an emailed code first can be submitted again', async () => {

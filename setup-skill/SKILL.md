@@ -48,7 +48,7 @@ Never ask for a password, a bank detail or a government ID number.
 Many employers email a code partway through an application, and it won't go through without it. You get those codes yourself, so check now that you can.
 
 1. If you already have an email connector, search the Applicant's inbox for any recent message. It has to be the inbox for the address saved in Form. Don't read out what you find.
-2. Otherwise, if that address is a Gmail inbox, Form can find the codes in the Gmail they're signed in to in Chrome. Call `check_email` without a tab. If it says `turned_off`, call `open_memory` and ask them to turn on **Get emailed codes from Gmail**. If it says `not_signed_in`, ask them to sign in at mail.google.com in that Chrome. Then check again.
+2. Otherwise, if that address is a Gmail inbox, Form can find the codes in the Gmail they're signed in to in Chrome. This starts turned on: tell them so, and that **Get emailed codes from Gmail** on the memory page turns it off. Call `check_email` without a tab. If it says `turned_off`, they switched it off, so ask whether they want it on. If they do, call `open_memory` for them to change it. If it says `not_signed_in`, ask them to sign in at mail.google.com in that Chrome. Then check again.
 3. If neither works, carry on. Tell them you'll ask for a code when a job needs one.
 
 Never ask for an email password or an app password, and never set up an email connection that needs one.

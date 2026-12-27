@@ -2,7 +2,7 @@
 import { askHost } from '../shared/host.js';
 import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
-import { evidenceIn, proofIn, recordOf, updateRecord } from '../shared/submission.js';
+import { evidenceIn, progressOf, proofIn, recordOf, refusalIn, updateRecord } from '../shared/submission.js';
 import { newestTabFrom, notePress, requireTab, waitForLoad } from '../shared/tabs.js';
 import { readForm, splitId } from './applications.js';
 import { clearHandoff, keepLoaded, readChecks } from './handoffs.js';
@@ -18,7 +18,7 @@ const AFTER_CHECK_MS = 5000;
 const STEADY_MS = 1000;
 
 const MOVES_ON = /\b(next|continue|proceed|review)\b/i;
-const FIXABLE = /\b(required|invalid|incorrect|missing|must|correct the|please (enter|select|choose|fill|fix|check|complete|provide|upload|attach))\b/i;
+const FIXABLE = /\b(unanswered|(not|n['’]t)( been)? (answered|completed?|filled|selected|provided|entered)|required|invalid|incorrect|missing|must|correct the|please (enter|select|choose|fill|fix|check|complete|provide|upload|attach))\b/i;
 
 const wait = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -175,6 +175,8 @@ async function watchResult(tab, button, before, record, limitMs = RESULT_MS) {
   let messages = [];
   let isSending = false;
   let needsPerson = false;
+  let refused = false;
+  const wasAt = progressOf(before);
   /** Runs beside the loop, so a slow check never hides a confirmation. @type {Promise<void> | undefined} */
   let checking;
 
@@ -208,11 +210,12 @@ async function watchResult(tab, button, before, record, limitMs = RESULT_MS) {
     const hasNewQuestion = !isNewPage && all(frames, 'questions').some((item) => !oldQuestions.includes(item)) && all(frames, 'empty').length > 0
       && oldQuestions.every((item) => all(frames, 'questions').includes(item));
     const isRejected = errors.some((error) => !oldErrors.includes(error)) || messages.some((message) => FIXABLE.test(message)) || hasNewQuestion;
+    refused = stillAsking && Boolean(refusalIn(frames, isNewPage ? { ...wasAt, refusals: [] } : wasAt));
     const movedOn = mayOnlyMoveOn && labels(frames) !== labels(before) && (isNewPage || !oldQuestions.some((item) => all(frames, 'questions').includes(item)));
 
     const lean = needsPerson ? 'needs_applicant'
       : stillAsking && asksForCode ? 'code_needed'
-      : stillAsking && isRejected ? 'rejected'
+      : stillAsking && (isRejected || refused) ? 'rejected'
       : stillAsking && movedOn ? 'another_page'
       : undefined;
     isSending = frames.some((frame) => frame.busy || frame.sending);
@@ -224,14 +227,14 @@ async function watchResult(tab, button, before, record, limitMs = RESULT_MS) {
 
   const said = messages.length ? ` The page said: "${messages[0]}"` : '';
   // An error left over from an earlier try says nothing if the page may still be sending.
-  const isRefused = errors.some((error) => !isSending || !oldErrors.includes(error));
+  const isRefused = refused || errors.some((error) => !isSending || !oldErrors.includes(error));
   switch (leaning?.status ?? (isRefused ? 'rejected' : 'unclear')) {
     case 'needs_applicant':
       return { status: 'needs_applicant', message: 'The site is checking that a person is there. Ask the Applicant to deal with it in the tab, then submit again.' };
     case 'code_needed':
       return CODE_NEEDED;
     case 'rejected':
-      return { status: 'rejected', message: `The site didn't accept the application yet. Fix what the form shows, then submit again.${said}` };
+      return { status: 'rejected', message: `The site didn't accept the application, so nothing was sent. Fix what the form shows now, go through any pages that follow, then submit again.${said}` };
     case 'another_page':
       return { status: 'another_page', message: "That wasn't the last page. Fill in this one and carry on." };
     default:
@@ -244,8 +247,8 @@ const CODE_NEEDED = {
   message: "Not sent yet: the site emailed the Applicant a code. Find it in their email, put it in with enter_code, then call submit_application again.",
 };
 
-/** @param {number} tab @param {boolean} maySubmit @param {boolean} [isRetry] @returns {Promise<any>} */
-async function submit(tab, maySubmit, isRetry = false) {
+/** @param {number} tab @param {boolean} maySubmit @param {boolean} [notSent] the Applicant checked, and the employer doesn't have it @param {boolean} [isRetry] @returns {Promise<any>} */
+async function submit(tab, maySubmit, notSent = false, isRetry = false) {
   // Whatever happens, the Applicant may need this tab, and Chrome empties forms it unloads.
   await requireTab(tab);
   await keepLoaded(tab);
@@ -264,6 +267,7 @@ async function submit(tab, maySubmit, isRetry = false) {
   // The site asking for its code means it hasn't taken the application, even if the box came late. That's believed once.
   const hasCode = Boolean(form.login?.some((/** @type {any} */ item) => item.kind === 'code'));
   if (hasCode && (await look(tab)).some((frame) => frame.wantsCode.length)) return finish(tab, CODE_NEEDED);
+  if (notSent && record.sent === 'unclear') record = await updateRecord(tab, { sent: undefined });
   if (record.sent && record.sent !== 'checking' && !(record.sent === 'unclear' && hasCode && !record.codeSent)) {
     return { status: 'unclear', message: "Form already pressed submit in this tab and couldn't tell whether it worked, so it won't press again. Ask the Applicant to check the tab.", form };
   }
@@ -272,7 +276,7 @@ async function submit(tab, maySubmit, isRetry = false) {
   if (button?.disabled && !isRetry) {
     // Pages often turn the button on a moment after the last answer.
     await wait(SMALL_CHANGE_MS);
-    return submit(tab, maySubmit, true);
+    return submit(tab, maySubmit, notSent, true);
   }
   if (!button && record.sent === 'checking') {
     return finish(tab, { status: 'unclear', message: "The site didn't say whether it took the application after its check. Form won't submit it again. Ask the Applicant to look at the tab." });
@@ -315,7 +319,7 @@ async function submit(tab, maySubmit, isRetry = false) {
   const changed = new FormError('page_changed', 'The page changed before Form could submit, so nothing was sent. Read the form again, then retry.');
   // Without knowing how the page looked, an old error could pass for a new one.
   if (!before.length) throw changed;
-  await updateRecord(tab, { sent: 'pressing', ...(hasCode ? { codeSent: true } : {}) });
+  await updateRecord(tab, { sent: 'pressing', ...progressOf(before), ...(hasCode ? { codeSent: true } : {}) });
   const outcome = await press(tab, button, true);
   if (outcome !== 'pressed') {
     await updateRecord(tab, { sent: record.sent });
@@ -335,6 +339,10 @@ async function finish(tab, result) {
   const form = (await ifAnswered(() => readForm(tab), 15_000)) ?? null;
   // The confirmation can arrive just after Form stopped waiting for it.
   if (form?.submitted) return { status: 'submitted', evidence: form.evidence, form };
+  // So can the reason it was refused.
+  if (result.status === 'unclear' && form && !(await recordOf(tab)).sent) {
+    return { status: 'rejected', message: "The site didn't accept the application, so nothing was sent. Fix what the form shows now, go through any pages that follow, then submit again.", form };
+  }
   return { ...result, form };
 }
 
@@ -346,5 +354,5 @@ export const submitCommands = {
   }),
 
   // The Bot can't reach this. The host sends it, after reading Auto-submit itself.
-  'internal.submit': ({ tab, maySubmit }) => inTab(tab, () => submit(tab, maySubmit === true)),
+  'internal.submit': ({ tab, maySubmit, notSent }) => inTab(tab, () => submit(tab, maySubmit === true, notSent === true)),
 };

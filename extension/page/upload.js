@@ -2,7 +2,7 @@
 (() => {
   const form = globalThis.__form;
   if (form.sections.uploads) return;
-  const { clean, visible, inChat, uploadIn, shadowOf, idOf, elementOf, sleep, settle } = form;
+  const { clean, visible, inChat, uploadIn, partIn, shadowOf, idOf, elementOf, sleep, settle } = form;
 
   const GENERIC = /^(attach|upload|browse|choose|select|add|drop|drag|or|and|your?|an?|the|new|files?|documents?|here|from|this|device|computer|manually|enter|click|tap|to|up|max(imum)?|sizes?|accepted|types?|required|pdf|docx?|rtf|txt|odt|\W|\d+ ?[km]b)+$/i;
   const REQUIRED_MARK = /[*✱]\s*$/;
@@ -32,7 +32,36 @@
     element instanceof HTMLInputElement && element.type === 'file';
 
   /** The file input behind an upload: itself, or the one inside it. @param {Element} element */
-  const inputOf = (element) => (isFileInput(element) ? /** @type {HTMLInputElement} */ (element) : uploadIn(element));
+  const inputOf = (element) => (isFileInput(element) ? /** @type {HTMLInputElement} */ (element) : (dropzoneInput(element) ?? uploadIn(element)));
+
+  /**
+   * Dropzone keeps its file input at the end of the page, away from the button that opens it, and
+   * makes a new one after each file. This remembers which button each belongs to.
+   * @type {Map<Element, HTMLInputElement>}
+   */
+  const dropzones = new Map();
+  const DETACHED = 'body > input.dz-hidden-input[type=file]';
+  /** Dropzone's input can outlive the form it was for. */
+  const isDropping = () => [...document.querySelectorAll('.dz-clickable')].some((button) => visible(button));
+  form.isLeftover = (/** @type {Element} */ input) => input.matches(DETACHED) && !isDropping();
+  const matchDropzones = () => {
+    const inputs = /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(DETACHED)]);
+    for (const [button, input] of dropzones) if (!button.isConnected) dropzones.delete(button);
+      else if (!input.isConnected) {
+        const next = inputs.find((other) => ![...dropzones.values()].includes(other));
+        if (next) dropzones.set(button, next);
+      }
+    const free = inputs.filter((input) => ![...dropzones.values()].includes(input));
+    const buttons = [...document.querySelectorAll('.dz-clickable')].filter((button) => !dropzones.has(button) && visible(button) && !button.querySelector('input[type=file]'));
+    // With a different number of each, there's no telling which belongs to which.
+    if (free.length === buttons.length) buttons.forEach((button, index) => dropzones.set(button, free[index]));
+  };
+  /** @param {Element} element */
+  function dropzoneInput(element) {
+    if (!element.matches('.dz-clickable')) return undefined;
+    matchDropzones();
+    return dropzones.get(element);
+  }
 
   // SuccessFactors creates the local file input in a separate source dialog.
   // Its trigger points at a panel inside that dialog, not at the file input.
@@ -49,7 +78,7 @@
 
   /** Other questions, which mark the edge of an upload's own part of the page. */
   const hasOtherFields = (/** @type {Element} */ element) =>
-    [...element.querySelectorAll('input:not([type=file]):not([type=hidden]), select, textarea')].some(visible);
+    [...element.querySelectorAll('input:not([type=file]):not([type=hidden]), select, textarea')].some(visible) || [...element.querySelectorAll('*')].some((other) => partIn(other) && visible(other));
 
   /** The part of the page that belongs to one upload and nothing else. @param {Element} element */
   function areaOf(element) {
@@ -61,6 +90,7 @@
       const parent = area.parentElement;
       if (!parent || parent.matches('form, main, body') || hasOtherFields(parent)) break;
       if ([...parent.querySelectorAll('input[type=file]')].some((input) => input !== element)) break;
+      if ([...parent.querySelectorAll('*')].some((other) => other !== element && !other.contains(element) && uploadIn(other))) break;
       if (zones(parent).some((zone) => zone !== element && !zone.contains(element) && !element.contains(zone))) break;
       area = parent;
     }
@@ -176,6 +206,9 @@
     const linked = new Set(/** @type {Element[]} */ (triggers.map(sapInput).filter(Boolean)));
     const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element) && !linked.has(element) && !inChat(element));
     inputs.push(...triggers);
+    matchDropzones();
+    const detached = [...dropzones.values(), ...(isDropping() ? [] : document.querySelectorAll(DETACHED))];
+    for (const input of detached) if (inputs.includes(input)) inputs.splice(inputs.indexOf(input), 1);
     const around = inputs.filter((element) => !isFileInput(element));
     const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !inChat(zone) && !around.some((element) => zone.contains(element) || element.contains(zone)))];
     const entries = places.map((element) => {

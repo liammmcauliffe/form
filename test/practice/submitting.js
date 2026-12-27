@@ -114,6 +114,16 @@ const ODD = {
     <script>form.onsubmit = async (event) => { event.preventDefault(); await fetch('/send/${job}', { method: 'POST' });
       history.pushState({}, '', '/jobs?Job_Application_ID=5c22'); document.title = 'Congratulations';
       document.querySelector('main').innerHTML = '<label>Keywords here <input></label><div><h2>Create Account</h2><label>Email Address* <input></label><label>Reason <input></label><button>Submit</button></div>'; };</script>`,
+  // Costco's: submitting the review page goes back a step and names what's missing, in plain text. `?wait` makes it slow.
+  returns: (job) => `<main><h1>${job}</h1><div id="app"></div></main><script>
+    let answer = '', told = false; const app = document.querySelector('#app');
+    const review = () => { app.innerHTML = '<p>Step 4 of 4</p><h2>Review your application</h2><button>Submit</button>'; app.querySelector('button').onclick = send; };
+    const ask = () => { app.innerHTML = '<p>Step 3 of 4</p>' + (told ? '<p>What is your work authorization? is not answered.</p>' : '') + '<p><label for="work">What is your work authorization?</label><input id="work"></p><button>Next</button>';
+      work.value = answer; app.querySelector('button').onclick = () => { answer = work.value; review(); }; };
+    const send = async () => { await fetch('/send/${job}', { method: 'POST' });
+      if (answer) { app.innerHTML = '${THANKS}'; return; }
+      setTimeout(() => { told = true; ask(); }, Number(new URLSearchParams(location.search).get('wait') ?? 300)); };
+    ask();</script>`,
   // Says so in a message over the form, which stays.
   over: (job) => `<main><form id="form">${text('name', 'Name')}<button>Submit application</button></form></main>
     <script>form.onsubmit = async (event) => { event.preventDefault(); await fetch('/send/${job}', { method: 'POST' });
@@ -121,6 +131,10 @@ const ODD = {
   // A message over the form that's only about the résumé.
   resume: (job) => `<main><form>${text('name', 'Name')}<button>Submit application</button></form></main><script>
     document.querySelector('input').onchange = () => document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><p>Your resume has been received.</p><button type="button">Close</button></div>');</script>`,
+  // SAP's job page: job alerts beside a menu, or a link, that leads to the application.
+  sapjob: (job) => `<main><h1>${job}</h1><button type="button" aria-haspopup="true" onclick="document.querySelector('#menu').hidden = false">Apply now</button>
+    <div id="menu" hidden><a href="/page/${job}">Start applying</a></div><a href="/page/${job}">Apply now »</a>
+    <form><p><label>Email address <input name="mail"></label></p><p><label>How often <input name="often"></label></p><button type="button">Create alert</button></form></main>`,
   resend: () => `<main><form>${text('name', 'Name')}<button type="button">Resend Account Verification</button> <button type="button">Resend</button></form></main>`,
   popup: (job) => `<main><h1>${job}</h1><button type="button" onclick="window.open('/page/${job}')">Apply now</button></main>`,
   jobpage: (job) => `<main><h1>${job}</h1><p>Thank you for your interest.</p><a href="/page/${job}" target="_blank">Apply for this job</a>

@@ -8,7 +8,7 @@ import { readJson, writeAtomic } from './files.js';
 /** Every setting, with its value until the Applicant chooses otherwise, and what it accepts. */
 const SETTINGS = {
   autoSubmit: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
-  readEmail: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  readEmail: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   passwords: { initial: 'random', accepts: (/** @type {any} */ value) => value === 'random' || value === 'shared' },
 };
 
@@ -16,16 +16,20 @@ const SETTINGS = {
 
 const path = () => join(ensureFormHome(), 'settings.json');
 
+/** Only what the Applicant has chosen, so a default isn't mistaken for a choice. @returns {Partial<Settings>} */
+function readChoices() {
+  // If the choices were saved but can't be read, don't send anything or open an inbox the Applicant might have said no to.
+  const saved = readJson(path()) ?? (existsSync(path()) ? { autoSubmit: false, readEmail: false } : {});
+  for (const name of ['autoSubmit', 'readEmail']) {
+    if (name in saved && typeof saved[name] !== 'boolean') saved[name] = false;
+  }
+  return Object.fromEntries(Object.entries(SETTINGS).filter(([name, { accepts }]) => accepts(saved[name])).map(([name]) => [name, saved[name]]));
+}
+
 /** @returns {Settings} */
 export function readSettings() {
-  // If the choice was saved but can't be read, don't send anything the Applicant might have wanted to check.
-  const saved = readJson(path()) ?? (existsSync(path()) ? { autoSubmit: false } : {});
-  if ('autoSubmit' in saved && typeof saved.autoSubmit !== 'boolean') saved.autoSubmit = false;
-  return /** @type {Settings} */ (
-    Object.fromEntries(
-      Object.entries(SETTINGS).map(([name, { initial, accepts }]) => [name, accepts(saved[name]) ? saved[name] : initial]),
-    )
-  );
+  const initial = Object.fromEntries(Object.entries(SETTINGS).map(([name, setting]) => [name, setting.initial]));
+  return /** @type {Settings} */ ({ ...initial, ...readChoices() });
 }
 
 /** @param {Partial<Settings>} changes @returns {Settings} */
@@ -34,7 +38,6 @@ export function saveSettings(changes) {
     const setting = Object.hasOwn(SETTINGS, name) ? SETTINGS[/** @type {keyof Settings} */ (name)] : undefined;
     if (!setting?.accepts(value)) throw new FormError('bad_setting', `Form can't save that choice for "${name}".`);
   }
-  const next = { ...readSettings(), ...changes };
-  writeAtomic(path(), JSON.stringify(next, null, 2));
-  return next;
+  writeAtomic(path(), JSON.stringify({ ...readChoices(), ...changes }, null, 2));
+  return readSettings();
 }

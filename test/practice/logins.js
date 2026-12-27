@@ -17,6 +17,7 @@ const signUp = (/** @type {URLSearchParams} */ options) => page('Create your acc
   <button type="button" id="peek">Show password</button>
   <label for="again">Confirm password</label><input id="again" type="password">
   ${options.has('full') ? '<label><input id="terms" type="checkbox" required> I agree to the terms</label>' : ''}
+  ${options.get('rules')?.startsWith('sap') ? `<ul><li>Password must be at least 8 characters long.</li><li>Password must not be longer than ${options.get('rules') === 'sap' ? '18<br>characters' : 'eighteen characters'}.</li></ul>` : ''}
   <p id="error" role="alert"></p>
   <a href="#google">Sign up with Google</a>
   <button id="go">Create account</button>
@@ -186,6 +187,8 @@ export async function startLogins() {
         if (accounts.has(key)) return reply({ error: 'An account with this email already exists.' });
         const rules = searchParams.get('rules');
         if (rules === 'short' && !/^[A-Za-z0-9]{8,12}$/.test(password)) return reply({ error: 'Your password must be 8 to 12 characters, letters and numbers only.' });
+        // SAP doesn't say what's wrong with it.
+        if (rules?.startsWith('sap') && password.length > 18) return reply({ error: 'Invalid password' });
         if (rules === 'never') return reply({ error: `Your password is too weak: ${searchParams.has('echo') ? password : 'choose another'}` });
         accounts.set(key, password);
         return reply({ next: searchParams.has('code') ? `/code/hop?${new URLSearchParams({ then: next })}` : next });
