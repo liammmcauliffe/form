@@ -67,7 +67,55 @@ n.oninput = check; f.onchange = check; file.onchange = () => { shown.innerHTML =
 go.onclick = () => { document.querySelector('main').innerHTML = '<h1>Thank you for applying</h1>'; };</script>`;
 
 /** @type {Record<string, string>} */
-const pages = { '/oracle': oracle, '/disney': disney, '/terms': terms, '/last': last, '/posting': posting, '/chatform': chatForm, '/pay': pay, '/papers': papers, '/silent': silent };
+const pages = {
+  '/texting': HEAD + '<div><label>Phone Number<input type=tel aria-describedby=terms></label><p id=terms>By providing your phone number you agree to receive informational text messages.</p></div>',
+  '/sites/CX/job/12': HEAD + '<input type=file hidden aria-label="Skip to main content"><button>Apply Now</button>',
+  '/posting-path': HEAD.replace('Apply', '/posting-path') + '<h1>Sales Internship</h1><input aria-label="Name">',
+  '/posting-links': HEAD + '<div id=searchresults><a href="/job/123">Software Intern</a></div><a href="/forgot">Forgot Username or Password?</a><input aria-label="Name">',
+  '/after-login': HEAD.replace('Apply', 'Sign In - Example') + '<h2>My Information</h2><input aria-label="Name"><section><h2>Education</h2><p>Saved College</p><button type=button>Add</button></section>',
+  '/noresume': HEAD + '<h1>Select Your Resume</h1><input type=file><button type=button>Without Resume</button>',
+  '/linked-policy': HEAD + '<section><label><input type=checkbox>I accept</label><p>Privacy at Example. <a href="/privacy">Privacy notice</a></p></section>',
+  '/styled': HEAD + `<fieldset><legend>Fall school year *</legend>
+    <label><input type=radio name=year value=""><span role=radio></span>Junior</label>
+    <label><input type=radio name=year value=""><span role=radio></span>Senior</label></fieldset>
+    <fieldset><legend>Choose colors</legend>
+    <label><input type=checkbox name=color><span role=checkbox></span>Red</label>
+    <label><input type=checkbox name=color><span role=checkbox></span>Blue</label></fieldset>
+    <label><input type=checkbox>Show password</label>`,
+  '/question-receipt': HEAD + `<main><label>Name<input oninput="document.querySelector('dialog').open=true"></label>
+    <button>Submit application</button><dialog><label>Are you subject to an agreement affecting the position you've applied for?<input required></label>
+    <button>Save and Continue</button></dialog></main>`,
+  '/sign-name': HEAD + '<main><label>Full Name<input></label><section><h2>E-Signature</h2><h3>Privacy Notice</h3><p>Read the following terms.</p><label>Full Name<input required></label></section></main>',
+  '/missing-job': HEAD + "<h1>The page you are looking for doesn't exist.</h1>",
+  '/standalone-policy': HEAD + '<main><h1>Privacy Agreement</h1><p>We retain your details.</p><button>I Accept</button><button>I Decline</button></main>',
+  '/documents': HEAD + '<main><section><h3>Resume/CV</h3><p>Upload a file (5MB max) *</p><input type=file></section>' +
+    '<section><input type=file name="attachment_upload"></section>'.repeat(3) + '</main>',
+  '/contact': HEAD + '<div role="combobox"><label>Country code<select><option>+1</option></select></label><input type="tel" required autocomplete="one-time-code" placeholder="Phone Number"></div><input type="text" disabled aria-label="Verification code">',
+  '/interested': HEAD + '<script type="application/ld+json">{"@type":"JobPosting"}</script><button>I’m interested</button>',
+  '/overlays': HEAD + `<main><div><label>Email<input type=email></label>This is how we'll communicate with you.</div>
+    <section><label><input type=checkbox checked>I agree with the <a href="/privacy-notice">terms and conditions</a></label></section>
+    <section><label><input type=checkbox>I consent to the Privacy Policy</label></section>
+    <div role="dialog"><p>Not ready to apply today?</p><button class="modal-close">×</button></div>
+    <div role="dialog"><p>Your cookie choices</p><button>ACCEPT ALL</button><button>REJECT ALL NON-ESSENTIAL COOKIES</button></div></main>`,
+  '/policy': HEAD + '<label>Email<input type=email></label><a href="#" aria-required="true">Terms of Use</a><div role="dialog"><h2>Data Privacy Consent Statement</h2><p>We store your details for one year.</p><button>Accept</button></div>',
+  '/notice': HEAD + '<button onclick="setTimeout(() => document.querySelector(&quot;dialog&quot;).showModal(), 550)">Apply Now</button><dialog><h2>Privacy Agreement</h2><button>I ACCEPT</button></dialog>',
+  '/decisions': HEAD + '<div id="cookieBanner"><button>Accept All Cookies</button><button>Reject All</button><button>Cookies Settings</button></div><div role="dialog"><h2>Privacy Policy</h2><p>We store your application.</p><button>Agree</button><a href="/decline">Disagree</a></div><input aria-label="Name">',
+  '/repeated': HEAD + '<section><label><input name="work" type="checkbox" checked>I currently work here</label></section><section><label><input name="work" type="checkbox">I currently work here</label></section><div class="date-picker"><label>Start date<input role="combobox" value="12/27/2026"></label></div>',
+  '/job/lazy': HEAD + '<main style="height:300vh"><button>English</button></main><script>onscroll=()=>{if(scrollY) document.querySelector("button").textContent="Apply Now"}</script>',
+  '/careers/job/123': HEAD + '<a href="/careers/apply">Apply Now</a><input type=file hidden><button>Apply Now</button>',
+  '/closed': HEAD + '<p>The job is no longer available.</p><button>Sign In</button>',
+  '/outage': HEAD + '<h1>Error 503: Service Unavailable</h1>',
+  '/delayed': HEAD + '<button onclick="this.remove();setTimeout(() => document.body.append(document.createElement(&quot;input&quot;)),1200)">Apply Now</button>',
+  '/privacy': HEAD + `<main><div><label>Password<input type=password></label><label>Verify New Password<input type=password></label></div>
+    <section><p>Consent is required to apply. See the Job Applicant Privacy Notice.</p>
+    <label><input type=checkbox>Yes, I have read and consent to the terms and conditions</label></section>
+    <fieldset><legend>Do you consent to AI analysis of your application?</legend><span>*</span><label><input name=ai type=radio>Yes</label><label><input name=ai type=radio>No</label></fieldset>
+    <section><h3>Resume/CV Only <span>*</span></h3><div>67.39 KB</div><input type=file></section>
+    <section><h2>Education</h2><button>Add</button></section></main>`,
+  '/extras': HEAD + `<main><div class="chatbot-widget"><textarea></textarea><button>Send</button></div>
+    <div class="job-search-filters"><input placeholder="Location"></div>
+    <button>Apply Now</button><button>Next similar jobs</button><button>Add to cart</button>
+    <button>Still thinking about applying? Join our talent community</button></main>`, '/oracle': oracle, '/disney': disney, '/terms': terms, '/last': last, '/posting': posting, '/chatform': chatForm, '/pay': pay, '/papers': papers, '/silent': silent };
 const server = createServer((request, response) => {
   response.setHeader('content-type', 'text/html');
   response.end(pages[request.url ?? ''] ?? '');
@@ -201,4 +249,159 @@ test('a file name the page cuts short still counts as the file', async () => {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('job interest starts an application and the phone beside its country code is editable', async () => {
+  const listing = await open('/interested');
+  assert.equal(button(listing, 'I’m interested').kind, 'start');
+  const page = await open('/contact');
+  assert.equal(page.login, undefined);
+  assert.equal(field(page, 'Phone Number').type, 'text');
+  assert.equal(field(page, 'Phone Number').required, true);
+  assert.equal((await fill(page, 'Phone Number', '3125550100')).results[0].status, 'filled');
+});
+
+test('overlays expose dismissal and policy links, and only initially checked consent warns', async () => {
+  const page = await open('/overlays');
+  const terms = page.fields.find((/** @type {any} */ item) => item.label.startsWith('I agree'));
+  assert.equal(terms.privacy, true);
+  assert.match(terms.warning, /Already checked/);
+  assert.doesNotMatch(terms.description, /communicate/);
+  for (const label of ['Close dialog', 'ACCEPT ALL', 'REJECT ALL NON-ESSENTIAL COOKIES', 'terms and conditions'])
+    assert.equal(button(page, label)?.kind, 'other', label);
+  const later = await fill(page, 'I consent to the Privacy Policy', true);
+  assert.equal(field(later, 'I consent to the Privacy Policy').warning, undefined);
+});
+
+test('a required terms link and the privacy consent statement are readable', async () => {
+  const page = await open('/policy');
+  assert.equal(button(page, 'Terms of Use').required, true);
+  assert.equal(button(page, 'Accept').privacy, true);
+  assert.match(button(page, 'Accept').description, /one year/);
+});
+
+test('an agreement that opens after Apply exposes its text and privacy flag', async () => {
+  const page = await open('/notice');
+  const reply = await form.call('press_button', { tab: page.tab, button: button(page, 'Apply Now').id });
+  assert.equal(button(reply.form, 'I ACCEPT').privacy, true);
+  assert.match(button(reply.form, 'I ACCEPT').description, /Privacy Agreement/);
+});
+
+test('privacy decisions have context and both cookie choices are exposed', async () => {
+  const page = await open('/decisions');
+  for (const label of ['Accept All Cookies', 'Reject All', 'Cookies Settings']) assert.equal(button(page, label).kind, 'other');
+  for (const label of ['Agree', 'Disagree']) {
+    assert.equal(button(page, label).privacy, true);
+    assert.match(button(page, label).description, /store your application/);
+  }
+});
+
+test('repeated employment questions remain independent and calendar defaults are visible', async () => {
+  const page = await open('/repeated');
+  assert.deepEqual(page.fields.map((/** @type {any} */ item) => [item.type, item.value]), [['checkbox', true], ['checkbox', false], ['date', '2026-12-27']]);
+  assert.notEqual(page.fields[0].id, page.fields[1].id);
+});
+
+test('lazy job pages reveal Apply and a hidden job matcher is not an application', async () => {
+  const lazy = await open('/job/lazy');
+  assert.equal(button(lazy, 'Apply Now').kind, 'start');
+  const matcher = await open('/careers/job/123');
+  assert.equal(matcher.uploads, undefined);
+  assert.deepEqual(matcher.buttons.map((/** @type {any} */ item) => item.kind), ['start', 'start']);
+});
+
+test('closed postings and outages carry the visible reason', async () => {
+  assert.equal((await open('/closed')).pageProblem, 'The job is no longer available.');
+  assert.equal((await open('/outage')).pageProblem, 'Error 503: Service Unavailable');
+});
+
+test('consent has local context, required groups and uploads keep their markers', async () => {
+  const page = await open('/privacy');
+  const [terms, ai] = page.fields;
+  assert.equal(terms.privacy, true, JSON.stringify(page.fields));
+  assert.equal(terms.required, true);
+  assert.doesNotMatch(terms.description, /password/i);
+  assert.equal(ai.privacy, true);
+  assert.equal(ai.required, true);
+  assert.equal(page.uploads[0].label, 'Resume/CV Only');
+  assert.equal(page.uploads[0].required, true);
+  assert.equal(button(page, 'Add Education').kind, 'add');
+  const reply = await form.call('autofill', { tab: page.tab });
+  assert.equal(reply.filled.length, 0);
+  assert.deepEqual(reply.results.map((/** @type {any} */ result) => result.status), ['unanswered', 'unanswered']);
+});
+
+test('job-page widgets do not turn Apply into submission or offer alternate navigation', async () => {
+  const page = await open('/extras');
+  assert.deepEqual(page.fields, []);
+  assert.deepEqual(page.buttons.map((/** @type {any} */ item) => item.kind), ['start', 'other', 'other', 'other']);
+});
+
+test('a delayed application replaces the empty transition', async () => {
+  const page = await open('/delayed');
+  const reply = await form.call('press_button', { tab: page.tab, button: button(page, 'Apply Now').id });
+  assert.equal(reply.form.fields.length, 1);
+});
+
+test('only the name in the E-Signature section is an agreement', async () => {
+  const page = await open('/sign-name');
+  assert.equal(page.fields[0].agreement, undefined);
+  assert.equal(page.fields[1].agreement, true, JSON.stringify(page.fields));
+  assert.match(page.fields[1].description, /^E-Signature: Privacy Notice/);
+});
+
+test('standalone privacy actions show the notice and missing postings explain why', async () => {
+  const page = await open('/standalone-policy');
+  for (const label of ['I Accept', 'I Decline']) {
+    assert.equal(button(page, label).privacy, true);
+    assert.match(button(page, label).description, /retain your details/);
+  }
+  assert.equal((await open('/missing-job')).pageProblem, "The page you are looking for doesn't exist.");
+});
+
+test('a required file prompt and duplicate attachment names stay distinct', async () => {
+  const page = await open('/documents');
+  assert.equal(page.uploads[0].required, true);
+  assert.deepEqual(page.uploads.map((/** @type {any} */ upload) => upload.label),
+    ['Resume/CV', 'attachment upload (1)', 'attachment upload (2)', 'attachment upload (3)']);
+});
+
+test('a question about the position you have applied for is not a submission receipt', async () => {
+  const page = await open('/question-receipt');
+  const result = await fill(page, 'Name', 'Ada');
+  assert.equal(result.form.submitted, undefined);
+  const read = await form.call('read_form', { tab: page.tab });
+  assert.ok(read.fields.some((/** @type {any} */ item) => item.label.includes('position')));
+  assert.equal(read.submitted, undefined);
+});
+
+test('styled radios and checkboxes expose one named choice and one selected value', async () => {
+  const page = await open('/styled');
+  assert.deepEqual(page.fields.map((/** @type {any} */ item) => item.options), [['Junior', 'Senior'], ['Red', 'Blue']]);
+  const reply = await form.call('fill_form', { tab: page.tab, answers: [
+    { field: page.fields[0].id, value: 'Senior' }, { field: page.fields[1].id, value: ['Blue'] },
+  ] });
+  assert.deepEqual(reply.form.fields.map((/** @type {any} */ item) => item.value), ['Senior', ['Blue']]);
+});
+
+test('implicit phone consent and expanded notices remain visible before autofill', async () => {
+  const page = await open('/texting');
+  assert.equal(page.fields[0].privacy, true);
+  const terms = (await open('/linked-policy')).fields[0];
+  assert.equal(terms.privacy, true);
+  assert.ok(terms.description.includes(url + '/privacy'), terms.description);
+  assert.equal(button(await open('/noresume'), 'Without Resume').kind, 'start');
+});
+
+test('job search links, hidden posting uploads and stale login titles', async () => {
+  assert.equal((await open('/posting-path')).title, 'Sales Internship');
+  const links = await open('/posting-links');
+  assert.ok(button(links, 'Software Intern'));
+  assert.equal(button(links, 'Forgot Username or Password?').kind, 'sign_in');
+  const posting = await open('/sites/CX/job/12');
+  assert.equal(posting.uploads?.length ?? 0, 0);
+  assert.equal(button(posting, 'Apply Now').kind, 'start');
+  const info = await open('/after-login');
+  assert.equal(info.title, 'My Information');
+  assert.equal(button(info, 'Add Education').emptySection, undefined);
 });

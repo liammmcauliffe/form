@@ -4,7 +4,7 @@ import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
 import { evidenceIn, progressOf, proofIn, recordOf, refusalIn, updateRecord } from '../shared/submission.js';
 import { newestTabFrom, notePress, requireTab, waitForLoad } from '../shared/tabs.js';
-import { readForm, splitId } from './applications.js';
+import { readForm, readNewForm, splitId } from './applications.js';
 import { clearHandoff, keepLoaded, readChecks } from './handoffs.js';
 
 const PAGE_ANSWER_MS = 5000;
@@ -46,7 +46,7 @@ async function press(tab, button, maySend) {
 }
 
 const shape = (/** @type {any[]} */ frames) =>
-  JSON.stringify(frames.map(({ frame, loadedAt, address, questions, errors, headings, isApplication }) => [frame, loadedAt, address, questions, errors, headings, isApplication]));
+  JSON.stringify(frames.map(({ frame, loadedAt, address, questions, errors, headings, menu, isApplication }) => [frame, loadedAt, address, questions, errors, headings, menu, isApplication]));
 
 /** Waits for a press to change the page or open another. @param {number} tab @param {any[]} before @param {number | undefined} oldTab @param {number} limitMs */
 async function waitForChange(tab, before, oldTab, limitMs) {
@@ -110,7 +110,7 @@ async function pressButton(tab, id) {
     // Workday's Apply opens a popup of ways to apply. For someone signed in, it can come to nothing.
     const now = await readForm(tab);
     const starts = (/** @type {any} */ { buttons }) => buttons.filter((/** @type {any} */ { kind }) => kind === 'start').length;
-    const address = now.url === form.url && starts(now) === starts(form) ? (await callPage(tab, 'applyAddress', [], 0))[0]?.result : null;
+    const address = now.url === form.url && starts(now) === starts(form) ? (await callPage(tab, 'applyAddress', [splitId(button.id)?.local], 0))[0]?.result : null;
     if (address) {
       const job = await look(tab);
       await chrome.tabs.update(tab, { url: address });
@@ -119,7 +119,12 @@ async function pressButton(tab, id) {
       return { status: 'pressed', form: await readForm(tab) };
     }
   }
-  const now = await readForm(tab);
+  let now = await readForm(tab);
+  if (movesOn && changed && !now.fields.length && !now.login?.length && !now.submitted &&
+      !now.buttons.some((/** @type {any} */ item) => ['start', 'submit', 'sign_in'].includes(item.kind)) &&
+      (now.loading || !now.buttons.length || now.uploads?.some((/** @type {any} */ upload) => upload.label === 'File upload') || /\/applyManually\b/i.test(now.url))) {
+    now = await readNewForm(tab);
+  }
   const held = button.kind === 'next' ? heldBy(form, now, before, await look(tab)) : [];
   if (held.length) {
     return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.`, form: now };

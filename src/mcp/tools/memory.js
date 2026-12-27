@@ -37,7 +37,7 @@ export const memoryTools = [
     name: 'save_fact',
     title: 'Save a fact',
     description:
-      "Saves one lasting fact about the Applicant so they're never asked again. Save every new answer they give you. Check get_memory first and reuse the key of any fact, saved or missing, that means the same thing; make a new key only when nothing matches. Save what is true about the Applicant in general, not an answer written for one job. Never save a signature, initials, agreement decision or attestation, and never reuse one for another job. Visa status, salary, criminal history and demographics are saved only when the Applicant told you the answer themselves. Works even when Chrome is closed.",
+      "Saves one lasting fact about the Applicant so they're never asked again. Save every new answer they give you. For work history use work_1_company, work_1_title, work_1_start_date, work_1_end_date, work_1_description and work_1_current (Yes or No), then work_2_company and so on in résumé order. Use ISO dates at the precision provided. Check get_memory first and reuse the key of any fact, saved or missing, that means the same thing; make a new key only when nothing matches. Save what is true about the Applicant in general, not an answer written for one job. Never save a signature, initials, agreement decision or attestation, and never reuse one for another job. Visa status, salary, criminal history and demographics are saved only when the Applicant told you the answer themselves. Works even when Chrome is closed.",
     input: {
       key: z.string().describe('The key from get_memory, or a new short one such as "security_clearance"'),
       question: z.string().describe('The question this answers, in general words that would fit any employer'),

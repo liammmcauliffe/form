@@ -11,6 +11,7 @@ const cities = Array.from({ length: 80 }, (_, index) => `City ${index + 1}`);
 /** @type {Record<string, import('./practice/lists.js').Prompt>} */
 const pages = {
   plain: {},
+  careers: { tree: { 'Career Websites': ['Corporate Website', 'Other'], 'Employee Referral': [] } },
   answered: { chosen: ['Glassdoor'] },
   several: { several: true, chosen: ['Glassdoor'] },
   silent: { nothing: 'blank' },
@@ -176,4 +177,12 @@ test('a long list is read to the end, though only a few rows are on the page', a
   assert.deepEqual((await search('City')).options, cities);
   assert.deepEqual((await fill('City 57')).holds, ['City 57']);
   assert.deepEqual((await fill('Mars')).holds, ['Mars']);
+});
+
+test('autofill resolves the saved referral group to a unique company website', async () => {
+  await form.call('save_fact', { key: 'heard_about', question: QUESTION, value: 'Company career websites', source: 'applicant' });
+  const { page } = await open('careers');
+  const result = await form.call('autofill', { tab: page.tab });
+  assert.deepEqual(result.results, []);
+  assert.deepEqual([result.filled[0].value].flat(), ['Corporate Website']);
 });

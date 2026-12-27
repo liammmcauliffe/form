@@ -1,4 +1,5 @@
 /** The last stop before anything reaches the Bot. */
+import { loginSite } from '../../extension/shared/login-site.js';
 import { FormError } from '../../extension/shared/peer.js';
 import { findLogin } from '../store/logins.js';
 
@@ -31,7 +32,8 @@ function hideAll(value) {
 function addSaved(result) {
   for (const form of [result, result?.form]) {
     if (!Array.isArray(form?.login) || !URL.canParse(form.url)) continue;
-    const login = findLogin(new URL(form.url).origin);
+    const site = loginSite(form.url);
+    const login = site ? findLogin(site) : undefined;
     const saved = Boolean(login?.worked || login?.status === 'created');
     for (const item of form.login) if (item.kind !== 'code') item.saved = saved;
   }

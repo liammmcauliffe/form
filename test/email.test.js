@@ -120,6 +120,16 @@ test('a message that is cut short is opened, read and closed, and only links to 
   assert.equal(link.url, 'https://acme.myworkdayjobs.com/verify?token=1');
 });
 
+test('an unreadable replacement code prevents returning an older one', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/1' });
+  bodies.c3 = '<p>See the attached image</p>';
+  inbox = [
+    entry({ id: 'c3', from: 'jobs@acme.com', subject: 'Confirm your identity' }),
+    entry({ id: 'c4', from: 'jobs@acme.com', subject: 'Your code is 123456', minutes: 2 }),
+  ];
+  assert.equal((await form.call('check_email', { tab })).status, 'nothing_yet');
+});
+
 test('Form says when Gmail is signed out', async () => {
   signedIn = false;
   assert.equal((await form.call('check_email')).status, 'not_signed_in');
@@ -161,6 +171,11 @@ test('codes, senders and links are recognised', () => {
   assert.equal(isFromSite(from('x@google.com'), 'https://jobs.lever.co/acme/1'), false);
   assert.equal(isFromSite(from('x@notgreenhouse.io'), 'https://acme.com'), false);
 
+  assert.equal(isFromSite(from('moog@myworkday.com'), 'https://pulte.wd1.myworkdayjobs.com/job/1'), false);
+  assert.equal(isFromSite(from('moog@myworkday.com'), 'https://moog.wd1.myworkdayjobs.com/job/1'), true);
+  assert.equal(isFromSite(from('moog@myworkday.com'), 'https://bdo.fa.oraclecloud.com/sites/CX/job/2/apply/email'), false);
+  assert.equal(isFromSite(from('alerts@adp.com'), 'https://boards.greenhouse.io/one'), false);
+  assert.equal(findCode('Confirm your identity. Enter the following number: 023412.'), '023412');
   const [message] = readFeed(feedOf('a@b.c', [entry({ id: 'f0', from: 'A@B.com', subject: 'Tom &amp; Jo&#39;s', minutes: 0 })]));
   assert.deepEqual([message.id, message.from, message.subject], ['f0', 'a@b.com', "Tom & Jo's"]);
   assert.equal(messagesFor([message], 'https://b.com').length, 1);

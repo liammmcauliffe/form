@@ -1,4 +1,5 @@
 /** Creates accounts and signs in. The host chooses the password; the Bot only hears how it went. */
+import { loginSite } from '../../../extension/shared/login-site.js';
 import { listFacts } from '../../store/facts.js';
 import {
   findLogin, listLogins, loginPassword, removeLogin, saveLogin, saveSharedPassword, setLoginStatus, sharedPassword,
@@ -122,8 +123,10 @@ async function signIn({ tab, mode }, extension) {
   }
   if (target.missing.length) return fieldsNeeded(target.missing);
 
-  return takeTurns(origin, async () => {
-    const chosen = await chooseLogin(origin, target, mode);
+  const site = loginSite(target.url);
+  if (!site) return needsApplicant('This shared login page does not identify the employer. Sign in on the page so Form does not reuse another employer’s login.');
+  return takeTurns(site, async () => {
+    const chosen = await chooseLogin(site, target, mode);
     if ('status' in chosen) return chosen;
     let { login, password } = chosen;
     const { isNew } = chosen;
@@ -132,6 +135,7 @@ async function signIn({ tab, mode }, extension) {
     let reloaded = false;
 
     for (let step = 0; step < 5; step++) {
+      if (loginSite(target.url) !== site) break;
       keepFromBot(password);
       /** @type {any} */
       let outcome;
@@ -292,7 +296,7 @@ export const loginMethods = {
 
   /** Opens a link from an email, but only on a site where Form has made a login. Anyone can send an email. */
   async 'login.confirm'({ url }, { extension }) {
-    const origin = URL.canParse(url) ? new URL(url).origin : '';
+    const origin = URL.canParse(url) ? loginSite(url) ?? '' : '';
     if (!listLogins().some((login) => login.origin === origin) || !isPrivate(origin)) {
       return { status: 'not_opened', message: "That link doesn't go to a site where Form made an account, so Form didn't open it. Check that it's the newest email from the employer's site. If it is, set the job aside and ask the Applicant to open it." };
     }

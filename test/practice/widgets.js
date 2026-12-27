@@ -29,6 +29,10 @@ make('spl-autocomplete', (host, root) => {
   root.innerHTML = '<div><spl-internal-form-field><div role="status" aria-live="polite"></div><spl-dropdown><div slot="trigger"><spl-input data-list="yes" required' + (host.hasAttribute('label') ? ' label="' + host.getAttribute('label') + '"' : '') + '><slot name="label-content" slot="label-content"></slot></spl-input></div><div slot="menu" id="menu" role="listbox"></div></spl-dropdown></spl-internal-form-field></div>';
   const menu = root.querySelector('#menu');
   const input = root.querySelector('spl-input').shadowRoot.querySelector('input');
+  if (host.hasAttribute('complaint')) {
+    const error = document.createElement('div');
+    error.slot = 'error-msg'; error.textContent = 'City is required'; root.append(error);
+  }
   const remote = host.hasAttribute('remote');
   const all = JSON.parse(host.dataset.options);
   let chosen = '';
@@ -45,13 +49,16 @@ make('spl-autocomplete', (host, root) => {
     if (!options.length) menu.innerHTML = '<div>No results</div>';
   };
   input.onclick = () => { if (!remote) show(all); };
-  input.oninput = () => {
+  if (host.hasAttribute('remote')) input.setAttribute('aria-invalid', 'true');
+  host.addEventListener('input', () => {
     const query = input.value.toLowerCase();
     setTimeout(() => { if (query && input.value.toLowerCase() === query) show(all.filter((text) => text.toLowerCase().includes(query))); }, remote ? 400 : 50);
-  };
+  });
   input.onkeydown = (event) => { if (event.key === 'Escape') close(); };
   // Only what was chosen from the list is kept.
-  input.onblur = () => setTimeout(() => { input.value = chosen; close(); }, 20);
+  input.onblur = () => setTimeout(() => {
+    input.value = chosen; input.setAttribute('aria-invalid', String(!chosen)); close();
+  }, 20);
 });
 make('sr-screening-questions-form', (_, root) => { root.append(document.querySelector('#questions').content.cloneNode(true)); });
 make('spl-dropzone', (host, root) => {
@@ -75,7 +82,7 @@ export const screeningPage = `<!doctype html><meta charset="utf-8"><title>Prelim
 
 export const easyApplyPage = `<!doctype html><meta charset="utf-8"><title>Easy Apply</title><main><oc-oneclick-form>
 <oc-easy-apply><div class="form-section"><h3>Easy Apply</h3><spl-form-field><spl-dropzone></spl-dropzone></spl-form-field></div></oc-easy-apply>
-<oc-personal-information><div class="form-section"><spl-input required label="First name"></spl-input><div>${pick('City', ['Austin, TX, United States', 'Boston, MA, United States'], 'label="City" remote')}</div></div></oc-personal-information>
+<oc-personal-information><div class="form-section"><spl-input required label="First name"></spl-input><div>${pick('City', ['Austin, TX, United States', 'Boston, MA, United States', 'Gainesville, FL, US', 'Gainesville, GA, US'], 'label="City" remote')}</div></div></oc-personal-information>
 <oc-resume-upload><div class="form-section"><spl-typography-title>Resume *</spl-typography-title><spl-form-field><spl-dropzone></spl-dropzone></spl-form-field></div></oc-resume-upload>
 </oc-oneclick-form><button type="button">Next</button></main>${SPL}`;
 

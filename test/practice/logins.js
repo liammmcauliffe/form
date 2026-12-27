@@ -57,7 +57,10 @@ const draw = (creating) => {
     else $('app').innerHTML = '<h2>My Information</h2><label for="n">Given name</label><input id="n">';
   };
 };
-draw(false);`);
+if (location.search === '?choose') {
+  $('app').innerHTML = '<button id="emailWay">Sign in with Email</button>';
+  $('emailWay').onclick = () => setTimeout(() => draw(false), 750);
+} else draw(false);`);
 
 /** Workday as it is: a layer covers the real button, which does nothing by itself. `?stubborn` ignores presses that don't come from a mouse, and `?missed` ignores every press until the page is loaded again. */
 const guarded = page('Careers at Practice Co', `<button type="button" id="header">Sign In</button><div id="app"></div>
@@ -206,6 +209,7 @@ export async function startLogins() {
     else if (pathname === '/switcher') show(switcher);
     else if (pathname === '/guarded') show(guarded);
     else if (pathname === '/steps') show(emailFirst);
+    else if (pathname === '/code/passcode') show(oneCode.replace('<label for="otp">Verification code</label><input id="otp" autocomplete="one-time-code">', '<span>Passcode</span><input id="entry">').replaceAll("$('otp')", "$('entry')"));
     else if (pathname === '/code/one') show(oneCode);
     else if (pathname.startsWith('/code/')) show(splitCode(pathname.slice(6)));
     else if (pathname === '/greenhouse') show(application);

@@ -1,8 +1,9 @@
 /** Finds an emailed code or link in the Applicant's Gmail, unless they've turned that off. */
+import { loginSite } from '../../../extension/shared/login-site.js';
 import { listFacts } from '../../store/facts.js';
 import { listLogins } from '../../store/logins.js';
 import { readSettings } from '../../store/settings.js';
-import { findCode, messagesFor, readFeed, realLink } from '../email.js';
+import { findCode, isFromSite, messagesFor, readFeed, realLink } from '../email.js';
 
 /** @type {import('./index.js').HostMethods} */
 export const emailMethods = {
@@ -24,12 +25,19 @@ export const emailMethods = {
       if (code) return { status: 'code', code, ...found, message: 'Enter this with enter_code.' };
 
       const body = await extension('internal.email.open', { account: inbox.account, id: message.id });
-      if (!body) continue;
+      // A reissued code can invalidate every earlier message.
+      const verification = /\b(?:verification code|security code|passcode|one.time (?:code|password)|(?:confirm|verify) your identity)\b/i.test(message.subject);
+      if (!body) {
+        if (verification) break;
+        continue;
+      }
       const inside = findCode(body.text);
       if (inside) return { status: 'code', code: inside, ...found, message: 'Enter this with enter_code.' };
-      const link = body.links.map(realLink).find((/** @type {string} */ url) => URL.canParse(url) && origins.has(new URL(url).origin)
+      const link = body.links.map(realLink).find((/** @type {string} */ url) => URL.canParse(url) && origins.has(loginSite(url) ?? '')
+        && isFromSite(message, url)
         && /verif|confirm|activat|validat|token|regist/i.test(url));
       if (link) return { status: 'link', url: link, ...found, message: 'Give this whole link to confirm_account.' };
+      if (verification) break;
     }
     return { status: 'nothing_yet', message: 'No new unread message from this site has a code or a confirmation link. Wait 20 seconds and check again, for up to two minutes.' };
   },

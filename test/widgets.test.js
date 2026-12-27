@@ -12,7 +12,35 @@ let form;
 /** @type {import('node:http').Server} */
 let server;
 let url = '';
-const PAGES = /** @type {Record<string, string>} */ ({ '/screening': screeningPage, '/easy': easyApplyPage, '/popup': popupPage, '/dropzone': dropzonePage });
+const experience = `<!doctype html><meta charset="utf-8"><main>
+  <spl-input label="Title" required></spl-input><spl-input label="Company"></spl-input>
+  <spl-input label="Description"></spl-input>
+  <spl-date-picker label="From" precision="month"></spl-date-picker>
+  <label>To<input placeholder="MM/YYYY" value="05/2026"></label>
+  <label>Full date<input placeholder="MM/DD/YYYY" value="2026-05-21"></label>
+  <section><p>I agree to electronic paystubs and at-will employment.</p>
+    <label>Acknowledgement<select required><option value="">Choose</option><option>I Understand</option></select></label>
+  </section></main><script>
+  customElements.define('spl-input', class extends HTMLElement {
+    connectedCallback() {
+      this.style.display = 'block';
+      const root = this.attachShadow({mode:'open'});
+      if (this.getAttribute('label') === 'Description') {
+        root.innerHTML = '<textarea></textarea><div class="validation-error"></div>';
+        root.querySelector('textarea').oninput = e => root.querySelector('div').textContent = e.target.value.includes(',') ? 'The field cannot contain following characters: ,' : '';
+      } else root.innerHTML = '<input role="combobox" aria-autocomplete="both">';
+    }
+  });
+  customElements.define('spl-date-picker', class extends HTMLElement {
+    connectedCallback() {
+      this.style.display = 'block';
+      const root = this.attachShadow({mode:'open'});
+      root.innerHTML = '<input type="text" value="2026-01-01">';
+      root.querySelector('input').onchange = e => {if (e.target.value.length === 7) e.target.value += '-01';};
+    }
+  });
+  </script>`;
+const PAGES = /** @type {Record<string, string>} */ ({ '/ApplicationMethods': '<button>From Device</button><span>Copy &amp; Paste</span><input type=file hidden><button>Without Resume</button>', '/experience': experience, '/screening': screeningPage, '/easy': easyApplyPage, '/complaint': easyApplyPage.replace('label="City" remote', 'label="City" remote complaint'), '/popup': popupPage, '/dropzone': dropzonePage });
 
 before(async () => {
   server = createServer((request, response) => {
@@ -36,6 +64,32 @@ const open = (/** @type {string} */ path) => form.call('open_application', { url
 const fill = (/** @type {any} */ page, /** @type {Record<string, any>} */ answers) =>
   form.call('fill_form', { tab: page.tab, answers: Object.entries(answers).map(([label, value]) => ({ field: field(page, label).id, value })) });
 const statuses = (/** @type {any} */ { results }) => results.map((/** @type {any} */ { status, message }) => (message ? `${status}: ${message}` : status));
+
+test('a file selection alone does not confirm an application method upload', async () => {
+  const page = await open('/ApplicationMethods');
+  assert.equal(page.uploads[0].label, 'Resume from device');
+  assert.deepEqual(page.buttons.map((/** @type {any} */ button) => button.kind), ['other', 'start']);
+  const result = await form.call('attach_resume', { tab: page.tab, field: page.uploads[0].id });
+  assert.equal(result.status, 'not_confirmed');
+});
+
+test('experience fields preserve ISO dates, distinguish months and surface custom validation', async () => {
+  const page = await open('/experience');
+  assert.equal(field(page, 'Title').required, true);
+  assert.equal(field(page, 'Company').type, 'text');
+  assert.equal(field(page, 'From').value, '2026-01');
+  assert.equal(field(page, 'To').value, '2026-05');
+  assert.match(field(page, 'From').description, /Use YYYY-MM/);
+  assert.equal(field(page, 'Full date').value, '2026-05-21');
+  assert.match(field(page, 'Acknowledgement').description, /electronic paystubs/);
+  const result = await fill(page, { Title: 'Intern', Company: 'Example', From: '2025-06', To: '2026-02', Description: 'Test, entry' });
+  assert.deepEqual(result.results.map((/** @type {any} */ r) => r.status), ['filled', 'filled', 'filled', 'filled', 'rejected']);
+  assert.match(result.results[4].message, /cannot contain/);
+  assert.equal(field(result, 'From').value, '2025-06');
+  assert.equal(field(result, 'To').value, '2026-02');
+  assert.equal((await fill(page, { From: '2026-13' })).results[0].status, 'rejected');
+  assert.equal((await fill(page, { 'Full date': '2026-05' })).results[0].status, 'rejected');
+});
 
 test('SmartRecruiters’ screening questions are all read, with their choices, and filled', async () => {
   const page = await open('/screening');
@@ -63,6 +117,7 @@ test('SmartRecruiters’ screening questions are all read, with their choices, a
 test('SmartRecruiters’ first page has its city, and tells its two uploads apart', async () => {
   const page = await open('/easy');
   assert.deepEqual(page.fields.map((/** @type {any} */ { label, type, required }) => [label, type, required]), [['First name', 'text', true], ['City', 'search', true]]);
+  assert.equal(field(page, 'City').error, undefined);
   assert.deepEqual(page.uploads.map((/** @type {any} */ { label, required }) => [label, required]), [['Easy Apply', false], ['Resume', true]]);
   const { options } = await form.call('search_options', { tab: page.tab, field: field(page, 'City').id, query: 'aus' });
   assert.deepEqual(options, ['Austin, TX, United States']);
@@ -72,6 +127,22 @@ test('SmartRecruiters’ first page has its city, and tells its two uploads apar
   assert.equal(sent.status, 'attached', sent.message);
   assert.deepEqual(sent.form.uploads.map((/** @type {any} */ { file }) => file), [null, 'Ada.pdf']);
   assert.equal(field(sent, 'City').value, 'Austin, TX, United States');
+});
+
+test('SmartRecruiters shows real errors inside the City control and accepts a complete saved location', async () => {
+  assert.equal(field(await open('/complaint'), 'City').error, 'City is required');
+  for (const [key, value] of Object.entries({ city: 'Austin', state_region: 'TX', country: 'United States' }))
+    await form.call('save_fact', { key, question: key, value, source: 'applicant' });
+  const page = await open('/easy');
+  const result = await form.call('autofill', { tab: page.tab });
+  assert.equal(result.filled.find((/** @type {any} */ item) => item.question === 'City')?.value, 'Austin, TX, United States', JSON.stringify(result.results));
+});
+
+test('a city search matches the full saved state and country even when abbreviated', async () => {
+  const page = await open('/easy');
+  const result = await fill(page, { City: 'Gainesville, Florida, United States' });
+  assert.deepEqual(statuses(result), ['filled']);
+  assert.equal(field(result, 'City').value, 'Gainesville, FL, US');
 });
 
 test('Taleo’s pop-up lists are read and saved as choices, not typed into', async () => {

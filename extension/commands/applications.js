@@ -64,18 +64,32 @@ async function settle(tab) {
 /** Reads the whole page. Call it inside inTab. @param {number} tab */
 export async function readForm(tab) {
   await settle(tab);
-  return snapshot(tab);
+  const page = await snapshot(tab);
+  if (!page.fields.length && !page.login?.length && !page.submitted && !page.pageProblem &&
+      (page.buttons.some((/** @type {any} */ item) => item.disabled && /^(save and continue|next)$/i.test(item.label)) ||
+       /\/applyManually\b/i.test(page.url) && !page.buttons.some((/** @type {any} */ item) => !item.disabled && ['start', 'next', 'submit'].includes(item.kind)))) {
+    page.loading = true;
+  }
+  return page;
 }
 
 /** Reads a page that has just opened. Many sites fetch their questions after loading. @param {number} tab */
-async function readNewForm(tab) {
+export async function readNewForm(tab) {
   const deadline = Date.now() + 6000;
+  let checkedPosting = false;
   for (;;) {
     const form = await readForm(tab);
-    const isReady = ['fields', 'uploads', 'login'].some((name) => form[name]?.length)
+    const isReady = form.pageProblem || form.submitted || form.login?.length || form.fields?.length
+      || form.uploads?.some((/** @type {any} */ upload) => upload.file || upload.required || upload.label !== 'File upload')
       || form.checks?.some((/** @type {any} */ check) => check.kind === 'bot_check')
-      || form.buttons.some((/** @type {any} */ button) => button.kind === 'start');
-    if (isReady || Date.now() > deadline) return form;
+      || form.buttons.some((/** @type {any} */ button) => button.kind === 'start' || button.privacy);
+    if (isReady) return form;
+    if (!checkedPosting && /\/jobs?\//i.test(form.url)) {
+      checkedPosting = true;
+      await callPage(tab, 'revealPosting', [], 0);
+    }
+    if (Date.now() > deadline) return form.buttons.length && !form.loading ? form : { ...form, loading: true };
+    await new Promise((resolve) => setTimeout(resolve, 180));
   }
 }
 
@@ -89,11 +103,32 @@ async function fieldIds(tab) {
 export const applicationCommands = {
   async 'application.open'({ url }) {
     const tab = await openTab(url);
-    await followHandoff(url, tab);
-    return inTab(tab, () => readNewForm(tab));
+    try {
+      const page = await inTab(tab, () => readNewForm(tab));
+      await followHandoff(url, tab);
+      if (!page.pageProblem && !page.submitted && !page.login?.length && !page.fields?.length &&
+          /\/jobs?\/[^/]+/i.test(new URL(url).pathname) && /^\/(?:careers|lp\/careers-update)?\/?$/i.test(new URL(page.url).pathname) &&
+          !page.buttons.some((/** @type {any} */ button) => button.kind === 'start')) {
+        return { ...page, pageProblem: 'The job link redirected to a general page with no application.' };
+      }
+      return page;
+    } catch (/** @type {any} */ error) {
+      if (error.code === 'page_unavailable') await chrome.tabs.remove(tab).catch(() => {});
+      if (error.code === 'page_busy') {
+        const current = await chrome.tabs.get(tab).catch(() => null);
+        if (current && (!current.url || current.url === 'about:blank') && (!current.pendingUrl || current.pendingUrl === new URL(url).href)) {
+          await chrome.tabs.remove(tab).catch(() => {});
+          throw new FormError('page_unavailable', 'The site did not load in time. Try opening it again later.');
+        }
+      }
+      throw error;
+    }
   },
 
-  'form.read': ({ tab }) => inTab(tab, () => readForm(tab)),
+  'form.read': ({ tab }) => inTab(tab, async () => {
+    const page = await readForm(tab);
+    return page.loading ? readNewForm(tab) : page;
+  }),
 
   'form.fill': ({ tab, answers }) =>
     inTab(tab, async () => {

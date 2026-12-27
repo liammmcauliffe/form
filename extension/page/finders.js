@@ -130,8 +130,21 @@
     return settled(element, 6000, wanted, old);
   };
 
+  // A city name alone is ambiguous. Only equate locations when all three parts match.
+  const states = new Map(('AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|' +
+    'FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|' +
+    'MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|' +
+    'NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|RI Rhode Island|' +
+    'SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming')
+    .toLowerCase().split('|').map((item) => [item.slice(3), item.slice(0, 2)]));
+  const locationKey = (/** @type {string} */ text) => {
+    const parts = text.toLowerCase().split(',').map(clean);
+    if (parts.length !== 3 || !/^(?:us|usa|united states(?: of america)?)$/.test(parts[2])) return undefined;
+    return [parts[0], states.get(parts[1]) ?? parts[1]].join(',');
+  };
+
   /** @param {any} field @param {string[]} wanted */
-  form.fillFinder = async ({ element }, [wanted]) => {
+  form.fillFinder = async ({ element, label }, [wanted]) => {
     const original = partsOf(element).control.value;
     if (wanted === undefined) {
       await close(element, '');
@@ -150,6 +163,11 @@
       const shorter = await search(element, wanted.split(',')[0].trim(), wanted);
       if (shorter.length) options = shorter;
       found = match(shorter, wanted);
+      const location = locationKey(wanted);
+      if (!found.option && !found.several && /^city(?: or town)?$/i.test(label) && location) {
+        const matches = options.filter(({ text }) => locationKey(text) === location);
+        found = { option: matches.length === 1 ? matches[0] : undefined, several: matches.length > 1 };
+      }
     }
     if (!found.option) {
       const offered = [...new Set((options.length ? options : first).map(({ text }) => text))];

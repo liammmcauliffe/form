@@ -12,7 +12,7 @@ export const onlyAcknowledges = (label) =>
 const SIGNATURE_LABEL = /(?<!\bmiddle )\binitials\b|\binitial (?:here|below)\b|\bsignature\b|\bsign (?:here|below)\b/i;
 const NAME_LABEL = /^\W*(?:please )?(?:type |enter |print )?(?:your |applicant(?:['’]s)? )?(?:full |legal |first and last )*name\W*$/i;
 /** Says that what's typed or ticked is a signature. The page script has the same words, to find them near a name. */
-const SIGNS = /\b(?:your|my|an?|as|legal|binding) (?:legal |binding )*(?:electronic|digital|e-?) ?signature\b|\bas (?:your|my|a) (?:legal )?signature\b|\b(?:typing|entering|writing|providing|signing)\b[^.]{0,60}\b(?:name|here|below)\b[^.]{0,80}\b(?:agree|accept|consent|certify|attest|acknowledge|sign|signature)\b|\bplease sign (?:here|below)\b/i;
+const SIGNS = /\b(?:e[- ]?|electronic |digital )signature\s*(?::|[*✱]?\s*$)|\b(?:your|my|an?|as|legal|binding) (?:legal |binding )*(?:electronic|digital|e-?) ?signature\b|\bas (?:your|my|a) (?:legal )?signature\b|\b(?:typing|entering|writing|providing|signing)\b[^.]{0,60}\b(?:name|here|below)\b[^.]{0,80}\b(?:agree|accept|consent|certify|attest|acknowledge|sign|signature)\b|\bplease sign (?:here|below)\b/i;
 /** Gives up a legal right, which is more than the usual terms of applying. */
 const GIVES_UP_RIGHTS = /\barbitrat(?:e|ion)\b|\bjury trial\b|\btrial by jury\b|\bclass[- ]action\b|\bwaive (?:my|your|any|all|the) (?:legal )?(?:rights?|claims?)\b|\brelease of liability\b/i;
 const ASSENT = /\b(?:agree|accept|acknowledge|confirm|consent|certify|attest|understand|bound)\b/i;
@@ -20,7 +20,18 @@ const ASSENT = /\b(?:agree|accept|acknowledge|confirm|consent|certify|attest|und
 /** Privacy notices need a new choice even when phrased as a simple acknowledgment. @param {any} field */
 export function isPrivacyField(field) {
   const label = String(field.label ?? '');
-  const privacy = /\b(?:privacy|data protection|gdpr|(?:process(?:ing)?|use|storage|retention) of (?:my |your )?personal (?:data|information))\b/i;
+  if (/\b(?:phone|telephone)\b/i.test(label) && /\b(?:sms|text messages?)\b/i.test(field.description ?? '') &&
+      /\b(?:by (?:providing|entering|giving|submitting)|agree|consent|permission)\b/i.test(field.description ?? '')) return true;
+  if (field.accountConsent && /^(?:yes[,\s]+)?(?:i )?(?:have read and )?(?:agree|consent|accept|acknowledge)\b/i.test(label)) return true;
+  if (/\b(?:sms|text messages?|text you)\b/i.test(label) && /\b(?:permission|consent|opt[- ]?in|agree|authorize)\b/i.test(label)) return true;
+  const privacy = /\b(?:privacy|data protection|gdpr|protect(?:ing|s|ion of)? (?:my |your )?personal (?:data|information)|(?:my|your) (?:personal )?information being used for recruiting|(?:process(?:ing)?|use|storage|retention) of (?:my |your )?personal (?:data|information))\b/i;
+  const text = label + ' ' + (field.description ?? '');
+  if (ASSENT.test(label) && /\b(?:contact (?:me|you)|(?:be|being) contacted|send (?:me|you) (?:emails?|messages?)|provide my email address)\b/i.test(text) &&
+      /\b(?:recruit(?:ing|ment)|jobs?|roles?|opportunities|careers?|marketing|communications?)\b/i.test(text)) return true;
+  if (ASSENT.test(label) && /\b(?:sms|text messages?|(?:my|your) (?:personal )?information being maintained|contact(?:ed|ing)? (?:me )?(?:for|about|regarding) (?:future )?(?:recruitment|job opportunities))\b/i.test(text)) return true;
+  if (ASSENT.test(label) && /\b(?:collection|collect(?:ing)?|process(?:ing)?|use|using|sharing)\b.{0,60}\b(?:personal|submitted|applicant|candidate|my|your) (?:information|data)\b/i.test(text)) return true;
+  if (ASSENT.test(label) && /\b(?:ai|artificial intelligence|automated decision[- ]making)\b/i.test(text)
+      && /\b(?:application|résumé|resume|candidate|recruitment|hiring|screening)\b/i.test(text)) return true;
   return privacy.test(label) || ((ASSENT.test(label) || field.type === 'checkbox') && privacy.test(field.description ?? ''));
 }
 
@@ -36,8 +47,11 @@ export const needsDecision = (field) => isPrivacyField(field) || isAgreementFiel
 export function isAgreementField(field) {
   const label = String(field?.label ?? '');
   const text = `${label} ${field?.description ?? ''}`;
+  if (/\b(?:release|discharge|hold harmless|indemnify)\b[^.!?]{0,180}\b(?:liability|claims|damages)\b/i.test(text) &&
+      /\b(?:i|agree|authorize|certify|acknowledge|accept|consent|yes)\b/i.test(label)) return true;
   if (SIGNATURE_LABEL.test(label)) return true;
   if (NAME_LABEL.test(label)) return SIGNS.test(text);
+  if (/\b(?:agree|accept|consent) to (?:the )?(?:above|foregoing)\b/i.test(label)) return true;
   return ASSENT.test(label) && (SIGNS.test(text) || GIVES_UP_RIGHTS.test(text));
 }
 
@@ -65,6 +79,11 @@ export function markSensitive(result) {
       const label = String(field.label ?? '');
       if (isAgreementField(field)) field.agreement = true;
       else if (isPrivacyField(field)) field.privacy = true;
+      if (field.initiallyChecked && (field.privacy || field.agreement)) {
+        field.warning = 'Already checked when Form first saw it. Ask the Applicant before treating this as consent.';
+      }
+      delete field.initiallyChecked;
+      delete field.accountConsent;
       if (looksSensitive(label) && !onlyAcknowledges(label)) field.sensitive = true;
       else if (needsFact(label)) field.needsFact = true;
     }

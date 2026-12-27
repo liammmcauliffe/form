@@ -44,7 +44,9 @@ function loginRow(login) {
   row.className = 'login';
   const words = document.createElement('div');
   const site = document.createElement('p');
-  site.textContent = new URL(login.origin).host;
+  const address = new URL(login.origin);
+  const company = address.searchParams.get('company');
+  site.textContent = company ? address.host + ' · ' + company : address.host;
   const detail = document.createElement('p');
   detail.className = 'hint';
   const actions = document.createElement('div');

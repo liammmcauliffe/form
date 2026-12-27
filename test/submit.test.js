@@ -116,6 +116,25 @@ test('Apply on a job page with questions of its own starts the application inste
   assert.equal(practice.received.SapJob, undefined);
 });
 
+test('a menu of ways to apply, beside a job search and job alerts, leads to the application', async () => {
+  const page = await open('sapmenu/SapMenu');
+  assert.deepEqual(page.fields, [], 'searching and job alerts are not part of applying');
+  assert.equal(button(page, 'Apply now').kind, 'start');
+  const menu = await press(page, 'Apply now');
+  assert.equal(menu.message, undefined, 'an opened menu is a change');
+  assert.equal(button(menu, 'Apply Now').kind, 'start');
+  assert.ok(!menu.form.buttons.some((/** @type {any} */ { label }) => /help/i.test(label)));
+  assert.ok(!menu.form.buttons.some((/** @type {any} */ { kind }) => kind === 'submit'));
+  const asked = await press(menu, 'Apply Now');
+  assert.equal(button(asked, 'Start').kind, 'start');
+  const email = asked.form.fields.find((/** @type {any} */ { label }) => /email/i.test(label));
+  const filled = await form.call('fill_form', { tab: page.tab, answers: [{ field: email.id, value: 'ada@example.com' }] });
+  assert.equal(filled.results[0].status, 'filled');
+  const opened = await press(filled, 'Start');
+  assert.deepEqual(opened.form.fields.map((/** @type {any} */ { label }) => label), ['Name', 'Email']);
+  assert.equal(practice.received.SapMenu, undefined);
+});
+
 test('a page that opens the Application Form in a new tab hands over that tab', async () => {
   const page = await open('popup/Popup');
   const started = await press(page, 'Apply now');

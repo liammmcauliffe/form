@@ -16,7 +16,28 @@
    * Oracle's chat box, whose message and résumé fields go to a chatbot and not the employer. It's
    * matched by its exact name because some employers run the whole application as a chat.
    */
-  const inChat = (/** @type {Element} */ element) => Boolean(element.closest('ai-assistant-container, ai-assistant-widget'));
+  const inChat = (/** @type {Element} */ element) => Boolean(element.closest('ai-assistant-container, ai-assistant-widget, ph-chatbot, ph-chatbot-widget, [data-ph-id="ph-chatbot"], #chatbot-widget, .chatbot-widget, [aria-label="Chatbot" i], [placeholder="Enter text to search for help guides" i]'));
+
+  /**
+   * Whether an element belongs to a career site's job search or its job alerts, which sit beside a
+   * job and aren't part of applying. A search inside another form may well be a question.
+   */
+  const isJobSearch = (/** @type {Element} */ element) => {
+    if (/^(?:kwopt|fbcs_locales(?:SelectAll)?|customFilter_filter\d+)$/i.test(element.getAttribute('name') ?? '') &&
+        element.closest('form[action*="search" i], #search-wrapper, [id*="jobsearch" i], [class*="jobsearch" i]')) return true;
+    if (element.matches('input[type=file]:not([required]):not([aria-required=true])') && !visible(element) &&
+        /\/sites\/[^/]+\/job\/[^/]+\/?$/i.test(location.pathname) && !element.closest('form, [role=dialog], dialog') &&
+        /^(?:file|skip to main content)?$/i.test(clean(element.getAttribute('aria-label'))) &&
+        !element.getAttribute('aria-labelledby') && !/** @type {HTMLInputElement} */ (element).labels?.length) return true;
+    // Eightfold keeps a hidden résumé matcher on job descriptions, separate from the application.
+    if (element.matches('input[type=file]') && !visible(element) && /^\/careers\/job\//i.test(location.pathname) &&
+        !element.closest('form, [role=dialog], dialog') && !element.getAttribute('aria-label') &&
+        document.querySelector('a[href*="/careers/apply"], [data-test-id*="apply" i]')) return true;
+    if (element instanceof HTMLInputElement && [...(element.labels ?? [])].some((label) => /^select how often \(in days\) to receive an alert/i.test(clean(label.textContent)))) return true;
+    if (element.closest('#search-filters, .job-search-filters, #job-search-form, #searchFilter, .job-alert-form, ph-subscribe, ph-job-alerts, [data-ph-id="ph-subscribe"], [aria-label="Save job" i], [aria-label^="Save this job" i]')) return true;
+    if (element.closest('form[action*="/search" i], form[action*="/subscribe" i], form[role=search], [class~="savesearch"], [class~="emailsubscribe-form"]')) return true;
+    return !element.closest('form') && Boolean(element.closest('[role=search]'));
+  };
 
   /** Whether a person could see an element. Traps for bots are usually see-through, clipped or off the page. */
   const shown = (/** @type {Element} */ element) => {
@@ -107,7 +128,7 @@
   const isCovered = (/** @type {Element} */ element) => (layerOver(element) ?? element) !== element;
 
   const CHOICE = 'input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"], [role="switch"]';
-  const BOX = 'textarea, input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], input[type="password"]';
+  const BOX = 'input[type="month"], input[type="date"], textarea, input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], input[type="password"]';
   const CONTROL = `input, select, textarea, button[aria-haspopup], [role="combobox"], ${CHOICE}`;
   /** The names of elements that hold several questions, rather than being one. */
   const HOLDS_QUESTIONS = /^[a-z][\w.]*-(.*-)?(form|forms|questions|page)$/;
@@ -133,10 +154,22 @@
     const root = shadowOf(element);
     if (!root || HOLDS_QUESTIONS.test(element.localName)) return undefined;
     // A box that filters a dropdown's options isn't a question.
+    // Free-entry job titles and companies can suggest values without requiring a selection.
+    if (element.matches('spl-input, spl-autocomplete, spl-typeahead') && !deep(root, '[role="listbox"]').length) {
+      const inputs = deep(root, 'input[role="combobox"]:not([type=password])');
+      if (inputs.length === 1 && inputs[0].getAttribute('aria-autocomplete') !== 'list') {
+        return { kind: 'text', control: inputs[0], label: clean(element.getAttribute('label') || inputs[0].getAttribute('aria-label')) };
+      }
+    }
     const boxes = deep(root, BOX).filter((box) => box.getAttribute('role') !== 'combobox' && box.type !== 'password');
     const label = () => clean(element.getAttribute('label')) || clean([...element.querySelectorAll(':scope > [slot="label-content"], :scope > [slot="label"]')].map((part) => part.textContent).join(' ')) || clean(deep(root, 'label').map((part) => [...part.childNodes].filter((node) => node instanceof Text).map((node) => node.data).join(' ')).find((text) => clean(text)));
     if (boxes.length) return boxes.length === 1 || /date|phone/.test(element.localName) ? { kind: 'text', control: boxes[0], label: label() } : undefined;
     const lists = deep(root, '[role="listbox"]');
+    // Some autocompletes create their menu only after the first keystroke.
+    if (!lists.length && element.matches('spl-autocomplete, spl-input')) {
+      const inputs = deep(root, 'input[role="combobox"][aria-autocomplete="list"]');
+      if (inputs.length === 1) return { kind: 'finder', control: inputs[0], label: label() };
+    }
     if (lists.length) {
       const [control] = deep(root, '[aria-expanded]:not(input)');
       const finders = deep(root, 'input[role="combobox"][aria-autocomplete="list"]');
@@ -259,7 +292,7 @@
     const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     input.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
     Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(input, text);
-    input.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, composed: input.getAttribute('role') === 'combobox', data: text, inputType: 'insertText' }));
     input.dispatchEvent(new KeyboardEvent('keyup', { key: name, bubbles: true, cancelable: true }));
   };
 
@@ -272,6 +305,6 @@
   };
 
   Object.assign(form, {
-    clean, visible, inChat, shown, layerOver, isCovered, deep, everywhere, partIn, choiceIn, innerText, boxOf, buttonIn, buttonsWithin, buttonText, uploadIn, shadowOf, nameOf, isError, lines, textOf, targets, referenced, focus, blur, key, press, type, setText,
+    clean, visible, inChat, isJobSearch, shown, layerOver, isCovered, deep, everywhere, partIn, choiceIn, innerText, boxOf, buttonIn, buttonsWithin, buttonText, uploadIn, shadowOf, nameOf, isError, lines, textOf, targets, referenced, focus, blur, key, press, type, setText,
   });
 })();

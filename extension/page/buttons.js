@@ -18,7 +18,9 @@
 
   const SUBMITS = /\bsubmit(s|ting)?\b|\bsend (in )?(my |your |the |this )?application\b/i;
   /** Things that sound like submitting or moving on, but aren't. */
-  const HARMLESS = /\bskip to (the )?(main|content|navigation)\b|\b(next|previous) (month|year|week|day|slide|image|photo)\b|\b(share|copy|print|save) (this |the )?(job|link|page)\b|\bjob alerts?\b|\b(later|draft)\b|\b(re)?send\b.*\b(code|link)\b|\bresend\b.*\b(verification|activation|confirmation)\b/i;
+  const HARMLESS = /\bhelp$|\bskip to (the )?(main|content|navigation)\b|\b(next|previous) (month|year|week|day|slide|image|photo)\b|\b(share|copy|print|save) (this |the )?(job|link|page)\b|\bjob alerts?\b|\b(later|draft)\b|\b(re)?send\b.*\b(code|link)\b|\bresend\b.*\b(verification|activation|confirmation)\b/i;
+  /** Leads to the application, though it also says "apply" or "application". */
+  const STARTS = /^(start|begin) (the |your |an? )?(apply process|application process|applying|application)$/i;
   /** Shows an agreement, such as "Read and accept the data privacy statement". */
   const OPENS_TERMS = /^(please )?(read|view|see)\b.{0,40}\b(privacy|terms|agreement|policy)\b/i;
   /** These may fill in the form or send it, and there's no telling which. */
@@ -39,7 +41,16 @@
 
   /** @param {string} name */
   const kindOf = (name) => {
+    if (/^(?:skip to (?:main content|menu|navigation)|(?:next|previous) (?:slide|carousel item)|continue to job list|internal apply|apply as an internal candidate)$/i.test(name)) return 'other';
     if (SUBMITS.test(name)) return 'submit';
+    if (/\bjoin (?:our |the )?talent community\b|^(?:next|previous) similar jobs$|^add to cart$|^archive of previous .*privacy notices?$|^terms and conditions\b.*privacy notice/i.test(name)) return 'other';
+    if (/^forgot (?:your )?(?:username or )?password\??$/i.test(name)) return 'sign_in';
+    if (/^new user$|^don['’]t have an account yet\??$/i.test(name)) return 'sign_in';
+    if (/^continue with (?:google|linkedin|apple|facebook)$/i.test(name)) return 'sign_in';
+    if (/^without resume$/i.test(name) && /\/ApplicationMethods\/?$/i.test(location.pathname)) return 'start';
+    if (/^from device$/i.test(name)) return 'other';
+    if (/^i['’]m interested[!.]?$/i.test(name) && (location.hostname === 'jobs.smartrecruiters.com' || document.querySelector('script[type="application/ld+json"]')?.textContent?.includes('"JobPosting"'))) return 'apply';
+    if (STARTS.test(name)) return 'start';
     if (name.length > MAX_LABEL || UNCLEAR.test(name)) return 'unknown';
     if (HARMLESS.test(name) || /^[▾▼⌄▴▲⌃]$/.test(name)) return 'other';
     return KINDS.find(([, words]) => words.test(name))?.[0] ?? 'unknown';
@@ -77,7 +88,7 @@
   const questions = () => {
     const controls = [...document.querySelectorAll('input, select, textarea, [role=combobox]:not(input), [contenteditable=true]')].filter((control) => {
       const type = control instanceof HTMLInputElement ? control.type : '';
-      if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME) || inChat(control) || form.isLeftover(control)) return false;
+      if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME) || inChat(control) || form.isJobSearch(control) || form.isLeftover(control)) return false;
       if (type !== 'file' && !visible(control) && !['radio', 'checkbox'].includes(type)) return false;
       if (['radio', 'checkbox'].includes(type) && !visible(control.parentElement ?? control)) return false;
       return !SEARCHES.test(nameOf(control).replace(/[_-]/g, ' '));
@@ -86,12 +97,25 @@
       const own = ownerForm(control);
       const beside = own ? controls.filter((other) => ownerForm(other) === own) : controls;
       const long = beside.some((other) => other.matches('textarea, input[type=file]'));
+      // An email address asked for only to begin with isn't the application yet.
+      if (beside.length === 1 && /\bto (start|begin)\b.*\bappl(y|ying|ication)\b/i.test(nameOf(control))) return false;
       // Signing in and signing up for emails aren't applying.
       if (own?.querySelector('input[type=password]') && beside.length <= 3 && !long) return false;
       const isEmail = beside.length === 1 && (/** @type {any} */ (control).type === 'email' || /\be-?mail\b/i.test(nameOf(control)));
       if (isEmail && /\b(subscribe|newsletter|alerts?|notify|sign up|stay in touch|join)\b/i.test(`${own?.textContent ?? ''} ${nameOf(control).replace(/[_-]/g, ' ')} ${[...(/** @type {any} */ (control).labels ?? [])].map((label) => label.textContent).join(' ')}`)) return false;
       return !(control.matches('select, [role=combobox]') && JOB_FILTER.test(nameOf(control)));
     });
+  };
+
+  // Some job pages render Apply only after their content enters the viewport.
+  form.revealPosting = async () => {
+    if (scrollY || !/\/jobs?\//i.test(location.pathname) || /\/apply(?:\/|$)/i.test(location.pathname) ||
+        document.querySelector('dialog[open], [role=dialog], input[type=password]') || questions().length) return;
+    const distance = Math.min(innerHeight, document.documentElement.scrollHeight - innerHeight);
+    if (distance <= 0) return;
+    scrollTo({ top: distance, behavior: 'instant' });
+    await form.sleep(180);
+    if (scrollY === distance) scrollTo({ top: 0, behavior: 'instant' });
   };
 
   const seenText = () => (document.body?.innerText ?? '').slice(0, 40_000);
@@ -184,6 +208,9 @@
   const describe = (element) => {
     const names = namesOf(element);
     const kinds = names.map(kindOf);
+    const section = element.closest('section, fieldset, [role=group], [data-automation-id^="formSection"]');
+    const heading = clean(section?.querySelector('h2,h3,h4,legend,[role=heading]')?.textContent);
+    const addLabel = /^add$/i.test(names[0]) && heading ? 'Add ' + heading : '';
     let kind = RISK.find((candidate) => kinds.includes(candidate)) ?? 'unknown';
     if (kind === 'unknown' && names.length && element.matches(WIDGET) && !sendsForm(element)) kind = 'other';
     if ((kind === 'next' || kind === 'start') && mayBeFinal(element)) kind = 'unknown';
@@ -193,16 +220,50 @@
     const isCode = kind === 'finish' && names.every((name) => /^send$/i.test(name)) && sendsCode(element);
     if (isCode) kind = 'other';
     if (acceptsTerms(element, names) || (kind === 'unknown' && !sendsForm(element) && names.every((name) => OPENS_TERMS.test(name)))) kind = 'other';
+    const dialog = element.closest('dialog, [role=dialog], [role=alertdialog], [class*=modal i]');
+    const dialogText = dialog ? clean(/** @type {HTMLElement} */ (dialog).innerText) : '';
+    const cookieArea = /\bcookies?\b/i.test(dialogText) || element.closest('[id*=cookie i], [class*=cookie i], [id*=onetrust i]');
+    const cookie = cookieArea && /^(?:cookie consent|i (?:agree|decline)|(?:accept|decline|reject)(?: all)?(?: non-essential)?(?: cookies)?|cookies? settings)$/i.test(names[0]) && !sendsForm(element);
+    if (cookie) kind = 'other';
+    const closeDialog = dialog && !sendsForm(element) && (element.matches('[data-dismiss=modal], [data-bs-dismiss=modal], .close, [class*="modal-close"]') || names.some((name) => /^(close|dismiss)( dialog| modal)?$/i.test(name)));
+    if (closeDialog && !['submit', 'finish', 'apply'].includes(kind)) kind = 'other';
+    const methodChoice = /^without resume$/i.test(names[0]) &&
+      (/\/ApplicationMethods\/?$/i.test(location.pathname) || /\bselect your resume\b/i.test(seenText())) &&
+      !sendsForm(element) && !document.querySelector('input:not([type=hidden]):not([type=file]):not([type=button]), textarea, select') &&
+      /from device|select your resume/i.test(document.body.innerText);
+    if (methodChoice && !isReview() && !isLastStep()) kind = 'start';
+    const policyLink = element instanceof HTMLAnchorElement && /^(?:[*✱]\s*)?(?:terms of use|terms (?:and|&) conditions|(?:.* )?privacy (?:notice|policy|statement))\b/i.test(names[0]);
+    const mandatoryPolicy = policyLink && (element.getAttribute('aria-required') === 'true' ||
+      /^(?:[*✱]|required\b)|[*✱]$/i.test(names[0]) || Boolean(element.closest('.requiredFieldWrapper')));
+    let policy = '';
+    if (!cookie && /^(?:i )?(?:agree|disagree|accept|decline|acknowledge)$/i.test(names[0])) {
+      policy = dialogText;
+      if (!dialog) {
+        const scope = element.closest('main, [role=main]') ?? document.body;
+        const heading = [...scope.querySelectorAll('h1,h2,h3,[role=heading]')].find((node) =>
+          visible(node) && /^(?:data )?privacy (?:agreement|statement|notice|policy)$/i.test(clean(node.textContent)));
+        if (heading) policy = clean(/** @type {HTMLElement} */ (scope).innerText);
+      }
+    }
     const doubtful = !isCode && sendsForm(element) && kind === 'other' && !/\b(save|cancel|reset|close)\b/i.test(names.join(' '));
     return {
       id: idOf(element),
-      label: (names[0] ?? '').slice(0, MAX_LABEL) || 'Button with no name',
+      cookie: Boolean(cookie),
+      // Autofill can expand a single empty section, never a submit control or an existing record.
+      ...(/^Add (?:Work Experience|Education)$/i.test(addLabel) && element.matches('button[type=button]') &&
+        section && !section.querySelector('input:not([type=hidden]), textarea, select, [role=combobox], [data-automation-id^=delete], [aria-label^=Edit]') &&
+        clean(/** @type {HTMLElement} */ (section).innerText) === heading + ' Add' && { emptySection: true }),
+      policyLink,
+      ...(mandatoryPolicy && { required: true }),
+      closeDialog,
+      ...(/\bprivacy (?:consent )?(policy|notice|statement|agreement)\b/i.test(policy) && { privacy: true, description: policy.length > 4000 ? policy.slice(0, 3999) + '…' : policy }),
+      label: (addLabel || (closeDialog && (!names.length || /^[×x]$/i.test(names[0])) ? 'Close dialog' : names[0]) || '').slice(0, MAX_LABEL) || 'Button with no name',
       kind: doubtful ? 'unknown' : kind,
       disabled: [element, buttonIn(element)].some((part) => part?.matches(':disabled, [disabled], [aria-disabled=true]')) || undefined,
       sends: sendsForm(element),
       link: goesToPage(element),
-      opens: element.matches('[aria-haspopup]:not([aria-haspopup=false]), [data-toggle=dropdown], [data-bs-toggle=dropdown]') || undefined,
-      unproven: (kind === 'next' || kind === 'start') && !goesToPage(element) && !hasMoreSteps(),
+      opens: element.matches('[aria-haspopup]:not([aria-haspopup=false]), [data-toggle=dropdown], [data-bs-toggle=dropdown], [role=menuitem]') || undefined,
+      unproven: (kind === 'next' || kind === 'start') && !methodChoice && !goesToPage(element) && !hasMoreSteps(),
     };
   };
 
@@ -211,11 +272,19 @@
 
   form.sections.buttons = () =>
     /** @type {Element[]} */ (buttonsWithin(document, BUTTONS))
-      .filter((element) => visible(element) && !inChat(element) && !isCovered(element) && !element.parentElement?.closest('button, a[href], [role=button]') && !element.matches('[role=option], [role=combobox], [role=radio], [role=checkbox], [role=switch]'))
+      .filter((element) => visible(element) && !inChat(element) && !form.isJobSearch(element) && !isCovered(element) && !element.parentElement?.closest('button, a[href], [role=button]') && !element.matches('[role=option], [role=combobox], [role=radio], [role=checkbox], [role=switch]'))
       .map((element) => ({ element, item: describe(element) }))
-      .filter(({ element, item: { kind, label, sends } }) => {
+      .filter(({ element, item: { kind, label, sends, cookie, privacy, policyLink, closeDialog } }) => {
         // The calendar beside a date only offers another way to fill that date.
         if (isAnswer(element, label) || element.matches('[data-automation-id="dateIcon"]')) return false;
+        // It only shows a note, and the tab stops answering until a person closes that.
+        if (element.matches('a[href^="javascript:alert(" i]')) return false;
+        if (element instanceof HTMLAnchorElement && /^privacy requests?$/i.test(label)) return false;
+        if (element instanceof HTMLAnchorElement && goesToPage(element) && element.origin === location.origin &&
+            element.matches('a.jobTitle-link, #searchresults a, .searchResults a') && /^\/(?:[^/]+\/)?job\/[^/]+/i.test(element.pathname)) return true;
+        if (cookie || privacy || policyLink || closeDialog) return true;
+        if (kind === 'sign_in' && /^(?:register|create an account|new user)$/i.test(label)) return true;
+        if (!sends && (element.matches('[aria-haspopup=listbox]') || /^the field will alphabetically return the first/i.test(label))) return false;
         const unclear = kind === 'other' || kind === 'unknown';
         if (element.closest(PAGE_CHROME)) return !unclear && kind !== 'sign_in' && kind !== 'add' && kind !== 'back';
         const isLink = element instanceof HTMLAnchorElement && !element.matches('[role=button], [class*=btn i], [class*=button i]');
@@ -232,7 +301,8 @@
     /\bapplication (submitted|received|sent|complete|completed|successful)\b/i,
     /\bwe('ve|’ve| have)? (got|received) your (job )?(application|submission)\b/i,
     /\bwe have all (of )?(the|your) information we need\b/i,
-    /\byou('ve|’ve| have) (now |just )?(successfully )?applied\b/i,
+    // A question about "the position you've applied for" is not a receipt.
+    /^(?:congratulations[!,]?\s+)?you('ve|’ve| have) (now |just )?(successfully )?applied\b/i,
   ];
   const NOT_YET = /\b(not|never|once|after|when|if|until|unless|before|will|cannot|can't|can’t|couldn't|couldn’t|unable|failed|already|almost|nearly|to be|being|draft|error)\b|\d ?%/i;
 
@@ -243,7 +313,7 @@
       .map(clean)
       .filter((line) => {
         const match = SENT.map((words) => words.exec(line)).find(Boolean);
-        return match && !NOT_YET.test(line.slice(0, match.index + match[0].length));
+        return match && !line.endsWith('?') && !NOT_YET.test(line.slice(0, match.index + match[0].length));
       });
 
   /** The same, in a message shown over the page. A résumé being received isn't the Application being received. */
@@ -291,12 +361,18 @@
   form.sections.application = () => [
     {
       id: 'frame',
+      pageHeading: clean([...document.querySelectorAll('h1,[role=heading][aria-level="1"]')].find(visible)?.textContent).slice(0, 180),
+      applicationHeading: [...document.querySelectorAll('h1,h2,[role=heading]')].filter(visible)
+        .map((heading) => clean(heading.textContent)).find((name) =>
+          /^(?:my information|my experience|application questions|voluntary disclosures|self identify)$/i.test(name)),
       isApplication: questions().length > 0 || isReview() || asksInside(),
       confirmations: confirmations(),
       dialogs: inDialogs(),
       refusals: refusals(),
       step: stepNow(),
       address: location.href,
+      problem: seenText().split(/\n+/).map(clean).find((line) =>
+        /^(?:(?:this|the) (?:job|position|posting|job posting) (?:is no longer available|has (?:closed|expired|been filled))|the page you are looking for (?:doesn['’]t|does not) exist|(?:error )?503(?:\s*[:–-]?\s*service unavailable)?|service unavailable|we(?:['’]re| are) currently experiencing technical difficulties)[.!]?$/i.test(line)),
       isBroken: !clean(seenText()) || /\b(error|went wrong|not found|expired|unavailable|sorry|denied)\b/i.test(`${document.title} ${clean(document.querySelector('h1')?.textContent)}`),
     },
   ];
@@ -313,6 +389,7 @@
       empty: found.filter(isMissing).map((item) => item.id),
       wantsCode: found.filter((item) => /\b(verification|security|confirmation|one[- ]time)\b.*\bcode\b/i.test(item.label ?? '') && !item.value).map((item) => item.id).concat(form.emptyCodes?.() ?? []),
       sending: isSending(),
+      menu: [...document.querySelectorAll('[role=menuitem]')].filter(visible).map((option) => clean(/** @type {HTMLElement} */ (option).innerText)),
       busy: [...document.querySelectorAll('[aria-busy=true], [class*=spinner i], [class*=loading i]')].some(visible),
       headings: [...document.querySelectorAll('h1, h2, h3, [role=dialog], dialog[open]')].filter(visible).map((heading) => clean(heading.textContent).slice(0, 200)),
     };
@@ -358,7 +435,19 @@
   };
 
   /** Where a Workday job's Apply button leads once "Apply Manually" is chosen in its popup. */
-  form.applyAddress = () => {
+  form.applyAddress = (/** @type {string} */ id) => {
+    const clicked = elementOf(id);
+    if (clicked && /^apply now$/i.test(clean(clicked.textContent)) &&
+        /\/CandidateExperience\/|\/sites\/[^/]+\/job\/[^/]+\/?$/i.test(location.pathname) &&
+        /\/job\/[^/]+\/?$/i.test(location.pathname) && !questions().length &&
+        ![...document.querySelectorAll('dialog[open], [role=dialog], [aria-modal=true]')].some(visible)) {
+      return location.origin + location.pathname.replace(/\/$/, '') + '/apply/email';
+    }
+    // PageUp sometimes cancels the anchor's navigation without opening its popup.
+    if (clicked instanceof HTMLAnchorElement && /^apply now$/i.test(clean(clicked.textContent)) &&
+        location.hostname.endsWith('.pageuppeople.com') && clicked.hostname.endsWith('.pageuppeople.com') &&
+        clicked.protocol === 'https:' && /^\/apply\/\d+\/gateway\/default\.aspx$/i.test(clicked.pathname) &&
+        new URL(clicked.href).searchParams.get('c') === 'apply') return clicked.href;
     const link = document.querySelector('a[data-automation-id="adventureButton"][href]');
     if (!(link instanceof HTMLAnchorElement) || link.origin !== location.origin || !/\/job\/.+\/apply$/.test(link.pathname)) return null;
     return `${link.origin}${link.pathname}/applyManually`;

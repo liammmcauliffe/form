@@ -115,7 +115,7 @@
   }
 
   /** @param {string} text */
-  const meaningful = (text) => /\p{L}{2}/u.test(text) && !GENERIC.test(text) && !FILE_NAME.test(text);
+  const meaningful = (text) => /\p{L}{2}/u.test(text) && !/^note:\s/i.test(text) && !/^(?:note:?|view all jobs|skip to main content|file input \d+|successfully uploaded!?|\d+(?:\.\d+)?\s*[kmg]b)$/i.test(text) && !GENERIC.test(text) && !FILE_NAME.test(text);
 
   /** @param {Element | null | undefined} element */
   const firstMeaningful = (element) => {
@@ -136,6 +136,11 @@
       const title = byIds(element)[0];
       if (title) return { text: clean(title.textContent).replace(/^[*✱]\s*/, ''), parent: title };
     }
+    if (/\/ApplicationMethods\/?$/i.test(location.pathname) && document.querySelectorAll('input[type=file]').length === 1 &&
+        /from device/i.test(document.body.innerText) && /without resume/i.test(document.body.innerText)) return { text: 'Resume from device' };
+    const heading = [...area.querySelectorAll('h2,h3,h4,legend,[role=heading],label,button,[role=button]')].find((node) =>
+      visible(node) && /^(?:(?:add|upload) (?:your )?)?(?:resume|résumé|cv|cover letter|supporting documents?|additional documents?)(?:\s*\/\s*cv)?(?: only)?\s*[*✱]?$/i.test(clean(node.textContent)));
+    if (heading) return { text: clean(heading.textContent), parent: heading };
     const group = element.closest('fieldset, [role=group][aria-labelledby]');
     const labels = /** @type {HTMLInputElement} */ (element).labels ?? [];
     const named = [
@@ -156,7 +161,7 @@
     let beside = area;
     for (let step = 0; beside && step < 3; step++, beside = beside.parentElement) {
       for (let before = beside.previousElementSibling; before; before = before.previousElementSibling) {
-        if (before.matches('input, select, textarea, button') || hasOtherFields(before)) break;
+        if (before.matches('input, select, textarea, button') || before.querySelector('input[type=file]') || hasOtherFields(before)) break;
         const piece = firstMeaningful(before);
         if (piece) return piece;
       }
@@ -168,6 +173,8 @@
   function isRequired(element, area, { text, parent }) {
     if (inputOf(element)?.required || element.hasAttribute('required') || REQUIRED_MARK.test(text)) return true;
     if (element.getAttribute('aria-required') === 'true' || area.querySelector('[aria-required=true]')) return true;
+    if ([...area.querySelectorAll('label,legend,[role=heading],p,span')].some((node) =>
+      visible(node) && /^(?:upload (?:a )?file(?:\s*\([^)]*\))?|add (?:resume|résumé|cv))\s*[*✱]$/i.test(clean(node.textContent)))) return true;
     if (!parent) return false;
     const around = parent.matches('label, legend, h1, h2, h3, h4') ? parent : (parent.parentElement ?? parent);
     return (
@@ -204,13 +211,23 @@
     const triggers = [...document.querySelectorAll(SAP_TRIGGER)].filter((e) =>
       visible(e) && !inChat(e) && /upload/i.test(form.referenced(e, 'aria-labelledby')));
     const linked = new Set(/** @type {Element[]} */ (triggers.map(sapInput).filter(Boolean)));
-    const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element) && !linked.has(element) && !inChat(element));
+    const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element) && !linked.has(element) && !inChat(element) && !form.isJobSearch(element));
+    // A custom upload may expose the very same native input through its wrapper.
+    const nested = new Set(inputs.filter((element) => !isFileInput(element)).map(inputOf));
+    for (const input of nested) if (input && inputs.includes(input)) inputs.splice(inputs.indexOf(input), 1);
     inputs.push(...triggers);
     matchDropzones();
     const detached = [...dropzones.values(), ...(isDropping() ? [] : document.querySelectorAll(DETACHED))];
     for (const input of detached) if (inputs.includes(input)) inputs.splice(inputs.indexOf(input), 1);
     const around = inputs.filter((element) => !isFileInput(element));
-    const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !inChat(zone) && !around.some((element) => zone.contains(element) || element.contains(zone)))];
+    // A nested drop target and the adjacent file input are one upload when
+    // the enclosing upload widget owns exactly one native input.
+    const nativeZone = (/** @type {Element} */ zone) => {
+      const widget = zone.closest('[class*=upload i],[class*=attachment i],[data-automation-id*=upload i]');
+      return widget && widget.querySelectorAll('input[type=file]').length === 1 &&
+        inputs.some((input) => widget.contains(input));
+    };
+    const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !inChat(zone) && !nativeZone(zone) && !around.some((element) => zone.contains(element) || element.contains(zone)))];
     const entries = places.map((element) => {
       const area = areaOf(element);
       const label = labelOf(element, area);
@@ -236,9 +253,14 @@
       else accepted.delete(id);
     }
     // Two uploads can share a label such as "Attachment"; the field's own name tells them apart.
-    for (const { element, entry } of entries) {
-      const same = entries.filter((other) => other.entry.label === entry.label);
-      if (same.length > 1 && ownName(element)) same.forEach((item) => (item.entry = { ...item.entry, label: `${item.entry.label} (${ownName(item.element) || 'no name'})` }));
+    for (const label of new Set(entries.map(({ entry }) => entry.label))) {
+      const same = entries.filter((other) => other.entry.label === label);
+      if (same.length < 2) continue;
+      const names = same.map(({ element }) => ownName(element) || 'no name');
+      const unique = new Set(names).size === same.length;
+      same.forEach((item, index) => {
+        item.entry = { ...item.entry, label: `${label} (${unique ? names[index] : index + 1})` };
+      });
     }
     return entries
       .sort((a, b) => (a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
@@ -357,6 +379,9 @@
     }
     if (!result) {
       return { status: 'not_confirmed', message: "The page doesn't show the file. Read the form again, and ask the Applicant to attach it if it's still missing." };
+    }
+    if (result.status === 'attached' && !result.shows && /\/ApplicationMethods\/?$/i.test(location.pathname)) {
+      return { status: 'not_confirmed', message: 'The file was selected, but the application method page has not confirmed it. Check the next step for the résumé.' };
     }
     if (result.status === 'attached') accepted.set(id, { element, areas, entry: { ...entry, file: name } });
     return { status: result.status, message: result.message, file: result.file };

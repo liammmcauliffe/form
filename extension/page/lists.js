@@ -89,8 +89,14 @@
   const openList = (field, already = []) => {
     const box = surroundings(field);
     const linked = [...targets(field.element, 'aria-controls'), ...targets(field.element, 'aria-owns')].filter((list) => shown(list) && !list.matches(CHOSEN));
-    const nearby = listboxes().filter((list) => box.contains(list) || !already.includes(list));
-    const found = linked.length ? linked : nearby;
+    // A portal may still be closing while the next dropdown opens. Never pool
+    // options from different controls, even when both portals are visible.
+    const candidates = listboxes().filter((list) => !list.id || ![...document.querySelectorAll('[aria-controls], [aria-owns]')].some((owner) =>
+      owner !== field.element && !box.contains(owner) && !owner.contains(field.element) &&
+      [owner.getAttribute('aria-controls'), owner.getAttribute('aria-owns')].join(' ').split(/\s+/).includes(list.id)));
+    const local = candidates.filter((list) => box.contains(list));
+    const nearby = local.length ? local : candidates.filter((list) => !already.includes(list));
+    const found = linked.length ? linked : nearby.length === 1 ? nearby : [];
     let loading = [...box.querySelectorAll('[class*="loading" i], [aria-busy="true"]')].some(shown);
     /** @type {any[]} */
     let options = [];
@@ -98,8 +104,11 @@
     if (found.length) {
       options = [...new Set(found.flatMap((list) => [...list.querySelectorAll('[role="option"]')]))].filter((option) => shown(option) || option.textContent);
       multi = found.some((list) => list.getAttribute('aria-multiselectable') === 'true' || list.querySelector('[aria-multiselectable="true"]'));
+      const pending = (/** @type {Element} */ option) => /^(?:searching|loading)(?:…|\.{3})?$/i.test(clean(option.textContent));
+      loading ||= options.some(pending);
       loading ||= found.some((list) => list.getAttribute('aria-busy') === 'true' || (!options.length && /^\W*(loading|searching)/i.test(clean(list.textContent))));
       if (!options.length) options = found.flatMap((list) => [...list.querySelectorAll('li')]).filter(shown);
+      options = options.filter((option) => !pending(option));
     } else {
       // Older lists don't say what they are, so look for a newly shown box of short lines.
       const candidates = [...box.querySelectorAll(LISTS), ...document.querySelectorAll('.pac-container, .ui-autocomplete')].filter(
@@ -121,7 +130,7 @@
         .filter((option) => option.getAttribute('aria-disabled') !== 'true')
         .map((option) => ({
           element: option,
-          text: textOf(option) || clean(option.getAttribute('aria-label')),
+          text: (textOf(option) || clean(option.getAttribute('aria-label'))).replace(/^([A-Z]{2})(?=[A-Z][a-z].*\+\d+$)/, '$1 '),
           on: option.getAttribute('aria-selected') === 'true' || option.getAttribute('aria-checked') === 'true',
         }))
         .filter((option) => option.text),
@@ -171,6 +180,7 @@
       await sleep(30);
     }
     if (isPrompt(element)) await dismiss(element, () => openLists().length);
+    else if (element.getAttribute('aria-expanded') !== 'true' && openList(field)?.lists.length) await dismiss(element, () => openList(field)?.lists.length);
     if (element.getAttribute('aria-expanded') !== 'true') return;
     if (!isBox(element)) {
       press(element);
@@ -294,6 +304,7 @@
       info.multi = Boolean(list?.multi);
       info.search = canType(element) ? !list?.options.length : (list?.options.length ?? 0) >= 50 && Boolean(filterBox(field, list));
       info.options = isPrompt(element) ? (await readAll(look)).options : texts(list);
+      if (list?.loading && !info.options?.length) Object.assign(info, { options: undefined, search: false });
       await close(field, original);
     }
   };

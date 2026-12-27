@@ -2,6 +2,7 @@
  * Signing in, for the host. The host picks the login; this makes sure the password
  * only reaches the page it was picked for, then works out what the site made of it.
  */
+import { loginSite } from '../shared/login-site.js';
 import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
 import { requireTab, waitForLoad } from '../shared/tabs.js';
@@ -183,6 +184,20 @@ export const loginCommands = {
 
   'internal.login.show': ({ tab, kind }) =>
     inTab(tab, async () => {
+      const before = await look(tab);
+      if (kind === 'create' && before.choosing && !before.logins.length) {
+        // Workday hides Create Account behind the email sign-in choice.
+        const opened = await callPage(tab, 'showLogin', ['existing'], 0);
+        if (opened[0]?.result) {
+          const deadline = Date.now() + 5000;
+          let now;
+          do {
+            await pause(250);
+            now = await lookOnceSettled(tab);
+          } while (!now.logins.length && !now.codes.length && !now.pastLogin && Date.now() < deadline);
+          if (now.origin !== before.origin || now.logins.some((login) => login.kind === kind) || !now.logins.length) return now;
+        }
+      }
       const frames = await callPage(tab, 'showLogin', [kind], 0);
       if (frames[0]?.result) await pause(300);
       return lookOnceSettled(tab);
@@ -210,7 +225,8 @@ export const loginCommands = {
       const send = async (name, ...args) => {
         const page = await frameIn(tab, 0);
         const frame = await frameIn(tab, login.frame);
-        const isThere = originOf(page?.url) === origin && originOf(frame?.url) === origin && frame?.documentId === login.document;
+        const isThere = originOf(page?.url) === origin && originOf(frame?.url) === origin && frame?.documentId === login.document &&
+          frame?.url && loginSite(frame.url) === loginSite(login.url);
         if (!origin || !isThere) throw changed();
         const reply = await callPage(tab, name, [login.id, ...args], login.document).catch((error) => {
           // The error could quote what was sent.

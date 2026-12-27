@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { loginSite } from '../extension/shared/login-site.js';
 import { randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -111,6 +112,12 @@ test('forms that switch between signing in and signing up work, with a sign-in a
   assert.equal((await open('workday2', 'switcher')).login[0].saved, false);
 });
 
+test('create can pass through Workday’s email choice before switching to registration', async () => {
+  const result = await signIn(await open('choice', 'switcher?choose'), 'create');
+  assert.equal(result.status, 'signed_in');
+  assert.deepEqual(sentTo('choice').map(({ path }) => path), ['/api/join', '/api/login']);
+});
+
 const PRESS = '[data-automation-id=click_filter]';
 const waitFor = (/** @type {any} */ page, /** @type {string} */ employer) =>
   call('set_aside', { tab: page.tab, reason: 'sign_in', note: 'Press "Create Account"', employer, job: 'Designer' });
@@ -122,6 +129,8 @@ async function createGuarded(page) {
   assert.equal(asked.status, 'fields_needed');
   assert.deepEqual(asked.missing.map((/** @type {any} */ { label }) => label), ['I consent to my information being used for recruiting.']);
   const consent = asked.form.fields.find((/** @type {any} */ { label }) => /^I consent/.test(label));
+  assert.equal(consent.required, true);
+  assert.equal(consent.privacy, true);
   await call('fill_form', { tab: page.tab, answers: [{ field: consent.id, value: true }] });
   return signIn(page, 'create');
 }
@@ -311,7 +320,7 @@ test('emailed codes work with a box per character, and a wrong one is reported',
 });
 
 test('codes work in boxes that only take a paste, in unlabelled boxes, and in a single box', async () => {
-  for (const path of ['code/paste', 'code/plain', 'code/one']) {
+  for (const path of ['code/paste', 'code/plain', 'code/one', 'code/passcode']) {
     const page = await open('codes', path);
     assert.equal(page.login.length, 1, path);
     assert.equal((await call('enter_code', { tab: page.tab, code: '493027' })).status, 'accepted', path);
@@ -463,4 +472,14 @@ test('rules about repeated characters are not taken for a length limit', () => {
   assert.equal(readRules("Your password can't exceed 16 characters.").length, 16);
   assert.equal(readRules('Must not be less than 10 characters.').length, 20);
   assert.equal(readRules('Must be shorter than 16 characters.').length, 15);
+});
+
+test('shared recruiting sites keep unrelated employers separate', () => {
+  const sap = 'https://career4.successfactors.com/career?company=';
+  assert.notEqual(loginSite(sap + 'one'), loginSite(sap + 'two'));
+  assert.equal(loginSite(sap + 'one&token=token'), loginSite(sap + 'one'));
+  assert.equal(loginSite(sap + 'one&company=two'), null);
+  assert.equal(loginSite('https://signin-us.ultipro.com/Login'), null);
+  assert.notEqual(loginSite('https://signin-us.ultipro.com/?tenantId=one'), loginSite('https://signin-us.ultipro.com/?tenantId=two'));
+  assert.equal(loginSite('https://example.com/?company=test'), 'https://example.com');
 });

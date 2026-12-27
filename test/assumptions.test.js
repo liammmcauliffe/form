@@ -38,6 +38,18 @@ test('privacy choices are never filled as routine acknowledgments', () => {
   const box = { id: 'notice', label: 'I acknowledge the privacy policy', type: 'checkbox', required: true, value: false };
   assert.equal(markSensitive({ fields: [box] }).fields[0].privacy, true);
   assert.equal(answerKnown(box, page), undefined);
+  const release = { ...box, label: 'I authorize the background check and release the employer from all liability.' };
+  assert.equal(markSensitive({ fields: [release] }).fields[0].agreement, true);
+  assert.equal(answerKnown(release, page), undefined);
+  for (const label of ['SMS Consent', 'Do you consent to receiving SMS?', 'I consent to my information being maintained.']) {
+    assert.equal(markSensitive({ fields: [{ ...box, label }] }).fields[0].privacy, true);
+    assert.equal(answerKnown({ ...box, label }, page), undefined);
+  }
+  for (const description of ['We protect your personal information.', 'Collection and use of submitted information.']) {
+    const terms = { ...box, label: 'Yes, I have read and consent to the terms and conditions.', description };
+    assert.equal(markSensitive({ fields: [terms] }).fields[0].privacy, true);
+    assert.equal(answerKnown(terms, page), undefined);
+  }
   assert.equal(answerKnown({ ...box, label: 'I understand', description: 'Data privacy statement' }, page), undefined);
   assert.deepEqual(answerKnown({ ...box, label: 'I understand the hiring process' }, page), { value: true });
 });

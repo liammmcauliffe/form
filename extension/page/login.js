@@ -28,6 +28,7 @@
   const LINK = `${BUTTON}, a, [role="link"], [role="tab"]`;
 
   const kindOf = (/** @type {string} */ text) => {
+    if (/^new user$|^don['’]t have an account yet\??$/i.test(text)) return 'create';
     const [up, into] = [SIGN_UP.test(text), SIGN_IN.test(text)];
     return up === into ? undefined : up ? 'create' : 'existing';
   };
@@ -79,8 +80,15 @@
     }
     const codes = boxes
       .filter((box) => {
+        if (box.disabled || box.closest('[hidden], [inert], [aria-hidden=true]') || !shown(box)) return false;
+        // Some applications use one-time-code to turn off browser autofill on the phone input.
+        if (/\b(?:phone|telephone|mobile) number\b/i.test(labelOf(box)) && !CODE.test(labelOf(box))) return false;
         if (box.autocomplete === 'one-time-code') return true;
         const about = aboutOf(box);
+        // Some passcode pages render the prompt as a sibling, without a label association.
+        const prompt = box.previousElementSibling;
+        if (!labelOf(box) && !OTHER_CODE.test(about) && prompt && visible(prompt) &&
+            /^(?:enter (?:your |the )?)?(?:passcode|verification code|one[- ]time code)\s*[:*]?$/i.test(clean(prompt.textContent))) return true;
         return !OTHER_CODE.test(about) && (CODE.test(labelOf(box)) || CODE.test(about));
       });
     // No page asks for this many codes at once. Paradox gives each character a box, and nothing says so.
@@ -145,8 +153,12 @@
     const emailsIn = (/** @type {Element} */ scope, /** @type {HTMLInputElement[]} */ passwords) => {
       const boxes = inputs(scope, ['text', 'email', 'tel', '']).filter((box) => !codes.includes(box) && !isSecret(box) && shown(box));
       const emails = boxes.filter((box) => box.type === 'email' || box.autocomplete === 'email' || /\be-?mail\b/i.test(aboutOf(box)));
-      if (emails.length) return emails;
       const names = boxes.filter((box) => box.autocomplete === 'username' || /\b(user ?name|log ?in|user ?id)\b/i.test(aboutOf(box)));
+      if (emails.length) {
+        const username = names.find((box) => /^user ?name[ .:*]*$/i.test(labelOf(box)) && !emails.includes(box));
+        if (passwords.length === 2 && username && !username.value && !username.pattern && location.hostname.endsWith('.taleo.net')) return [...emails, username];
+        return emails;
+      }
       const before = boxes.filter((box) => passwords[0] && box.compareDocumentPosition(passwords[0]) & Node.DOCUMENT_POSITION_FOLLOWING);
       return names.length ? names : before.slice(-1);
     };
@@ -223,13 +235,18 @@
     return button && layerOver(button) ? wordsOn(button) : undefined;
   };
 
+  /** Workday's create-account gate can disable the button without an overlay. @param {LoginForm} login */
+  const gatedAccount = (login) => login.kind === 'create' && (layerWords(login) !== undefined ||
+    /(?:^|\.)myworkday(?:jobs|site)\.com$/i.test(location.hostname) ||
+    Boolean(login.scope.querySelector('[data-automation-id="createAccountCheckbox"], [data-automation-id="createAccountCheckBox"]')));
+
   /** Required answers that aren't Form's to give, such as a name or agreeing to terms. */
   const missingFrom = (/** @type {LoginForm} */ login) => {
     const { scope, emails, kind } = login;
     const fields = form.questions();
     const isEmpty = (/** @type {any} */ value) => !value || (Array.isArray(value) && !value.length);
     // Workday doesn't mark its consent box as required, and only complains after the press.
-    const asksConsent = kind === 'create' && layerWords(login) !== undefined;
+    const asksConsent = gatedAccount(login);
     const missing = fields.filter((/** @type {any} */ { id, type, label, required, value }) => {
       const element = elementOf(id);
       const isConsent = asksConsent && type === 'checkbox' && CONSENT.test(label) && !MARKETING.test(label);
@@ -413,9 +430,14 @@
   form.questions = () => {
     noticeSecrets();
     const split = codeBoxes().filter((boxes) => boxes.length > 1).flat();
+    const gated = logins().filter(gatedAccount);
     return questions().filter((/** @type {any} */ { id }) => {
       const element = elementOf(id);
       return !isSecret(element) && !split.includes(/** @type {any} */ (element));
+    }).map((/** @type {any} */ field) => {
+      if (field.type === 'checkbox' && CONSENT.test(field.label) && !MARKETING.test(field.label)
+          && gated.some(({ scope }) => scope.contains(elementOf(field.id)))) return { ...field, required: true, accountConsent: true };
+      return field;
     });
   };
 

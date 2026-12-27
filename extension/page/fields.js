@@ -23,6 +23,8 @@
   });
   const CANDIDATES =
     'input, textarea, select, button, [role="button"], [role="combobox"], [role="radio"], [role="checkbox"], [role="switch"], [contenteditable=""], [contenteditable="true"]';
+  // Keep the first observation separate from any answer supplied later.
+  const initialChecks = new WeakMap();
   const STAR = /\s*(?:[*✱＊]|\(required\))\s*$/i;
   /** The site's own menus, such as Workday's "Settings", which ask nothing. */
   const SITE_MENUS = 'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"]';
@@ -30,7 +32,7 @@
   const SIGNATURE_INPUT = /(?<!\bmiddle )\binitials\b|\binitial (?:here|below)\b|\bsignature\b|\bsign (?:here|below)\b/i;
   /** A name box is nearly always just that, so it needs words nearby that make it a signature. The same words are in src/mcp/sensitive.js. */
   const NAME_INPUT = /^\W*(?:please )?(?:type |enter |print )?(?:your |applicant(?:['’]s)? )?(?:full |legal |first and last )*name\W*$/i;
-  const SIGNS = /\b(?:your|my|an?|as|legal|binding) (?:legal |binding )*(?:electronic|digital|e-?) ?signature\b|\bas (?:your|my|a) (?:legal )?signature\b|\b(?:typing|entering|writing|providing|signing)\b[^.]{0,60}\b(?:name|here|below)\b[^.]{0,80}\b(?:agree|accept|consent|certify|attest|acknowledge|sign|signature)\b|\bplease sign (?:here|below)\b/i;
+  const SIGNS = /\b(?:e[- ]?|electronic |digital )signature\s*(?::|[*✱]?\s*$)|\b(?:your|my|an?|as|legal|binding) (?:legal |binding )*(?:electronic|digital|e-?) ?signature\b|\bas (?:your|my|a) (?:legal )?signature\b|\b(?:typing|entering|writing|providing|signing)\b[^.]{0,60}\b(?:name|here|below)\b[^.]{0,80}\b(?:agree|accept|consent|certify|attest|acknowledge|sign|signature)\b|\bplease sign (?:here|below)\b/i;
   const GIVES_UP_RIGHTS = /\barbitrat(?:e|ion)\b|\bjury trial\b|\btrial by jury\b|\bclass[- ]action\b|\bwaive (?:my|your|any|all|the) (?:legal )?(?:rights?|claims?)\b|\brelease of liability\b/i;
   const AGREEMENT_TEXT_LIMIT = 1600;
   /** Visible wording above an agreement belongs outside controls and hidden text. */
@@ -42,7 +44,7 @@
   const shortTerms = (text) => {
     if (text.length <= AGREEMENT_TEXT_LIMIT) return text;
     const [start, middle, end] = [text.slice(0, 400), text.slice(400, -600), text.slice(-600)];
-    const matters = middle.split(/(?<=[.;])\s+/).filter((sentence) => SIGNS.test(sentence) || GIVES_UP_RIGHTS.test(sentence)).join(' ');
+    const matters = middle.split(/(?<=[.;])\s+/).filter((sentence) => SIGNS.test(sentence) || GIVES_UP_RIGHTS.test(sentence) || /\b(?:sms|texting permission|text messages?)\b/i.test(sentence)).join(' ');
     return `${start.trimEnd()}… ${matters ? `${bounded(matters, 580)} … ` : ''}${end.trimStart()}`;
   };
 
@@ -69,7 +71,13 @@
     const input = boxOf(element);
     if (DATE_FORMATS[input.type]) return DATE_FORMATS[input.type];
     const hint = input.placeholder.toUpperCase().trim();
+    if (/^(?:MM[-/. ]YYYY|YYYY[-/. ]MM)$/.test(hint)) return hint;
+    if (element.matches('spl-month-picker, [precision="month"], [type="month"], [mode="month"], [granularity="month"]') ||
+        input.closest('[class*="month-picker" i], [class*="monthpicker" i]')) return 'YYYY-MM';
     if (/^(MM|DD|YYYY)([-/. ])(MM|DD|YYYY)\2(MM|DD|YYYY)$/.test(hint)) return hint;
+    if (input.closest('[class*="date-picker" i], [class*="datepicker" i], [data-testid*="datepicker" i]') || input.getAttribute('aria-haspopup') === 'grid') {
+      return /^\d{4}-\d{2}-\d{2}$/.test(input.value) ? 'YYYY-MM-DD' : 'MM/DD/YYYY';
+    }
     return /date-?picker/i.test(nameOf(input)) || /date-?picker/.test(element.localName) || input.closest('.react-datepicker-wrapper') ? 'MM/DD/YYYY' : undefined;
   };
 
@@ -108,6 +116,10 @@
           shown(select.nextElementSibling)) return widget ? undefined : 'select';
     }
     if (element.getAttribute('aria-hidden') === 'true' || form.isInPopup(element)) return undefined;
+    // International phone widgets can wrap the editable number and prefix selector in one combobox.
+    if (element instanceof HTMLInputElement && element.type === 'tel' && shown(element) &&
+        /phone number/i.test(clean(element.placeholder || element.getAttribute('aria-label'))) &&
+        !element.matches('[aria-autocomplete], [aria-controls], [aria-owns]')) return 'text';
     if (form.popupOf(element)) return shown(element) ? 'popup' : undefined;
     if (datePart(element)) return element.parentElement && shown(element.parentElement) ? 'parts' : undefined;
     // Workday's lists have a radio button or checkbox in each option.
@@ -125,6 +137,7 @@
       (role === 'combobox' && (isInput || !element.querySelector('input'))) ||
       (isInput && (/list|both/.test(element.getAttribute('aria-autocomplete') ?? '') || element.parentElement?.closest('[role="combobox"]'))) ||
       (element.getAttribute('aria-haspopup') === 'listbox' && element.tabIndex >= 0 && !isInput && (!element.closest(SITE_MENUS) || element.closest('form, main, fieldset')));
+    if (native === 'text' && shown(element) && dateFormat(element)) return 'date';
     if (isList) {
       // Some lists shrink or hide the box itself, so look at what surrounds it.
       let node = element;
@@ -146,7 +159,7 @@
 
   const AGREES = /^(yes|agree|i agree|accept|i accept|acknowledge|i acknowledge|confirm|i confirm|i understand)[.!]?$/i;
   /** A box to agree to something, whose label may not say what. */
-  const CONSENTS = /\b(consent|agree|accept|acknowledge)\b/i;
+  const CONSENTS = /\b(authorize|certify|release|consent|agree|accept|acknowledge(?:ment)?|acknowledgment|privacy)\b/i;
   const GROUP = 'fieldset, [role="group"], [role="radiogroup"]';
 
   /**
@@ -185,9 +198,17 @@
     /** @type {Map<any, string>} */
     const kinds = new Map();
     for (const element of everywhere()) {
-      if ((!element.matches(CANDIDATES) && !partIn(element)) || form.inChat(element)) continue;
+      if ((!element.matches(CANDIDATES) && !partIn(element)) || form.inChat(element) || form.isJobSearch(element)) continue;
       const kind = kindOf(element);
       if (kind) kinds.set(element, kind);
+    }
+    // Styled controls may expose both a native input and a second ARIA control
+    // in the same label. The native checked state is authoritative.
+    for (const [control, kind] of kinds) {
+      if (!['radio', 'checkbox'].includes(kind) || control instanceof HTMLInputElement) continue;
+      const label = control.closest('label');
+      const native = label?.control ?? control.querySelector('input[type=radio], input[type=checkbox]');
+      if (native && kinds.get(native) === kind) kinds.delete(control);
     }
     const taken = new Set();
     const questions = [];
@@ -215,6 +236,8 @@
         }
         if (controls.length < 2) continue;
       }
+      // Repeated experience entries can reuse both the name and the checkbox wording.
+      if (kind === 'checkbox' && controls.length > 1 && choiceText(element) && controls.every((control) => choiceText(control) === choiceText(element))) controls = [element];
       controls.forEach((control) => taken.add(control));
       // A lone box that only says "Yes" needs the question above it.
       const single = kind === 'checkbox' && controls.length === 1 && !(element.closest('fieldset') && AGREES.test(choiceText(element)));
@@ -232,6 +255,8 @@
     const labels = clean(labelsOf(control).map(textOf).join(' '));
     const named = clean(targets(control, 'aria-labelledby').map(textOf).join(' ')) || clean(control.getAttribute('aria-label'));
     if (labels || named) return labels || named;
+    const enclosing = control.closest('label');
+    if (enclosing && textOf(enclosing)) return textOf(enclosing);
     if (!(control instanceof HTMLInputElement)) {
       const inner = choiceIn(control);
       return textOf(control) || clean(control.getAttribute('label')) || clean(inner?.getAttribute('aria-label')) || innerText(control) || (inner ? innerText(inner) : '');
@@ -333,10 +358,12 @@
           .join(' '),
       );
       if (kind === 'check') raw ||= choiceText(element);
+      const placeholder = /^(?:please )?select (?:one of the options|one|an option)\s*[.:…]*$/i;
+      if (/^required$/i.test(raw) || placeholder.test(raw)) raw = '';
       const part = partIn(element);
       // SmartRecruiters' own name for a dropdown is "Select" and then the question.
       if (part?.label && !isGroup && ariaLabel(named).endsWith(part.label)) raw ||= part.label;
-      raw ||= ariaLabel(named);
+      if (!/^required$/i.test(ariaLabel(named)) && !placeholder.test(ariaLabel(named))) raw ||= ariaLabel(named);
       const fieldset = isGroup ? null : element.closest('fieldset');
       const legend = fieldset && isAlone(fieldset) ? fieldset.querySelector('legend') : null;
       if (legend) raw ||= textOf(legend);
@@ -364,6 +391,10 @@
           if (!isAlone(node)) break;
         }
       }
+      if (kind === 'check' && /^(?:on|1|checkbox field)?$/i.test(raw)) {
+        const wording = [...box.querySelectorAll('label, span, p')].find((node) => shown(node) && /^i (agree|consent|acknowledge)\b/i.test(textOf(node)));
+        if (wording) raw = textOf(wording);
+      }
       raw ||= clean(boxOf(element).placeholder) || element.name || '';
       // Some pages put the word "Required" in its own element, right after the question.
       const tagged = /\S\s*\(?required\)?$/i.test(raw) && [...labels, ...targets(named ?? element, 'aria-labelledby'), ...box.querySelectorAll('label, legend')]
@@ -373,10 +404,18 @@
       const notes = targets(named ?? element, 'aria-describedby');
       const noted = notes.filter((/** @type {Element} */ node) => !isError(node) && !/placeholder/i.test(node.id) && node.getAttribute('role') !== 'alert');
       let description = clean(noted.map((/** @type {Element} */ node) => node.textContent).join(' ')) || help;
+      description = clean(description.replace(/\bhoneypot\b/gi, ''));
+      if (/^(?:(?:mobile|contact|cell|primary) )?(?:phone|telephone)(?: number)?\s*[*✱]?$/i.test(raw)) {
+        const notice = [...box.querySelectorAll('p,small,[role=note],span')].find((node) => shown(node) &&
+          !node.querySelector('input,textarea,select') && /\b(?:sms|text messages?)\b/i.test(textOf(node)) &&
+          /\b(?:providing|entering|agree|consent|permission)\b/i.test(textOf(node)));
+        if (notice && !description.includes(textOf(notice))) description = clean(description + ' ' + textOf(notice));
+      }
       const isText = ['text', 'rich'].includes(kind);
       const isSignature = isText && SIGNATURE_INPUT.test(raw);
       const isName = isText && NAME_INPUT.test(raw.replace(STAR, ''));
-      const isConsent = kind === 'check' && raw.length <= 100 && CONSENTS.test(raw);
+      const isConsent = (['check', 'select', 'list', 'picker', 'finder'].includes(kind) || isGroup) && CONSENTS.test(raw);
+      let requiredConsent = false;
       /** @type {string[]} */
       const chunks = [];
       /** @param {Element} node @returns {boolean} */
@@ -421,6 +460,7 @@
         for (let up = 0; node && node !== document.documentElement && up < 8; up++, node = node.parentElement) {
           let sibling = node.previousElementSibling;
           while (sibling) {
+            if (sibling.matches('input, select, textarea') || sibling.querySelector('input, select, textarea')) return clean(found.join(' '));
             if (allControls.some((entry) => entry.index !== index && (sibling === entry.control || sibling.contains(entry.control)))) return clean(found.join(' '));
             if (visible(sibling)) {
               const text = visibleTextOf(sibling);
@@ -433,21 +473,60 @@
         return clean(found.join(' '));
       };
       if (isSignature || isName || isConsent) {
-        const statement = aboveQuestion();
-        // Far above a name box is the job posting, so only what's just above it counts.
-        const nearby = isName ? statement.slice(-AGREEMENT_TEXT_LIMIT) : shortTerms(statement);
+        let statement = aboveQuestion();
+        if (isConsent) {
+          // Login controls are excluded from questions, but still bound the consent notice.
+          statement = statement.replace(/^.*?\b(?:password verify new password|this is how we.ll communicate with you\.)\s*/i, '');
+          const scope = element.closest('section,fieldset,[data-automation-id*=consent i],[data-automation-id*=privacy i]') ?? box;
+          const noticeBox = isAlone(scope) ? scope : box;
+          const links = [...noticeBox.querySelectorAll('a[href]')].filter(shown);
+          const details = [...noticeBox.querySelectorAll('p,[role=note]')].filter((node) =>
+            visible(node) && !node.querySelector('input,select,textarea') && /\b(?:privacy|personal data|personal information|recruitment)\b/i.test(textOf(node)));
+          for (const detail of details) {
+            const words = visibleTextOf(detail);
+            if (words && !statement.includes(words) && !description.includes(words)) statement = clean(statement + ' ' + words);
+          }
+          const notice = links.find((link) => /privacy|data.protection/i.test([link.title, link.getAttribute('aria-label'), link.getAttribute('href')].join(' ')));
+          if (notice && !/privacy/i.test(statement)) {
+            const title = [notice.getAttribute('aria-label'), notice.getAttribute('title')].find((name) => /privacy|data.protection/i.test(name ?? ''));
+            statement = clean(statement + ' ' + (title || 'Privacy notice'));
+          }
+          const policyUrls = links.filter((link) => /privacy|data.protection/i.test(textOf(link) + ' ' + link.href))
+            .map((link) => link.href).filter((href) => /^https?:\/\//i.test(href) && href.length < 500);
+          if (policyUrls.length) statement = clean(statement + ' ' + [...new Set(policyUrls)].join(' '));
+          if (!noted.length && (/password|how we.ll communicate|by clicking .?continue/i.test(description) || /privacy|personal data/i.test(statement))) description = '';
+          requiredConsent = /\b(?:consent|acceptance|agreement|acknowledg(?:e)?ment) (?:is )?required\b|\b(?:must|required to) (?:read and )?(?:agree|accept|consent|acknowledge)\b/i.test(statement);
+        }
+        let nearby = isName ? statement.slice(-AGREEMENT_TEXT_LIMIT) : shortTerms(statement);
+        // Oracle can put a lengthy privacy notice between the heading and the signature.
+        if (isName && /\b(?:e[- ]?|digital |electronic )signature\b/i.test(statement)) {
+          const scope = element.closest('form,main') ?? document.body;
+          const heading = [...scope.querySelectorAll('h1,h2,h3,h4,legend,[role=heading]')].reverse().find((node) =>
+            visible(node) && (node.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+            /^(?:e[- ]?|digital |electronic )signature\s*[:*✱]?$/i.test(clean(node.textContent)) &&
+            statement.includes(clean(node.textContent)));
+          if (heading) {
+            const title = clean(heading.textContent);
+            const notice = statement.slice(statement.indexOf(title) + title.length).trim();
+            nearby = shortTerms(clean(title.replace(/\s*[:*✱]$/, '') + ': ' + notice));
+          }
+        }
         if (nearby && (!isName || SIGNS.test(nearby)) && !description.includes(nearby)) description = clean(`${nearby} ${same(description, raw) ? '' : description}`);
       }
 
       const invalid = [named, part?.control, ...controls].some((node) => node?.getAttribute('aria-invalid') === 'true');
+      const shadow = part && form.shadowOf(element);
       const complaints = [
+        ...(shadow ? form.deep(shadow, '[slot*="error" i], [role="alert"], [part="error"], [class*="error" i]').filter((/** @type {Element} */ node) => !node.contains(part.control) && !node.querySelector('input, textarea, select')) : []),
         ...targets(element, 'aria-errormessage'),
         ...notes.filter((/** @type {Element} */ node) => !noted.includes(node)),
         ...[...box.querySelectorAll('[role="alert"], [class*="error" i], [slot*="error" i], [data-automation-id="inputAlert"][id^="error"]')].filter((node) => !controls.some((control) => node.contains(control) || control.contains(node))),
       ];
-      const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find(Boolean);
+      const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find((text) => text && !/^(?:bravo! we have your resume|successfully uploaded|upload successful)[.!]?$/i.test(text));
       const refused = ['text', 'date'].includes(kind) && boxOf(element).value && !boxOf(element).validity?.valid ? boxOf(element).validationMessage : '';
 
+      const markedGroup = [...box.querySelectorAll('span, abbr, sup, strong, b, i, em, [class*="required" i], img[alt], [title="Required" i]')]
+        .some((node) => shown(node) && (/^[*✱＊]$/.test(clean(node.textContent)) || /^(?:required|[*✱＊])$/i.test(clean(node.getAttribute('alt') || node.getAttribute('title')))) && !node.closest('[role=alert], [role=option], button'));
       const starred = [...labels, ...targets(named ?? element, 'aria-labelledby'), ...(isGroup || !labels.length ? box.querySelectorAll('label, legend') : [])]
         .filter((node) => !isGroup || !owner.has(node))
         .some((node) => /[*✱＊]/.test(getComputedStyle(node, '::after').content + getComputedStyle(node, '::before').content));
@@ -459,15 +538,20 @@
         type = multi ? 'multi_choice' : choices === 'no,yes' ? 'yes_no' : 'choice';
       }
       const isMulti = multi || element.multiple === true || part?.list?.getAttribute('aria-multiselectable') === 'true';
+      const format = kind === 'date' ? dateFormat(element) : undefined;
+      if (format?.includes('MM') && !format.includes('DD')) {
+        description = clean(description + ' Use YYYY-MM.');
+      }
       return {
         kind, element, controls,
         multi: isMulti,
         type: isMulti ? 'multi_choice' : type,
         // Some pages add this once the question has been missed. The question, and its id, stay the same.
         label: raw.replace(STAR, '').replace(/^[*✱＊]\s*/, '').replace(/(?<=\S)\s+is required\.?$/i, ''),
-        required: starred || tagged || (element.matches('button[aria-haspopup]') && /\bRequired$/.test(clean(element.getAttribute('aria-label')))) || STAR.test(raw) || /\S\s+is required\.?$/i.test(raw.replace(STAR, '')) || [part && element, isGroup && nearest, named].some((node) => node && node.localName.includes('-') && node.hasAttribute('required')) || [named, part?.control, part?.list, ...controls].some((node) => node?.required || node?.getAttribute('aria-required') === 'true'),
-        description: bounded(clean(kind === 'parts' ? `${description} Use ${partsFormat(controls)}.` : kind === 'date' && !['date', 'text'].includes(boxOf(element).type) ? `${description} Use ${dateFormat(element)}.` : description), kind === 'check' || isSignature || isName ? 2000 : 600) || undefined,
-        error: complaint ?? (refused || (invalid ? 'Not accepted' : undefined)),
+        required: requiredConsent || markedGroup || starred || tagged || (element.matches('button[aria-haspopup]') && /\bRequired$/.test(clean(element.getAttribute('aria-label')))) || STAR.test(raw) || /\S\s+is required\.?$/i.test(raw.replace(STAR, '')) || [part && element, isGroup && nearest, named].some((node) => node && node.localName.includes('-') && node.hasAttribute('required')) || [named, part?.control, part?.list, ...controls].some((node) => node?.required || node?.getAttribute('aria-required') === 'true'),
+        description: bounded(clean(kind === 'parts' ? `${description} Use ${partsFormat(controls)}.` : kind === 'date' && !['date', 'text', 'month'].includes(boxOf(element).type) ? `${description} Use ${dateFormat(element)}.` : description).replace(/<br\s*\/?>/gi, ' '), kind === 'check' || isConsent || isSignature || isName ? 2000 : 600) || undefined,
+        // Some widgets start aria-invalid before a person has typed anything.
+        error: complaint ?? (refused || (invalid && !(kind === 'finder' && !part?.control.value) ? 'Not accepted' : undefined)),
       };
     });
 
@@ -478,7 +562,7 @@
     const totals = new Map();
     for (const name of keys) totals.set(name, (totals.get(name) ?? 0) + 1);
     return described.flatMap((field, index) => {
-      if (field.kind === 'file') return [];
+      if (field.kind === 'file' || (field.kind === 'check' && /^(?:show|display|reveal) (?:my )?passwords?$/i.test(field.label))) return [];
       const name = keys[index];
       counts.set(name, (counts.get(name) ?? 0) + 1);
       return [{ ...field, id: idOf(field.element, name, `${counts.get(name)} of ${totals.get(name)}`) }];
@@ -497,15 +581,33 @@
       ? { options: options.slice(0, SHOWN_OPTIONS), optionsTotal: options.length }
       : { options };
 
+  /** Only an explicit record heading identifies a repeated job. @param {Element} element */
+  function workEntry(element) {
+    for (let node = element.parentElement; node && !node.matches('main, form, body'); node = node.parentElement) {
+      const headings = [...node.querySelectorAll('legend, h2, h3, h4, [role=heading]')].filter((heading) =>
+        shown(heading) && /^(?:work experience|employment history) \d+$/i.test(clean(heading.textContent)));
+      if (headings.length > 1) break;
+      if (headings.length) return Number(clean(headings[0].textContent).split(' ').at(-1));
+    }
+    return undefined;
+  }
+
   /** Every question as it stands. It leaves dropdowns closed, so it's safe at any moment. */
-  form.questions = () =>
-    scan().map((field) => {
+  form.questions = () => {
+    const numberedJobs = [...document.querySelectorAll('legend,h2,h3,h4,[role=heading]')].some((node) =>
+      /^(?:work experience|employment history) \d+$/i.test(clean(node.textContent)));
+    return scan().map((field) => {
       const { id, label, type, required, description, error } = field;
+      const value = form.valueOf(field);
+      const entry = numberedJobs && workEntry(field.element);
+      if (type === 'checkbox' && !initialChecks.has(field.element)) initialChecks.set(field.element, value === true);
       return {
-        id, label, type: form.typeOf(field) ?? type, required, value: form.valueOf(field),
+        id, label, ...(entry && { workEntry: entry }), type: form.typeOf(field) ?? type, required, value,
+        ...(value === true && initialChecks.get(field.element) && { initiallyChecked: true }),
         ...form.listed(form.optionsOf(field)), description, error,
       };
     });
+  };
 
   form.sections.fields = async () => {
     // Looking inside a dropdown can make the page redraw, so finish that before describing anything.

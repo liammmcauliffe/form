@@ -117,6 +117,9 @@ function settleKind({ kind, sends, link, opens }, { isApplication, wasApplicatio
 export async function noteApplication({ application: frames = [], buttons = [], ...form }) {
   let record = await recordOf(form.tab);
   const isApplication = frames.some((/** @type {any} */ frame) => frame.isApplication);
+  const main = frames.find((/** @type {any} */ frame) => frame.id === '0-frame');
+  const pathTitle = URL.canParse(form.url) && (!form.title || form.title === form.url || form.title === new URL(form.url).pathname);
+  const heading = main?.pageHeading || frames.find((/** @type {any} */ frame) => frame.isApplication && frame.pageHeading)?.pageHeading;
   const place = { isApplication, wasApplication: Boolean(record.addresses) };
   const proof = record.addresses && record.sent !== 'submitted' ? proofIn(frames, record) : undefined;
   if (proof) record = await updateRecord(form.tab, { sent: 'submitted', evidence: proof });
@@ -141,9 +144,16 @@ export async function noteApplication({ application: frames = [], buttons = [], 
   const maySend = settled.some(mayBeLast) && (await askHost('settings.read').then(({ autoSubmit }) => autoSubmit === true, () => false));
   return {
     ...form,
+    ...(pathTitle && heading && { title: heading }),
+    ...(main?.applicationHeading && !form.login?.length && /^sign in(?:\s*[-|].*)?$/i.test(form.title) && { title: main.applicationHeading }),
+    ...(main?.problem && { pageProblem: main.problem }),
     buttons: settled.map((/** @type {{button: any, kind: string}} */ item) => ({
       id: item.button.id,
       label: item.button.label,
+      ...(item.button.emptySection && item.kind === 'add' && { emptySection: true }),
+      ...(item.button.required && { required: true }),
+      ...(item.button.privacy && { privacy: true, description: item.button.description }),
+      ...(/\b(?:read and accept|agree to|accept)\b.*\bprivacy (?:consent )?(?:statement|policy|notice|agreement)\b/i.test(item.button.label) && { privacy: true }),
       kind: mayBeLast(item) && !maySend ? 'unknown' : item.kind,
       ...(mayBeLast(item) && { mayBeLast: true }),
       ...(item.button.disabled && { disabled: true }),

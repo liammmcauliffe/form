@@ -16,7 +16,7 @@
 
   form.optionsOf = (/** @type {any} */ { id, kind, element, controls }) => {
     if (kind === 'select') return choices(element).map(optionText);
-    if (kind === 'toggles') return controls.map(choiceText);
+    if (kind === 'toggles') return controls.map(choiceText).filter(Boolean);
     if (kind === 'picker') return pickable(element).map(({ text }) => text);
     if (kind === 'list') {
       const known = form.listInfo({ id }).options;
@@ -31,17 +31,21 @@
   form.typeOf = (/** @type {any} */ field) => {
     if (field.kind === 'finder') return form.finderInfo(field).options?.length ? 'choice' : 'search';
     if (field.kind !== 'list') return undefined;
+    if (field.element.dataset?.uxiWidgetType === 'selectinput' && /^(?:school or university|field of study)$/i.test(field.label)) return 'search';
     if (form.isMultiList(field)) return 'multi_choice';
     return form.listInfo(field).search ? 'search' : 'choice';
   };
 
   /** Turns a date the page shows into YYYY-MM-DD. */
   const toIso = (/** @type {string} */ text, /** @type {string} */ format) => {
+    // A picker can display a local format while storing an ISO date.
+    if (/^\d{4}-\d{2}(?:-\d{2})?$/.test(text)) return format.includes('DD') ? text : text.slice(0, 7);
     const parts = text.match(/\d+/g) ?? [];
+    /** @type {string[]} */
     const names = format.match(/YYYY|MM|DD/g) ?? [];
-    if (parts.length !== 3 || names.length !== 3) return text;
+    if (parts.length !== names.length || ![2, 3].includes(parts.length)) return text;
     const part = (/** @type {string} */ name) => parts[names.indexOf(name)].padStart(2, '0');
-    return `${part('YYYY')}-${part('MM')}-${part('DD')}`;
+    return ['YYYY', 'MM', 'DD'].filter((name) => names.includes(name)).map(part).join('-');
   };
 
   form.valueOf = (/** @type {any} */ field) => {
@@ -66,7 +70,7 @@
     }
     const chosen = kind === 'select'
       ? choices(element).filter((option) => option.selected).map(optionText)
-      : controls.filter(isOn).map(choiceText);
+      : controls.filter(isOn).map(choiceText).filter(Boolean);
     return multi ? chosen : (chosen[0] ?? '');
   };
 
@@ -176,7 +180,9 @@
       let text = String(value);
       const [, year, month, day] = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(text) ?? [];
       if (text && element.type === 'text') {
-        if (!day) return { status: 'rejected', message: 'Send the date as YYYY-MM-DD.' };
+        if (!format.includes('DD')) {
+          if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) return { status: 'rejected', message: 'Send the month as YYYY-MM.' };
+        } else if (!day) return { status: 'rejected', message: 'Send the date as YYYY-MM-DD.' };
         text = format.replace('YYYY', year).replace('MM', month).replace('DD', day);
       } else if (text && element.type === 'month' && year) text = `${year}-${month}`;
       setText(element, text);
@@ -220,7 +226,7 @@
 
     async toggles(field, value) {
       const wanted = answers(value);
-      const options = () => (fieldOf(form.elementOf(field.id))?.controls ?? []).map((/** @type {any} */ control) => ({ control, text: choiceText(control) }));
+      const options = () => (fieldOf(form.elementOf(field.id))?.controls ?? []).map((/** @type {any} */ control) => ({ control, text: choiceText(control) })).filter((/** @type {any} */ option) => option.text);
       const all = options();
       if (!field.multi && wanted.length > 1) return { status: 'no_match', message: 'This question takes one answer.', ...listed(all.map((/** @type {any} */ { text }) => text)) };
       const { found, problem } = findAll(all, wanted);

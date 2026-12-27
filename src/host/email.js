@@ -57,7 +57,22 @@ export function isFromSite({ from }, page) {
   const { hostname, pathname } = new URL(page);
   const sender = siteOf(from.split('@').at(-1) ?? '');
   const site = siteOf(hostname);
-  if (sender === site || SERVICES.includes(sender)) return true;
+  // A recent message from another tenant is not evidence for this application.
+  const workday = ['myworkday.com', 'myworkdayjobs.com', 'myworkdaysite.com', 'workday.com'];
+  const tenant = hostname.split('.')[0].toLowerCase();
+  const mailbox = from.split('@')[0].toLowerCase();
+  if (workday.includes(sender) && !/^(?:no-?reply|notifications?|careers?|recruiting)$/.test(mailbox)) {
+    if (workday.includes(site)) return mailbox === tenant;
+    return pathname.toLowerCase().split('/').includes(mailbox) || site.split('.')[0] === mailbox;
+  }
+  if (sender === site) return true;
+  if (SERVICES.includes(sender)) {
+    const providers = [workday, ['greenhouse.io', 'greenhouse-mail.io'], ['workable.com', 'workablemail.com'],
+      ['successfactors.com', 'successfactors.eu', 'sapsf.com', 'sapsf.eu'], ['ultipro.com', 'ukg.com']];
+    if (providers.some((group) => group.includes(sender) && group.includes(site))) return true;
+    if (/\/CandidateExperience\/|\/sites\/[^/]+\/job\/[^/]+\/apply/i.test(pathname)) return sender === 'oraclecloud.com';
+    return false;
+  }
   if (!SERVICES.includes(site)) return false;
   const employer = sender.split('.')[0].replaceAll('-', '');
   const names = [...hostname.split('.').slice(0, -2), ...pathname.split('/')].map((name) => name.toLowerCase().replace(/[^a-z0-9]/g, ''));
@@ -78,7 +93,8 @@ export function findCode(text) {
   const after = [...tidy.matchAll(new RegExp(`\\b${WORD}\\b[^:]{0,120}?(?::|\\bis\\b)\\s*([A-Za-z0-9]{4,12})\\b`, 'gi'))];
   const before = [...tidy.matchAll(new RegExp(`\\b([A-Za-z0-9]{4,12}) is your\\b.{0,40}\\b${WORD}\\b`, 'gi'))];
   const near = [...tidy.matchAll(new RegExp(`\\b${WORD}\\b.{0,120}?\\b(\\d{4,8})\\b`, 'gi'))];
-  return [...after, ...before, ...near].map((match) => match[1]).find(looksLikeCode);
+  const identity = /\b(?:confirm|verify) your identity\b.{0,120}?\b(\d{6})\b/i.exec(tidy);
+  return [...after, ...before, ...near, ...(identity ? [identity] : [])].map((match) => match[1]).find(looksLikeCode);
 }
 
 /** Gmail can send a link by way of Google first. @param {string} link */

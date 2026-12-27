@@ -135,6 +135,19 @@ const ODD = {
   sapjob: (job) => `<main><h1>${job}</h1><button type="button" aria-haspopup="true" onclick="document.querySelector('#menu').hidden = false">Apply now</button>
     <div id="menu" hidden><a href="/page/${job}">Start applying</a></div><a href="/page/${job}">Apply now »</a>
     <form><p><label>Email address <input name="mail"></label></p><p><label>How often <input name="often"></label></p><button type="button">Create alert</button></form></main>`,
+  // Another of SAP's: searches and alerts beside the job, and a menu whose own option says "Apply Now" too.
+  sapmenu: (job) => `<main><h1>${job}</h1>
+    <form action="/search/" role="search"><input name="q" aria-label="Search by Keyword"><p><label for="dd">Custom Field 4</label> <select id="dd" name="optionsFacetsDD_customfield4"><option>All</option><option>Retail</option></select></p><input type="submit" value="Search Jobs"></form>
+    <div class="savesearch"><label id="often">Select how often (in days) to receive an alert:</label><input type="number" name="frequency" required value="7" aria-labelledby="often"></div>
+    <a class="btn apply" style="display:none" href="/page/${job}">Apply now »</a>
+    <div class="btn-group"><button class="btn dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-label="Apply now" href="/page/${job}">Apply now <span class="caret"></span></button>
+    <ul id="menu" hidden><li><a role="menuitem" href="#" aria-label="Apply Now" id="manual">Apply Now</a>
+      <a href="javascript:alert('Join our talent community')" class="socialbutton-help" aria-label="Apply now Help" title="Apply now Help"><img aria-label="Apply now Help" width="16" height="16"></a></li>
+      <div id="getter" hidden><form action="#"><input type="email" name="email" placeholder="Email" aria-label="Enter email to start application process"><button type="button" class="btn start" aria-label="Start the apply process">Start</button></form></div></ul></div></main>
+    <script>const get = (id) => document.querySelector(id);
+      get('.dropdown-toggle').onclick = () => { get('#menu').hidden = !get('#menu').hidden; };
+      get('#manual').onclick = (event) => { event.preventDefault(); get('#getter').hidden = false; };
+      get('.start').onclick = () => { if (get('[type=email]').value.includes('@')) location.href = '/page/${job}'; };</script>`,
   resend: () => `<main><form>${text('name', 'Name')}<button type="button">Resend Account Verification</button> <button type="button">Resend</button></form></main>`,
   popup: (job) => `<main><h1>${job}</h1><button type="button" onclick="window.open('/page/${job}')">Apply now</button></main>`,
   jobpage: (job) => `<main><h1>${job}</h1><p>Thank you for your interest.</p><a href="/page/${job}" target="_blank">Apply for this job</a>
