@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs Form's setup commands: ./form setup, ./form extension, ./form check, ./form uninstall
+here=$(cd "$(dirname "$0")" && pwd -P)
+# Use the Node the installer downloaded, if this Mac didn't have one.
+if [ -x "$here/.node/bin/node" ]; then PATH="$here/.node/bin:$PATH"; export PATH; fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "✗ Form needs Node 20 or later. Install it from https://nodejs.org, then run this again." >&2
+  exit 1
+fi
+node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || true)
+case "$node_major" in ''|*[!0-9]*) node_major=0 ;; esac
+if [ "$node_major" -lt 20 ]; then
+  echo "✗ Form needs Node 20 or later. Install it from https://nodejs.org, then run this again." >&2
+  exit 1
+fi
+exec node "$here/bin/form.js" "$@"

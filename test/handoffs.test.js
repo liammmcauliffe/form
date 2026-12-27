@@ -236,11 +236,15 @@ test('dismissing works from the keyboard and leaves the tab alone', async () => 
   await popup.close();
 });
 
-test('the list has a button that opens the setup page', async () => {
-  for (const page of form.browser.pages().filter((candidate) => candidate.url().endsWith('/setup.html'))) await page.close();
+test('the popup opens the memory page and can turn off Auto-submit', async () => {
+  for (const page of form.browser.pages().filter((candidate) => candidate.url().endsWith('/memory.html'))) await page.close();
   const popup = await form.formPage('popup.html');
-  await popup.getByRole('button', { name: 'Set up' }).click();
-  await eventually(() => assert.ok(form.browser.pages().some((page) => page.url().endsWith('/setup.html'))));
+  await popup.getByRole('button', { name: 'Memory' }).click();
+  await eventually(() => assert.ok(form.browser.pages().some((page) => page.url().endsWith('/memory.html'))));
+  await popup.getByRole('switch', { name: 'Submit applications for me' }).setChecked(false);
+  await eventually(async () => assert.equal((await form.call('form_status')).autoSubmit, false));
+  await popup.getByRole('switch', { name: 'Submit applications for me' }).setChecked(true);
+  await eventually(async () => assert.equal((await form.call('form_status')).autoSubmit, true));
   await popup.close();
 });
 
@@ -304,7 +308,7 @@ test('if the connector stops, the list says so and comes back by itself', async 
   renameSync(wrapper, `${wrapper}.off`);
   process.kill(result.pid);
   await popup.getByText('Form can’t show your list right now').waitFor();
-  assert.match((await popup.locator('#offline').textContent()) ?? '', /npm run check/);
+  assert.match((await popup.locator('#offline').textContent()) ?? '', /\.\/form check/);
   assert.equal(await popup.locator('#list').isVisible(), false);
   renameSync(`${wrapper}.off`, wrapper);
   await popup.locator('.open', { hasText: 'Survivor' }).waitFor({ timeout: 60_000 });

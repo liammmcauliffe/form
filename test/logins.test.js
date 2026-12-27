@@ -56,8 +56,8 @@ const saved = (/** @type {string} */ employer) => readPassword(`${originOf(emplo
 const listed = (/** @type {string} */ employer) =>
   JSON.parse(readFileSync(join(form.formHome, 'logins.json'), 'utf8')).logins.find((/** @type {any} */ login) => login.origin === originOf(employer));
 
-async function setupPage() {
-  const page = await form.formPage('setup.html');
+async function memoryPage() {
+  const page = await form.formPage('memory.html');
   await page.locator('#sections:not([disabled])').waitFor();
   await page.locator('[name=passwords]:checked').waitFor();
   return page;
@@ -176,6 +176,18 @@ test('if the site ignores the press, the Applicant presses it and Form carries o
   assert.deepEqual(await call('wait_for_applicant'), { ready: [], still_waiting: 0 });
 });
 
+test('if the site misses the press while signing in, Form loads the page again and signs in by itself', async () => {
+  assert.equal((await createGuarded(await open('missed', 'guarded'))).status, 'signed_in');
+  const page = await open('missed', 'guarded?signin&missed');
+  assert.equal((await signIn(page, 'existing')).status, 'signed_in');
+  assert.deepEqual(sentTo('missed').map(({ path }) => path.split('?')[0]), ['/api/join', '/api/login']);
+
+  // A site that never responds is still handed over, after one more try.
+  const stuck = await open('missed', 'guarded?signin&stubborn');
+  assert.equal((await signIn(stuck, 'existing')).status, 'press_needed');
+  assert.equal(sentTo('missed').length, 2);
+});
+
 test('a login that has never worked is not called saved, and one refusal does not block creating it', async () => {
   const page = await open('unproven', 'guarded?stubborn');
   assert.equal((await createGuarded(page)).status, 'press_needed');
@@ -251,8 +263,8 @@ test('a wrong password is tried once, until the Applicant removes it', async () 
   assert.equal((await signIn(page, 'existing')).status, 'needs_applicant');
   assert.equal(sentTo('changed').length, 2);
 
-  const setup = await setupPage();
-  const row = setup.locator('.row.login', { hasText: 'changed.localhost' });
+  const setup = await memoryPage();
+  const row = setup.locator('.login', { hasText: 'changed.localhost' });
   assert.match((await row.textContent()) ?? '', /The site refused this password/);
   await row.getByRole('button', { name: 'Remove' }).click();
   await row.getByRole('button', { name: 'Delete password' }).click();
@@ -274,8 +286,8 @@ test('emailed codes work with a box per character, and a wrong one is reported',
   assert.equal(listed('codes').status, 'confirmed');
 });
 
-test('codes work in boxes that only take a paste, and in a single box', async () => {
-  for (const path of ['code/paste', 'code/one']) {
+test('codes work in boxes that only take a paste, in unlabelled boxes, and in a single box', async () => {
+  for (const path of ['code/paste', 'code/plain', 'code/one']) {
     const page = await open('codes', path);
     assert.equal(page.login.length, 1, path);
     assert.equal((await call('enter_code', { tab: page.tab, code: '493027' })).status, 'accepted', path);
@@ -334,13 +346,13 @@ test('a page without a private connection gets no password', async () => {
 });
 
 test("the Applicant's own password is asked for once, never shown, and used for new accounts only", async () => {
-  const setup = await setupPage();
+  const setup = await memoryPage();
   assert.equal(await setup.getByLabel('A random password for each site').isChecked(), true);
   assert.match((await setup.locator('#passwords').textContent()) ?? '', /If one site leaks it, someone could get into your account on every other site/);
   await setup.getByLabel('One password of my own').check();
   const missing = await signIn(await open('shared1', 'join'), 'create');
   assert.equal(missing.status, 'needs_applicant');
-  assert.match(missing.message, /open_setup/);
+  assert.match(missing.message, /open_memory/);
 
   const box = setup.locator('#shared-password');
   const save = async (/** @type {string} */ password, /** @type {RegExp} */ answer) => {

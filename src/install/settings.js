@@ -7,6 +7,8 @@
  */
 import { FormError } from '../../extension/shared/peer.js';
 
+const AGENT_NAME = process.platform === 'darwin' ? 'ChatGPT' : 'Codex';
+
 /**
  * `start` is the first character of the statement's line and `end` is just past
  * its newline. `path` is the full name, including the table a key belongs to.
@@ -42,7 +44,7 @@ function scan(text) {
 
   const broken = () => {
     const line = text.slice(0, lineStart).split('\n').length;
-    return new FormError('settings_broken', `ChatGPT's settings file has a mistake on line ${line}.`);
+    return new FormError('settings_broken', `${AGENT_NAME}'s settings file has a mistake on line ${line}. Fix it in ~/.codex/config.toml, then run this again.`);
   };
   const skipSpaces = () => {
     while (text[at] === ' ' || text[at] === '\t') at++;
@@ -170,7 +172,7 @@ function findForm(text) {
     return startsWith(path, FORM) || (path.length === 1 && path[0] === FORM[0]);
   });
   if (unusual) {
-    throw new FormError('settings_unusual', "ChatGPT's settings file lists its tools in a way Form can't safely change.");
+    throw new FormError('settings_unusual', `${AGENT_NAME}'s settings file lists its tools in a way Form can't safely change.`);
   }
   const header = statements.find(({ kind, path }) => kind === 'table' && path.length === 2 && startsWith(path, FORM));
   const keys = statements.filter(({ kind, table }) => kind === 'key' && table.length === 2 && startsWith(table, FORM));

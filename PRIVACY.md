@@ -1,15 +1,15 @@
 # Privacy
 
-Form runs on your Mac. It has no server, no accounts and no tracking.
+Form runs on your computer on macOS, Linux (preview) and Windows (preview). It has no server, no accounts and no tracking.
 
 ## What Form saves
 
-- **In `~/.form`:** your résumé, your answers, the list of sites where you have a login (without passwords), jobs waiting on you, and the record of your applications. Only your Mac account can read this folder.
-- **In your Mac's Keychain:** the passwords Form makes, or the one you chose.
+- **In `~/.form`:** your résumé, any other documents you add, such as a transcript, your answers, the list of sites where you have a login (without passwords), jobs waiting on you, and the record of your applications. Only your computer account can read this folder.
+- **In your computer's secure password store:** the passwords Form makes, or the one you chose. This is macOS Keychain, Linux Secret Service through `secret-tool` with the keyring unlocked, or Windows DPAPI.
 
 ## Who else sees your information
 
-- **The company behind your agent**, such as OpenAI for ChatGPT, sees what your agent reads through Form. That includes your saved answers, your résumé and the application pages. It doesn't include your passwords.
+- **The company behind your agent**, such as OpenAI for ChatGPT, sees what your agent reads through Form. That includes your saved answers, your résumé and the application pages. It doesn't include your passwords. Form tells your agent the names and types of your other documents, such as a transcript, but doesn't show it what's inside. Your agent writes any cover letter itself, and Form attaches it without keeping a copy.
 - **Employers** see what's in the applications you send them.
 
 ## What Form can reach in Chrome
@@ -20,4 +20,4 @@ Form can't read your email. If you connect your inbox to your agent, that's betw
 
 ## Deleting it
 
-`npm run uninstall-form -- --delete-data` removes your answers, résumé, records and saved passwords. Without `--delete-data`, they stay on your Mac.
+On macOS or Linux, `~/Form/form uninstall --delete-data` removes your answers, résumé, other documents, records and saved passwords. On Windows, use `~/Form/form.cmd uninstall --delete-data`. Without `--delete-data`, they stay on your computer.

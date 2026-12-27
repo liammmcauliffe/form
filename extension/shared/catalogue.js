@@ -1,5 +1,5 @@
 /**
- * The questions most applications ask, shared by the setup page and the Bot's
+ * The questions most applications ask, shared by the memory page and the Bot's
  * commands. Each has a stable key, so a reworded question finds the same Saved Fact.
  *
  * @typedef {{
@@ -55,6 +55,8 @@ export const CATALOGUE = [
   { key: 'drug_test', section: 'conditions', label: 'Is a drug test OK?', question: 'Will you agree to a drug test if a job requires it?', optional: true, choices: ['Yes', 'No'], usual: 'Yes' },
   { key: 'outside_paid_work_during_internship', section: 'conditions', label: 'Would you do other paid work at the same time?', question: 'Will you do other compensated work during the job or internship?', optional: true, choices: ['No', 'Yes'], usual: 'No' },
   { key: 'restrictive_employment_agreement', section: 'conditions', label: 'Does an agreement limit where you can work?', question: 'Have you signed an agreement with an employer that restricts working for other companies?', optional: true, choices: ['No', 'Yes'], custom: true, usual: 'No', hint: 'Such as a non-compete with an earlier employer.' },
+  { key: 'unlisted_employers', section: 'conditions', label: 'Have you worked anywhere your résumé leaves out?', question: 'Have you worked for any employer that isn’t on your résumé? If so, which?', optional: true, choices: ['No'], custom: true, usual: 'No', hint: 'Many employers ask whether you’ve worked for them before.' },
+  { key: 'employer_connections', section: 'conditions', label: 'Do family or friends work where you might apply?', question: 'Do any of your relatives or close friends work for an employer you might apply to? If so, who and where?', optional: true, choices: ['No'], custom: true, usual: 'No' },
   { key: 'accommodations_needed', section: 'conditions', label: 'Do you need accommodations to do a job?', question: 'Do you need any accommodations to perform the role’s duties?', sensitive: true, optional: true, choices: ['No', 'Yes', DECLINE], custom: true },
 
   { key: 'work_authorization', section: 'permission', label: 'Which countries can you legally work in?', question: 'Which countries are you legally authorized to work in?', sensitive: true, example: 'United States' },

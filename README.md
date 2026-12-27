@@ -1,96 +1,135 @@
+<img src="extension/icons/scribe.svg" width="72" alt="">
+
 # Form
 
 Tell your agent what kind of jobs you want. Form opens each application in your own Chrome, fills it out, attaches your résumé and sends it. You hear from your agent only when something needs you.
 
-Setup connects Form to the ChatGPT desktop app. Form's tools use MCP, so support for other agents is planned.
+It works with ChatGPT's desktop app, Codex, Claude Code, Cursor and Gemini CLI. Other agents that support MCP can use it too, with one step by hand.
 
-## What you need
+**If you're an AI agent installing Form for someone,** follow [INSTALL.md](https://raw.githubusercontent.com/liammmcauliffe/form/main/INSTALL.md).
 
-- A Mac
-- Google Chrome
-- The [ChatGPT desktop app](https://chatgpt.com/download)
-- [Node](https://nodejs.org) 20 or later
+This is version 0.9, an early release. It's tested most on macOS. Start with a job or two and check what it sends.
 
 ## Install
 
-1. Download this repo and put it somewhere it can stay, such as your home folder.
-2. In Terminal, go to that folder and run:
+Send your agent this message:
 
-   ```
-   npm run setup
-   ```
+> Install Form for me: https://github.com/liammmcauliffe/form
 
-3. Follow the steps it prints. You'll load the Form extension into Chrome, then quit ChatGPT and open it again.
-4. In ChatGPT, send "Set up Form". It asks for your résumé and a few groups of questions, and saves your answers in Form. You only do this once. To check or change anything, click Form in Chrome's toolbar and choose **Set up**.
+It downloads Form, connects it, and adds it to Chrome or shows you what to press. Then restart your agent and send "Set up Form". It asks for your résumé and a few groups of questions, and saves your answers in Form. You only do this once. To check or change anything, click Form in Chrome's toolbar and choose **Memory**.
 
-Setup adds Form to ChatGPT's settings and leaves your other tools and skills alone. It saves a copy of your settings first.
+You need a macOS, Linux (preview), or Windows (preview) computer, regular desktop Google Chrome, and an agent that can run commands on it. Linux and Windows previews also need Node 20+ and `npm` on PATH. Linux needs `secret-tool` with an unlocked Secret Service keyring to save passwords; Windows uses DPAPI for passwords, and macOS uses Keychain.
+
+### Install it yourself
+
+If you don't use ChatGPT or Codex, replace `chatgpt` with `claude`, `cursor`, `gemini` or `other` in these commands. Codex uses `chatgpt`.
+
+1. Run the installer for your computer.
+   - **macOS:** Uses Keychain for passwords. If Node 20+ isn't available, the installer puts a copy inside Form's folder. In Terminal:
+
+     ```sh
+     curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt
+     ```
+
+   - **Linux (preview):** Needs Node 20+ and `npm` on PATH, regular desktop Google Chrome, and `secret-tool` with an unlocked Secret Service keyring. In a terminal:
+
+     ```sh
+     curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt
+     ```
+
+   - **Windows (preview):** Needs Node 20+ and `npm` on PATH and regular desktop Google Chrome. Passwords use Windows DPAPI. In Windows PowerShell 5.1:
+
+     ```powershell
+     Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\form-install.ps1"
+     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\form-install.ps1" -Agent chatgpt
+     ```
+
+     `-ExecutionPolicy Bypass` applies only to this one script; it doesn't change your PowerShell policy.
+
+2. Add Form to Chrome: run `~/Form/form extension` on macOS or Linux, or `~/Form/form.cmd extension` on Windows. Follow the three steps it prints.
+3. Quit your agent, open it again, and send "Set up Form".
+
+Setup leaves your agent's other tools and skills alone, and saves a copy of its settings before changing them.
 
 ## Connect your email
 
-Some sites email a code or a link before they let you in. Connect Gmail to ChatGPT in its settings, under Apps, and ChatGPT can deal with these for you. Use the inbox for the address you gave Form. Without it, you'll be asked. Form itself never sees your inbox, and only opens links to sites where it made an account.
+Some sites email a code or a link before they let you in. Connect your email to your agent and it can deal with these for you. In ChatGPT, that's under Apps in its settings. Use the inbox for the address you gave Form. Without it, you'll be asked. Form itself never sees your inbox, and only opens links to sites where it made an account.
 
 ## Your first run
 
-Keep Chrome open and start small. In ChatGPT, send:
+Keep Chrome open and start small. Send your agent:
 
 > Use Form to find 3 product design jobs in Chicago that fit my résumé and apply to them.
 
-Form sends each application once it's finished. If you'd rather check them first, turn off "Submit applications for me" on the setup page, and each one stays open in its tab for you to submit. There's one exception: on a longer application, if the last button only says something like "Continue" and the page gives no sign that it's the last step, Form can't tell and may send it.
+Form sends each application once it's finished. If you'd rather check them first, click Form in Chrome's toolbar and turn off "Submit applications for me", and each one stays open in its tab for you to submit. On a longer application, Form then presses "Continue" only if the page shows that more steps follow. If it doesn't say, Form leaves that button to you too.
 
 If an application needs you, your agent moves on to the next one. Click Form in Chrome's toolbar to see what's waiting, and choose one to open its tab.
 
 ## Your data
 
-- Your résumé, answers and record of applications stay in `~/.form` on your Mac, where only your account can read them.
-- Passwords are kept in your Mac's Keychain, and Form never shows them to your agent. Other programs you run on this Mac could read them from Keychain without asking, so don't let an agent run commands you don't recognize.
+- Your résumé, other documents, answers and record of applications stay in `~/.form` on your computer, where only your account can read them.
+- Passwords are kept in your computer's secure password store: Keychain on macOS, Secret Service through `secret-tool` on Linux, or DPAPI on Windows. Form never shows them to your agent. Other programs you run as your account may be able to read them, so don't let an agent run commands you don't recognize.
 - There is no Form server. The company behind your agent, such as OpenAI for ChatGPT, does see any answers it uses.
 - [PRIVACY.md](PRIVACY.md) has the details.
 
 ## What Form won't do
 
 - **Get past a CAPTCHA.** It leaves the tab open and asks you to solve it. Tell your agent once you have, because a solved CAPTCHA can expire within a couple of minutes.
-- **Guess the things that matter.** Visa status, criminal history and demographics come from you, once. After that, Form fills them in for you. "Prefer not to say" is a fine answer. Your agent does make small guesses, such as how a name is pronounced or a reasonable pay band when a form insists on one, and tells you about them.
+- **Guess the things that matter.** Visa status, criminal history and demographics come from you, once. After that, Form fills them in for you. "Prefer not to say" is a fine answer. Pay, past employers, background checks and working conditions come from your résumé or your saved answers as well, and your agent asks if neither covers one. It does work out small things, such as how a name is pronounced, and tells you about them.
 
 Form is tested on practice copies of Greenhouse, Lever and Ashby forms, and on pages that work like parts of Workday, ADP and UKG. Workday often works for real applications, but it varies more between employers. Other sites may work, but aren't guaranteed. Some employers don't allow automated applications, so check first.
 
 ## If something isn't working
 
 ```
-npm run check
+~/Form/form check
 ```
+
+On Windows, run `~/Form/form.cmd check`.
 
 It looks at each connection and tells you how to fix whatever is broken.
 
+## Connect another agent
+
+```
+~/Form/form setup --agent cursor
+```
+
+On Windows, run `~/Form/form.cmd setup --agent cursor`.
+
+This adds an agent to the ones already connected.
+
 ## Update
 
-Download the new version into the same folder (`git pull` if you cloned it) and run `npm run setup` again. Then open `chrome://extensions`, choose the reload button on Form, and quit and reopen ChatGPT.
+Run the install command again, or `git pull` and `./form setup` if you cloned it (`.\form.cmd setup` on Windows). Then open `chrome://extensions`, choose the reload button on Form, and restart your agent.
 
-If you move the folder, run `npm run setup` from its new place and load the extension again.
+If you move the folder, run `./form setup` from its new place (`.\form.cmd setup` on Windows) and load the extension again.
 
 ## Uninstall
 
 ```
-npm run uninstall-form
+~/Form/form uninstall
 ```
 
-This keeps your answers and saved passwords in case you come back. To delete them too:
+On Windows, run `~/Form/form.cmd uninstall`.
 
-```
-npm run uninstall-form -- --delete-data
-```
+This keeps your answers and saved passwords in case you come back. To delete them too, add `--delete-data`.
 
-Then remove Form at `chrome://extensions`, and quit and reopen ChatGPT.
+Then remove Form at `chrome://extensions`, restart your agent, and delete the `~/Form` folder.
 
 ## Work on Form
 
 ```
 npm install
+./form setup
 npx playwright install chromium
 npm run typecheck
 npm test
 ```
 
-The tests use a separate browser and practice sites on your Mac, and never send anything to a real employer. [How Form fits together](docs/architecture.md) explains the code, [the spec](docs/spec.md) covers what Form should do, and [the glossary](GLOSSARY.md) defines the words both use.
+On Windows, run `.\form.cmd setup` instead of `./form setup`.
+
+The tests use a separate browser and practice sites on your computer, and never send anything to a real employer. [How Form fits together](docs/architecture.md) explains the code, [the spec](docs/spec.md) covers what Form should do, and [the glossary](GLOSSARY.md) defines the words both use.
 
 The website is one file, `site/index.html`. Open it in a browser to see it.
 

@@ -1,4 +1,5 @@
 /** What Form knows about the Application in each tab: whether it was sent, and what the page showed before. */
+import { askHost } from './host.js';
 
 /**
  * Kept in session storage because Chrome can restart the service worker.
@@ -105,13 +106,19 @@ export async function noteApplication({ application: frames = [], buttons = [], 
     const evidence = evidenceIn(frames, record);
     if (evidence) record = await updateRecord(form.tab, { sent: 'submitted', evidence });
   }
+  const settled = buttons.map((/** @type {any} */ button) => ({ button, kind: settleKind(button, place) }));
+  const mayBeLast = (/** @type {{button: any, kind: string}} */ { button, kind }) =>
+    button.unproven && (kind === 'next' || kind === 'start') && (isApplication || place.wasApplication);
+  // With Auto-submit off, a button that may send the application is the Applicant's to press.
+  const maySend = settled.some(mayBeLast) && (await askHost('settings.read').then(({ autoSubmit }) => autoSubmit === true, () => false));
   return {
     ...form,
-    buttons: buttons.map((/** @type {any} */ button) => ({
-      id: button.id,
-      label: button.label,
-      kind: settleKind(button, place),
-      ...(button.disabled && { disabled: true }),
+    buttons: settled.map((/** @type {{button: any, kind: string}} */ item) => ({
+      id: item.button.id,
+      label: item.button.label,
+      kind: mayBeLast(item) && !maySend ? 'unknown' : item.kind,
+      ...(mayBeLast(item) && { mayBeLast: true }),
+      ...(item.button.disabled && { disabled: true }),
     })),
     ...(record.sent === 'submitted' && { submitted: true, evidence: record.evidence }),
   };

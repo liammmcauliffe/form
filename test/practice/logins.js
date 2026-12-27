@@ -58,10 +58,12 @@ const draw = (creating) => {
 };
 draw(false);`);
 
-/** Workday as it is: a layer covers the real button, which does nothing by itself. `?stubborn` ignores presses that don't come from a mouse. */
+/** Workday as it is: a layer covers the real button, which does nothing by itself. `?stubborn` ignores presses that don't come from a mouse, and `?missed` ignores every press until the page is loaded again. */
 const guarded = page('Careers at Practice Co', `<button type="button" id="header">Sign In</button><div id="app"></div>
 <div><label for="trap">Enter website. This input is for robots only.</label><input id="trap" name="website" style="border:0;display:block;transform:scaleY(.01)"></div>`, `
 let passed = false;
+const missing = location.search.includes('missed') && !sessionStorage.getItem('seen');
+sessionStorage.setItem('seen', 'yes');
 $('header').onclick = () => { $('app').textContent = 'The wrong Sign In'; };
 const draw = (creating) => {
   const words = creating ? 'Create Account' : 'Sign In';
@@ -73,7 +75,7 @@ const draw = (creating) => {
     '<div role="button" tabindex="0" aria-label="' + words + '" data-automation-id="click_filter" style="position:absolute;inset:0"></div></div></form>' +
     '<button type="button" id="swap">' + (creating ? 'Sign In' : 'Create Account') + '</button>';
   $('swap').onclick = () => draw(!creating);
-  document.querySelector('[data-automation-id=click_filter]').onclick = (event) => { if (location.search.includes('stubborn') && !event.isTrusted) return; passed = true; $('form').requestSubmit(); passed = false; };
+  document.querySelector('[data-automation-id=click_filter]').onclick = (event) => { if (location.search.includes('stubborn') && !event.isTrusted) return; if (missing) return; passed = true; $('form').requestSubmit(); passed = false; };
   $('form').onsubmit = async (event) => {
     event.preventDefault();
     if (!passed) return;
@@ -106,10 +108,10 @@ $('next').onclick = () => {
   };
 };`);
 
-/** Boxes for each character. `kind` is how they behave: "hop" moves focus by itself, "paste" takes nothing else. */
+/** Boxes for each character. `kind` is how they behave: "hop" moves focus by itself, "paste" takes nothing else, "plain" doesn't say each holds one character. */
 const splitCode = (/** @type {string} */ kind) => page('Check your email', `
 <p>Enter the verification code we sent you.</p>
-<div id="boxes">${Array.from({ length: 6 }, (_, index) => `<span><input inputmode="numeric" maxlength="1" aria-label="Digit ${index + 1}"></span>`).join('')}</div>
+<div id="boxes">${Array.from({ length: 6 }, (_, index) => kind === 'plain' ? '<span><input type="text" autocomplete="one-time-code"></span>' : `<span><input inputmode="numeric" maxlength="1" aria-label="Digit ${index + 1}"></span>`).join('')}</div>
 <p id="error" role="alert"></p>
 ${kind === 'paste' ? '<button id="go">Verify</button>' : ''}`, `
 const boxes = [...document.querySelectorAll('#boxes input')];

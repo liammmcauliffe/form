@@ -307,6 +307,9 @@
 
   form.listInfo = about;
 
+  /** Oracle's button for clearing a list, "Remove value for the Country field", names the question and not an answer. */
+  const CLEARS = /^(remove|delete) (the )?(value|selection|answer)s?\b.*\bfield\b/i;
+
   /** The answers already in a list that takes several, with the button that removes each. */
   const chips = (/** @type {any} */ field) => isPrompt(field.element)
     ? [...surroundings(field).querySelectorAll(`${CHOSEN} [data-automation-id="selectedItem"]`)].map((item) => ({
@@ -314,7 +317,7 @@
         text: textOf(item.querySelector('[data-automation-id="promptOption"]') ?? item),
       }))
     : [...surroundings(field).querySelectorAll('[aria-label^="remove" i], [aria-label^="delete" i]')]
-      .filter(shown)
+      .filter((button) => shown(button) && !CLEARS.test(clean(button.getAttribute('aria-label'))))
       .map((button) => ({ button, text: textOf(button.parentElement) || clean(button.getAttribute('aria-label').replace(/^(remove|delete)\s*/i, '')) }));
 
   form.isMultiList = (/** @type {any} */ field) =>
@@ -565,7 +568,8 @@
 
     if (!form.isMultiList(field)) {
       if (!wanted.length) {
-        const clear = surroundings(field).querySelector('[aria-label*="clear" i], [class*="clear-indicator" i], [class*="clearIndicator" i]');
+        const clear = surroundings(field).querySelector('[aria-label*="clear" i], [class*="clear-indicator" i], [class*="clearIndicator" i]')
+          ?? [...surroundings(field).querySelectorAll('[aria-label]')].find((button) => shown(button) && CLEARS.test(clean(button.getAttribute('aria-label'))));
         if (clear) press(clear);
         else if (canType(element)) {
           focus(element);

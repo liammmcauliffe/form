@@ -7,7 +7,7 @@ import { FormError } from '../../extension/shared/peer.js';
  */
 export const applicantOnly = (run) => (params, { from }) => {
   if (from !== 'extension') {
-    throw new FormError('not_allowed', "Only the Applicant can do this, on Form's setup page.");
+    throw new FormError('not_allowed', "Only the Applicant can do this, on Form's memory page.");
   }
   return run(params);
 };

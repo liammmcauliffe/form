@@ -49,6 +49,6 @@ export function startHostConnection(onRequest, onReady) {
 
 /** Asks the host for something it keeps. @param {string} method @param {any} [params] */
 export function askHost(method, params) {
-  if (!peer) throw new FormError('host_not_connected', "Form's connector isn't running. Run `npm run check` in the Form folder.");
+  if (!peer) throw new FormError('host_not_connected', "Form's connector isn't running. Run `./form check` in the Form folder.");
   return peer.request(method, params);
 }

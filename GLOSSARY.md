@@ -1,6 +1,6 @@
 # Form
 
-Form lets an AI bot someone already has complete job applications in their own Chrome. It is a tool people install from GitHub and set up themselves.
+Form lets an AI bot someone already has complete job applications in their own Chrome. It is a tool people install from GitHub and set up themselves on macOS, Linux (preview) or Windows (preview).
 
 ## Language
 
@@ -41,7 +41,7 @@ The **Applicant**'s choice to let **Applications** be submitted without reviewin
 _Avoid_: Autopilot
 
 **Memory**:
-Everything **Form** keeps about the **Applicant** between runs: their résumé and their **Saved Facts**. It belongs to **Form**, not to the **Bot**.
+Everything **Form** keeps about the **Applicant** between runs: their résumé, their other documents and their **Saved Facts**. It belongs to **Form**, not to the **Bot**.
 _Avoid_: Profile, history
 
 **Saved Fact**:

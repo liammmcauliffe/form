@@ -1,74 +1,127 @@
 #!/usr/bin/env node
-/** Form's setup command: install, check and uninstall. */
+/** Form's setup commands: setup, extension, check and uninstall. */
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { FormError } from '../extension/shared/peer.js';
-import { OLDEST_NODE, runChecks } from '../src/install/check.js';
+import { AGENTS, agentName, agentNamed, agentRestart, OTHER } from '../src/install/agents.js';
+import { checkExtension, checkNode, runChecks } from '../src/install/check.js';
 import { dataDescription, deleteData } from '../src/install/data.js';
-import { findPlaces, root, serverFile, stableNode } from '../src/install/places.js';
+import { command as formCommand, findPlaces, root } from '../src/install/places.js';
+import { isSupportedPlatform } from '../src/install/platform.js';
 import {
-  connectChatGPT, connectChrome, installPackages, installSkills, refuseConflicts, removeEverything, saveRecord,
+  connectAgent, connectChrome, connectedAgents, entry, installPackages, installSkills, openExtensionsPage, refuseConflicts,
+  removeEverything, saveRecord,
 } from '../src/install/steps.js';
 
 const say = console.log;
 const places = findPlaces();
+const localForm = places.platform === 'win32' ? '.\\form.cmd' : './form';
 
 const help = `Form lets your agent complete job applications in your own Chrome.
 
-  npm run setup            Connect Form to Chrome and ChatGPT
-  npm run check            Find out what isn't working and how to fix it
-  npm run uninstall-form   Remove Form, but keep your answers
+  ${localForm} setup --agent NAME   Connect Form to Chrome and your agent
+  ${localForm} extension            Open the page where you add Form to Chrome
+  ${localForm} check                Find out what isn't working and how to fix it
+  ${localForm} uninstall            Remove Form, but keep your answers
 
-To delete your answers as well: npm run uninstall-form -- --delete-data`;
+Agents: ${Object.entries(AGENTS).map(([id]) => `${id} (${agentName(id, places.platform)})`).join(', ')}, or ${OTHER}.
+You can name more than one: --agent claude --agent cursor. Codex also accepts --agent codex.
 
-function install() {
-  if (process.platform !== 'darwin') throw new FormError('not_supported', 'Form only works on a Mac for now.');
+To delete your answers as well: ${localForm} uninstall --delete-data`;
+
+/** @param {string[]} asked the agents named this time, if any */
+function install(asked) {
+  if (!isSupportedPlatform()) throw new FormError('not_supported', 'Form works on macOS, Linux and Windows.');
   if (process.getuid?.() === 0) throw new FormError('not_supported', 'Run setup again without sudo.');
-  if (Number(process.versions.node.split('.')[0]) < OLDEST_NODE) {
-    throw new FormError('old_node', `Form needs Node ${OLDEST_NODE} or later. Install it from https://nodejs.org, then run setup again.`);
-  }
+  const node = checkNode(places.platform);
+  if (!node.ok) throw new FormError('old_node', node.fix);
 
-  refuseConflicts(places);
+  const agents = [...new Set([...connectedAgents(places), ...asked.map(agentNamed)])];
+  if (agents.length === 0) agents.push('chatgpt');
+
+  try {
+    refuseConflicts(places, agents);
+  } catch (/** @type {any} */ error) {
+    if (error.code !== 'settings_unusual') throw error;
+    throw new FormError(error.code, `${error.message} Nothing was changed. Run setup with --agent ${OTHER} instead, and it will show you what to add.`);
+  }
   if (installPackages()) say('✓ Downloaded the packages Form needs');
   connectChrome(places);
   say('✓ Connected Form to Chrome');
-  const copy = connectChatGPT(places);
-  say('✓ Added Form to ChatGPT');
-  if (copy) say(`  Your earlier ChatGPT settings are saved at ${copy}`);
-  installSkills(places);
+  for (const id of agents) {
+    if (id === OTHER) continue;
+    const copy = connectAgent(places, id);
+    const name = agentName(id, places.platform);
+    say(`✓ Added Form to ${name}`);
+    if (copy) say(`  Your earlier ${name} settings are saved at ${copy}`);
+  }
+  installSkills(places, agents);
   say('✓ Installed the Form Skills');
-  saveRecord(places);
+  saveRecord(places, agents);
 
   if (!places.chrome.some((path) => existsSync(path))) say('\nYou still need Google Chrome: https://www.google.com/chrome');
-  if (!places.chatgpt.some((path) => existsSync(path))) say('\nYou still need the ChatGPT app: https://chatgpt.com/download');
+  if (places.platform === 'darwin' && agents.includes('chatgpt') && !places.chatgpt.some((path) => existsSync(path))) {
+    say('\nYou still need the ChatGPT app: https://chatgpt.com/download');
+  }
 
-  const folder = ['Downloads', 'Desktop', 'Documents'].find((name) => root.startsWith(join(homedir(), name) + sep));
-  if (folder) say(`\nForm is in your ${folder} folder. If your Mac asks whether Chrome or ChatGPT can use that folder, choose Allow.`);
+  const folder = places.platform === 'darwin'
+    ? ['Downloads', 'Desktop', 'Documents'].find((name) => root.startsWith(join(homedir(), name) + sep))
+    : undefined;
+  if (folder) say(`\nForm is in your ${folder} folder. If your Mac asks whether Chrome or your agent can use that folder, choose Allow.`);
 
+  if (agents.includes(OTHER)) {
+    say(`\nAdd Form to your agent's MCP servers yourself. Most agents take this:\n\n${JSON.stringify({ mcpServers: { form: entry() } }, null, 2)}
+
+If your agent doesn't read skills from ${places.skills.shared}, have it read these two files:
+  ${join(root, 'setup-skill/SKILL.md')}
+  ${join(root, 'skill/SKILL.md')}`);
+  }
+
+  const restarts = agents.map((id) => (id === OTHER ? 'Restart your agent.' : agentRestart(id, places.platform)));
   say(`
-Two steps left, and only you can do them.
+Two steps left.
 
-1. Add the Form extension to Chrome:
-   - Open chrome://extensions
-   - Turn on Developer mode, at the top right
-   - Choose Load unpacked, press Command-Shift-G, paste this folder and open it:
-     ${join(root, 'extension')}
+1. Add the Form extension to Chrome. This opens the page and tells you what to press:
 
-2. Quit ChatGPT and open it again.
+   ${formCommand} extension
 
-Then send ChatGPT this message, and it will ask you what Form needs to know:
+2. ${restarts.join('\n   ')}
+
+Then send your agent this message, and it will ask you what Form needs to know:
 
    Set up Form
 
-You can also fill everything in yourself on Form's setup page, which opens when
-you add the extension. To open it again, click Form in Chrome's toolbar and choose
-Set up. If you don't see Form, look under the puzzle-piece icon.
+Everything Form remembers is on its memory page, where you can change it. The page
+opens when you add the extension. To open it again, click Form in Chrome's toolbar
+and choose Memory. If you don't see Form, look under the puzzle-piece icon.
 
-Keep this folder where it is. If you move it, run npm run setup again.
-If something isn't working, run npm run check.`);
+Keep this folder where it is. If you move it, run setup again from its new place.
+If something isn't working, run ${formCommand} check.`);
+}
+
+async function extension() {
+  if ((await checkExtension(places)).ok) return say('✓ The Form extension is already connected.');
+  const { folder, copied, opened } = await openExtensionsPage(places);
+  const folderShortcut = places.platform === 'darwin' ? 'Command-Shift-G' : 'Ctrl+L';
+  const pasteShortcut = places.platform === 'darwin' ? 'Command-V' : 'Ctrl+V';
+  const [enterKey, choose] = {
+    darwin: ['Return', 'Select'], win32: ['Enter', 'Select Folder'],
+  }[places.platform] ?? ['Enter', 'Open'];
+  // On Windows and Linux, Chrome may open without going to its own pages.
+  const isOpen = places.platform === 'darwin'
+    ? "Chrome's extensions page should be open now."
+    : "Chrome should be open now. If you don't see its extensions page, type chrome://extensions in the address bar.";
+  say(`${opened ? isOpen : 'Open chrome://extensions in Chrome.'} On that page:
+
+1. Turn on Developer mode, at the top right.
+2. Choose Load unpacked, at the top left.
+3. Press ${folderShortcut}, ${copied ? `paste the folder with ${pasteShortcut}` : 'type the folder'}, press ${enterKey}, then choose ${choose}:
+   ${folder}
+
+Form's memory page opens when it's added. To make sure it worked, run ${formCommand} check.`);
 }
 
 async function check() {
@@ -96,41 +149,32 @@ async function uninstall(options) {
     if (answer.trim().toLowerCase() !== 'delete') return say('Nothing was changed.');
   }
 
-  const { copy, leftovers } = removeEverything(places);
+  const { copies, leftovers } = removeEverything(places);
   if (options.deleteData) await deleteData(places);
 
-  say(leftovers.length ? '✓ Removed Form from Chrome' : '✓ Removed Form from Chrome and ChatGPT');
-  if (copy) say(`  Your earlier ChatGPT settings are saved at ${copy}`);
+  say(leftovers.length ? '✓ Removed Form from Chrome' : '✓ Removed Form from Chrome and your agents');
+  for (const copy of copies) say(`  Your earlier settings are saved at ${copy}`);
   if (options.deleteData) say(`✓ Deleted ${dataDescription}`);
   else if (existsSync(places.formFolder)) say(`  Your answers are still in ${places.formFolder}`);
   for (const leftover of leftovers) say(`✗ ${leftover}`);
-  say('\nTo finish, open chrome://extensions and remove Form, then quit ChatGPT and open it again.');
+  say('\nTo finish, open chrome://extensions and remove Form, then restart your agent. After that you can delete this folder.');
   if (leftovers.length) process.exitCode = 1;
-}
-
-/** What to do next when ChatGPT's settings file can't be edited. @param {string} code */
-function nextStep(code) {
-  if (code === 'settings_broken') return ` Fix it in ${places.settings}, then run this again. Nothing was changed.`;
-  if (code !== 'settings_unusual') return '';
-  return ` Nothing was changed. In ChatGPT, open Settings > MCP servers and add these yourself:
-  Name: form
-  Command: ${stableNode()}
-  Argument: ${serverFile(root)}`;
 }
 
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { 'delete-data': { type: 'boolean' }, yes: { type: 'boolean' }, help: { type: 'boolean' } },
+    options: { agent: { type: 'string', multiple: true }, 'delete-data': { type: 'boolean' }, yes: { type: 'boolean' }, help: { type: 'boolean' } },
   });
   const [command] = positionals;
   if (values.help || command === undefined) say(help);
-  else if (command === 'install') install();
+  else if (command === 'setup') install(values.agent ?? []);
+  else if (command === 'extension') await extension();
   else if (command === 'check') await check();
   else if (command === 'uninstall') await uninstall({ deleteData: values['delete-data'] ?? false, yes: values.yes ?? false });
   else throw new FormError('unknown_command', `Form has no "${command}" command.\n\n${help}`);
 } catch (/** @type {any} */ error) {
   const expected = error instanceof FormError;
-  console.error(expected ? `✗ ${error.message}${nextStep(error.code)}` : `✗ Something went wrong: ${error.message}`);
+  console.error(expected ? `✗ ${error.message}` : `✗ Something went wrong: ${error.message}`);
   process.exitCode = 1;
 }

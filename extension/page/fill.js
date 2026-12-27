@@ -132,8 +132,10 @@
     const bare = tenDigits(text);
     if (!bare) return;
     // The page may send it to its server first, so give it a moment to change what was typed.
+    // Chrome runs a background tab's timers only once a second, so there it needs longer.
     const settled = async (/** @type {string} */ typed) => {
-      for (let waited = 0; waited < 800 && element.isConnected && element.value === typed; waited += 50) await sleep(50);
+      const deadline = Date.now() + (document.hidden ? 2000 : 800);
+      while (Date.now() < deadline && element.isConnected && element.value === typed) await sleep(50);
     };
     await settled(text);
     if (!element.isConnected || !element.value || digits(element.value).endsWith(bare)) return;
@@ -265,6 +267,12 @@
 
   const plain = (/** @type {any} */ value) => String(value).replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').trim();
 
+  /** An amount such as "$70,720", as a number. Anything starting with a zero is more likely a zip code or an ID. @param {any} text */
+  const amount = (text) => {
+    const [, figure] = /^\s*[$€£]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*$/.exec(String(text)) ?? [];
+    return figure && !/^0\d/.test(figure) ? Number(figure.replaceAll(',', '')) : undefined;
+  };
+
   /** Whether the page holds the answer that was sent. @param {any} field @param {any} held @param {any} value @param {any} filled */
   const holds = (field, held, value, filled) => {
     const { kind } = field;
@@ -278,6 +286,8 @@
       const text = Array.isArray(value) ? value.join(', ') : value;
       if (plain(held) === plain(text)) return true;
       if (element.type === 'number') return held !== '' && Number(held) === Number(text);
+      // Workday shows 70720 as 70,720.
+      if (amount(held) !== undefined && amount(held) === amount(text)) return true;
       // Phone boxes often add their own spacing, or move the country code out.
       const [shorter, longer] = [digits(held), digits(text)].sort((a, b) => a.length - b.length);
       return isPhone(field) && shorter.length >= (tenDigits(text) ? 10 : 7) && longer.endsWith(shorter);
@@ -315,6 +325,9 @@
         const silent = field.kind === 'toggles' && field.controls.map((/** @type {any} */ control) => choiceIn(control) ?? control).every((/** @type {any} */ control) => !(control instanceof HTMLInputElement) && !['aria-checked', 'aria-pressed', 'aria-selected'].some((name) => control.hasAttribute(name)));
         if (silent) return { status: 'not_understood', message: "Form pressed the button, but the page doesn't show which one is chosen. Ask the Applicant to check it." };
         return { status: 'empty', message: `The page didn't keep that answer.${field.error ? ` It says: ${field.error}` : ' Try again, or ask the Applicant to fill it.'}` };
+      }
+      if (field.kind === 'text' && !holds(field, held, value, filled) && amount(held) !== undefined && amount(value) === undefined && /\d/.test(String(value))) {
+        return { status: 'rejected', message: `This box takes only a number, so the page turned that into "${shows}". Send just the number, such as 70720.` };
       }
       if (!holds(field, held, value, filled)) return { status: 'rejected', message: `The page now holds "${shows}" instead.` };
       // Some pages keep showing "required" until the next submit, even once there's an answer.

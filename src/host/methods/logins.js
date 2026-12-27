@@ -5,6 +5,7 @@ import {
 } from '../../store/logins.js';
 import { randomPassword, readRules } from '../../store/passwords.js';
 import { readSettings } from '../../store/settings.js';
+import { storeName } from '../../store/platform-vault.js';
 import { applicantOnly } from '../applicant-only.js';
 import { keepFromBot } from '../for-bot.js';
 
@@ -26,7 +27,7 @@ function takeTurns(origin, work) {
   return run;
 }
 
-/** Passwords only go over a private connection. Practice sites on this Mac are the exception. @param {string} origin */
+/** Passwords only go over a private connection. Practice sites on localhost are the exception. @param {string} origin */
 function isPrivate(origin) {
   const { protocol, hostname } = new URL(origin);
   return protocol === 'https:' || hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost');
@@ -56,7 +57,7 @@ async function chooseLogin(origin, target, mode) {
 
   // A login that never worked may have no account behind it, so creating one is still worth a try.
   if (saved?.status === 'refused' && (saved.worked || mode === 'existing')) {
-    return needsApplicant(`This site already refused the saved password, so Form won't try it again. ${SIGN_IN_THEMSELVES}, or to remove this site under Passwords on Form's setup page.`);
+    return needsApplicant(`This site already refused the saved password, so Form won't try it again. ${SIGN_IN_THEMSELVES}, or to remove this site under Passwords on Form's memory page.`);
   }
   if (saved?.worked && mode === 'create') {
     return { status: 'account_exists', message: 'Form already has a login for this site. Call sign_in again with mode "existing".' };
@@ -65,17 +66,17 @@ async function chooseLogin(origin, target, mode) {
     const password = await loginPassword(saved);
     if (password !== null) return { login: saved, password, isNew: false };
     await removeLogin(saved);
-    if (mode === 'existing') return needsApplicant(`The password for this site is no longer in Keychain. ${SIGN_IN_THEMSELVES}.`);
+    if (mode === 'existing') return needsApplicant(`The password for this site is no longer in ${storeName()}. ${SIGN_IN_THEMSELVES}.`);
   }
 
-  if (!isEmail) return needsApplicant("Memory has no working email address. Ask the Applicant for it, or call open_setup so they can add it.");
+  if (!isEmail) return needsApplicant("Memory has no working email address. Ask the Applicant for it, or call open_memory so they can add it.");
   const kind = readSettings().passwords;
   if (mode === 'existing' && kind === 'random') {
     return needsApplicant(`Form has no login saved for this site. Use mode "create" if the Applicant has no account here. ${SIGN_IN_THEMSELVES} if they do.`);
   }
   const password = kind === 'shared' ? await sharedPassword() : randomPassword(readRules(target.rules, target.limit));
   if (password === null) {
-    return needsApplicant('The Applicant chose to use their own password but hasn\'t saved one yet. Call open_setup and ask them to add it under Passwords.');
+    return needsApplicant('The Applicant chose to use their own password but hasn\'t saved one yet. Call open_memory and ask them to add it under Passwords.');
   }
   // Saved before it's used, so an account can't be created with a password nobody has.
   keepFromBot(password);
@@ -125,8 +126,9 @@ async function signIn({ tab, mode }, extension) {
     const { isNew } = chosen;
     let refitted = false;
     let justCreated = false;
+    let reloaded = false;
 
-    for (let step = 0; step < 4; step++) {
+    for (let step = 0; step < 5; step++) {
       keepFromBot(password);
       /** @type {any} */
       let outcome;
@@ -147,6 +149,17 @@ async function signIn({ tab, mode }, extension) {
         mode = 'existing';
         justCreated = true;
         setLoginStatus(login, 'created');
+      } else if (outcome.result === 'press_needed' && mode === 'existing' && !reloaded && !(await hasOpenCheck(tab, extension))) {
+        // Workday has missed a press on a login that works, so try once more on a fresh page. Only for signing in:
+        // a sign-up that did go through would look like somebody else's account the second time.
+        reloaded = true;
+        look = await extension('internal.login.reload', { tab });
+        if (look.origin === origin && look.pastLogin) return conclude({ ...outcome, result: 'signed_in' }, login, { tab, isNew, mode, justCreated });
+        if (look.origin === origin && !formFor(look, mode)) look = await extension('internal.login.show', { tab, kind: mode });
+        target = formFor(look, mode);
+        if (!target || target.origin !== origin || look.origin !== origin) break;
+        if (target.missing.length) return fieldsNeeded(target.missing);
+        continue;
       } else if (outcome.result !== 'password_next') {
         return conclude(outcome, login, { tab, isNew, mode, justCreated });
       }
@@ -159,6 +172,12 @@ async function signIn({ tab, mode }, extension) {
     }
     return { status: 'unclear', message: 'Form can\'t tell whether the site accepted the login. Read the form before trying again.' };
   });
+}
+
+/** Whether the page is checking that a person is there. That's for the Applicant, so Form doesn't try again. @param {number} tab @param {import('./index.js').HostContext['extension']} extension */
+async function hasOpenCheck(tab, extension) {
+  const { checks } = await extension('form.read', { tab });
+  return Boolean(checks?.some((/** @type {any} */ check) => !check.solved));
 }
 
 /** @param {{id: string, label: string}[]} missing @returns {Answer} */
@@ -217,7 +236,7 @@ async function conclude({ result, pressed, button, rules, said, missing }, login
       return {
         status: 'password_rejected',
         message: login.kind === 'shared'
-          ? "The Applicant's own password doesn't meet this site's rules. Ask them to create the account themselves in this tab, or to change the choice under Passwords on Form's setup page."
+          ? "The Applicant's own password doesn't meet this site's rules. Ask them to create the account themselves in this tab, or to change the choice under Passwords on Form's memory page."
           : 'The site refused two random passwords. Ask the Applicant to create the account themselves in this tab.',
         rules, said,
       };

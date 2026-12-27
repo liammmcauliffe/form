@@ -15,7 +15,7 @@ import { folder, readJson, writeAtomic } from './files.js';
 
 const MAX_ANSWER = 200;
 /** What these ask about depends on the rest of the page or on the job, so the same words can need another answer. */
-const DEPENDS = /\b(above|below|previous|following|if (yes|no|so|you|not)|please (explain|specify)|locat(ed|ion)|this country|salary|pay|compensation|why)\b/i;
+const DEPENDS = /\b(above|below|previous|following|if (yes|no|so|you|not)|please (explain|specify)|locat(ed|ion)|this country|salary|pay|compensation|why|worked|employed|applied|interviewed|relat(ed|ives?|ions?|ionships?)|family|friends?)\b/i;
 
 /** @param {string | undefined} text */
 const plain = (text) => String(text ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();

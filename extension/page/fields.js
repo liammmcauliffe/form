@@ -24,12 +24,34 @@
   const CANDIDATES =
     'input, textarea, select, button, [role="button"], [role="combobox"], [role="radio"], [role="checkbox"], [role="switch"], [contenteditable=""], [contenteditable="true"]';
   const STAR = /\s*(?:[*✱＊]|\(required\))\s*$/i;
+  /** The site's own menus, such as Workday's "Settings", which ask nothing. */
+  const SITE_MENUS = 'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"]';
   const SUGGESTS = /dropdown|autocomplete|typeahead|suggest|pac-target/i;
+  const SIGNATURE_INPUT = /(?<!\bmiddle )\binitials\b|\binitial (?:here|below)\b|\bsignature\b|\bsign (?:here|below)\b/i;
+  /** A name box is nearly always just that, so it needs words nearby that make it a signature. The same words are in src/mcp/sensitive.js. */
+  const NAME_INPUT = /^\W*(?:please )?(?:type |enter |print )?(?:your |applicant(?:['’]s)? )?(?:full |legal |first and last )*name\W*$/i;
+  const SIGNS = /\b(?:your|my|an?|as|legal|binding) (?:legal |binding )*(?:electronic|digital|e-?) ?signature\b|\bas (?:your|my|a) (?:legal )?signature\b|\b(?:typing|entering|writing|providing|signing)\b[^.]{0,60}\b(?:name|here|below)\b[^.]{0,80}\b(?:agree|accept|consent|certify|attest|acknowledge|sign|signature)\b|\bplease sign (?:here|below)\b/i;
+  const GIVES_UP_RIGHTS = /\barbitrat(?:e|ion)\b|\bjury trial\b|\btrial by jury\b|\bclass[- ]action\b|\bwaive (?:my|your|any|all|the) (?:legal )?(?:rights?|claims?)\b|\brelease of liability\b/i;
+  const AGREEMENT_TEXT_LIMIT = 1600;
+  /** Visible wording above an agreement belongs outside controls and hidden text. */
+  const NOT_AGREEMENT_TEXT = 'script, style, noscript, template, svg, select, textarea, button, [role="button"], [role="listbox"], [role="alert"], [role="log"], [aria-live], [id$="live-region"], [id$="placeholder"], input, [role="option"]';
+  /** @param {string} text @param {number} limit */
+  const bounded = (text, limit) => (text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}…` : text);
+
+  /** Long terms, cut to their start and end, but never without the sentences that sign or give something up. @param {string} text */
+  const shortTerms = (text) => {
+    if (text.length <= AGREEMENT_TEXT_LIMIT) return text;
+    const [start, middle, end] = [text.slice(0, 400), text.slice(400, -600), text.slice(-600)];
+    const matters = middle.split(/(?<=[.;])\s+/).filter((sentence) => SIGNS.test(sentence) || GIVES_UP_RIGHTS.test(sentence)).join(' ');
+    return `${start.trimEnd()}… ${matters ? `${bounded(matters, 580)} … ` : ''}${end.trimStart()}`;
+  };
 
   /** CAPTCHAs are for the Applicant, so their frames have no questions. */
   const isCaptcha =
     /(^|\.)(hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|arkoselabs\.com)$/.test(location.hostname) ||
     location.pathname.startsWith('/recaptcha/');
+
+  const same = (/** @type {string} */ a, /** @type {string} */ b) => a.replace(STAR, '') === b.replace(STAR, '');
 
   const labelsOf = (/** @type {any} */ element) => /** @type {Element[]} */ ([...(element.labels ?? [])]);
 
@@ -90,7 +112,7 @@
       (isInput && element.dataset.uxiWidgetType === 'selectinput') ||
       (role === 'combobox' && (isInput || !element.querySelector('input'))) ||
       (isInput && (/list|both/.test(element.getAttribute('aria-autocomplete') ?? '') || element.parentElement?.closest('[role="combobox"]'))) ||
-      (element.getAttribute('aria-haspopup') === 'listbox' && element.tabIndex >= 0 && !isInput);
+      (element.getAttribute('aria-haspopup') === 'listbox' && element.tabIndex >= 0 && !isInput && (!element.closest(SITE_MENUS) || element.closest('form, main, fieldset')));
     if (isList) {
       // Some lists shrink or hide the box itself, so look at what surrounds it.
       let node = element;
@@ -111,6 +133,8 @@
   };
 
   const AGREES = /^(yes|agree|i agree|accept|i accept|acknowledge|i acknowledge|confirm|i confirm|i understand)[.!]?$/i;
+  /** A box to agree to something, whose label may not say what. */
+  const CONSENTS = /\b(consent|agree|accept|acknowledge)\b/i;
   const GROUP = 'fieldset, [role="group"], [role="radiogroup"]';
 
   /**
@@ -149,7 +173,7 @@
     /** @type {Map<any, string>} */
     const kinds = new Map();
     for (const element of document.querySelectorAll('*')) {
-      if (!element.matches(CANDIDATES) && !partIn(element)) continue;
+      if ((!element.matches(CANDIDATES) && !partIn(element)) || form.inChat(element)) continue;
       const kind = kindOf(element);
       if (kind) kinds.set(element, kind);
     }
@@ -334,7 +358,72 @@
 
       const notes = targets(named ?? element, 'aria-describedby');
       const noted = notes.filter((/** @type {Element} */ node) => !isError(node) && !/placeholder/i.test(node.id) && node.getAttribute('role') !== 'alert');
-      const description = clean(noted.map((/** @type {Element} */ node) => node.textContent).join(' ')) || help;
+      let description = clean(noted.map((/** @type {Element} */ node) => node.textContent).join(' ')) || help;
+      const isText = ['text', 'rich'].includes(kind);
+      const isSignature = isText && SIGNATURE_INPUT.test(raw);
+      const isName = isText && NAME_INPUT.test(raw.replace(STAR, ''));
+      const isConsent = kind === 'check' && raw.length <= 100 && CONSENTS.test(raw);
+      /** @type {string[]} */
+      const chunks = [];
+      /** @param {Element} node @returns {boolean} */
+      const visible = (node) => node.getAttribute('aria-hidden') !== 'true' && !node.matches(NOT_AGREEMENT_TEXT) && (getComputedStyle(node).display === 'contents' || shown(node));
+      /** @param {Element} root */
+      const visibleTextOf = (root) => {
+        /** @type {string[]} */
+        const parts = [];
+        const walk = (/** @type {Node} */ parent) => {
+          for (const child of parent.childNodes) {
+            if (child instanceof Text) {
+              const text = clean(child.data);
+              if (text) parts.push(text);
+            } else if (child instanceof Element && visible(child)) walk(child);
+          }
+        };
+        walk(root);
+        return clean(parts.join(' '));
+      };
+      /** Text above this question, stopping at any other control so answers cannot leak in. */
+      const aboveQuestion = () => {
+        const before = (/** @type {Node} */ parent) => {
+          for (const child of parent.childNodes) {
+            if (child instanceof Text) {
+              const text = clean(child.data);
+              if (text) chunks.push(text);
+            } else if (child instanceof Element) {
+              if (controls.some((/** @type {Element} */ control) => child === control || child.contains(control))) return true;
+              if (allControls.some((entry) => entry.index !== index && (child === entry.control || child.contains(entry.control)))) {
+                chunks.length = 0;
+                continue;
+              }
+              if (visible(child) && before(child)) return true;
+            }
+          }
+          return false;
+        };
+        before(nearest);
+        const own = new Set([raw.replace(STAR, ''), ...labels.map((label) => textOf(label).replace(STAR, ''))].map(clean).filter(Boolean));
+        const found = chunks.filter((text) => !own.has(text));
+        let node = nearest;
+        for (let up = 0; node && node !== document.documentElement && up < 8; up++, node = node.parentElement) {
+          let sibling = node.previousElementSibling;
+          while (sibling) {
+            if (allControls.some((entry) => entry.index !== index && (sibling === entry.control || sibling.contains(entry.control)))) return clean(found.join(' '));
+            if (visible(sibling)) {
+              const text = visibleTextOf(sibling);
+              if (text && !own.has(text)) found.unshift(text);
+            }
+            sibling = sibling.previousElementSibling;
+          }
+          if (node.matches('form, main, body')) break;
+        }
+        return clean(found.join(' '));
+      };
+      if (isSignature || isName || isConsent) {
+        const statement = aboveQuestion();
+        // Far above a name box is the job posting, so only what's just above it counts.
+        const nearby = isName ? statement.slice(-AGREEMENT_TEXT_LIMIT) : shortTerms(statement);
+        if (nearby && (!isName || SIGNS.test(nearby)) && !description.includes(nearby)) description = clean(`${nearby} ${same(description, raw) ? '' : description}`);
+      }
 
       const invalid = [named, ...controls].some((node) => node?.getAttribute('aria-invalid') === 'true');
       const complaints = [
@@ -363,7 +452,7 @@
         // Some pages add this once the question has been missed. The question, and its id, stay the same.
         label: raw.replace(STAR, '').replace(/^[*✱＊]\s*/, '').replace(/(?<=\S)\s+is required\.?$/i, ''),
         required: starred || tagged || (element.matches('button[aria-haspopup]') && /\bRequired$/.test(clean(element.getAttribute('aria-label')))) || STAR.test(raw) || /\S\s+is required\.?$/i.test(raw.replace(STAR, '')) || [part && element, named].some((node) => node?.localName.includes('-') && node.hasAttribute('required')) || [named, part?.control, part?.list, ...controls].some((node) => node?.required || node?.getAttribute('aria-required') === 'true'),
-        description: (kind === 'parts' ? clean(`${description} Use ${partsFormat(controls)}.`) : kind === 'date' && !['date', 'text'].includes(boxOf(element).type) ? clean(`${description} Use ${dateFormat(element)}.`) : description).slice(0, 600) || undefined,
+        description: bounded(clean(kind === 'parts' ? `${description} Use ${partsFormat(controls)}.` : kind === 'date' && !['date', 'text'].includes(boxOf(element).type) ? `${description} Use ${dateFormat(element)}.` : description), kind === 'check' || isSignature || isName ? 2000 : 600) || undefined,
         error: complaint ?? (refused || (invalid ? 'Not accepted' : undefined)),
       };
     });

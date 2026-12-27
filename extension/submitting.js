@@ -1,4 +1,4 @@
-/** The setup page's Auto-submit switch. */
+/** The Auto-submit switch, on the memory page and in the toolbar popup. */
 import { ask } from './shared/ask.js';
 
 const RETRY_MS = 2000;

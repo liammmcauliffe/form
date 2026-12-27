@@ -7,7 +7,7 @@ export const statusTools = [
     name: 'form_status',
     title: 'Check Form',
     description:
-      'Checks whether Form is connected to Chrome, whether the Applicant has finished setup, and what is still missing. It also says whether Auto-submit is on: only the Applicant can change that, on the setup page. Call this before starting a run. If setup is incomplete, call open_setup and tell the Applicant what is missing.',
+      'Checks whether Form is connected to Chrome, whether the Applicant has finished setup, and what is still missing. It also says whether Auto-submit is on: only the Applicant can change that, on the memory page or in the toolbar popup. Call this before starting a run. If setup is incomplete, follow the form-setup skill: ask the Applicant for what is missing in chat, and save it.',
     input: {},
     readOnly: true,
     async run(_input, link) {

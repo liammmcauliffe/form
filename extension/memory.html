@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width">
+    <meta name="color-scheme" content="light dark">
+    <title>Form’s memory</title>
+    <link rel="icon" href="icons/32.png">
+    <link rel="stylesheet" href="look.css">
+    <link rel="stylesheet" href="memory.css">
+    <script type="module" src="memory.js"></script>
+    <script type="module" src="submitting.js"></script>
+    <script type="module" src="passwords.js"></script>
+  </head>
+  <body>
+    <header>
+      <span class="logo">Form</span>
+      <h1>What Form remembers</h1>
+      <p class="how">Your agent fills this in as you talk. Click anything to change it.</p>
+      <canvas class="brain" id="brain" aria-hidden="true"></canvas>
+      <p id="count"><b>0</b> <span>things it remembers about you</span></p>
+      <p class="kept">It’s all kept on this computer. When your agent uses an answer, the company that runs it, such as OpenAI for ChatGPT, can see it too.</p>
+    </header>
+
+    <main>
+      <div id="offline" class="notice" role="alert" hidden>
+        <strong>Form can’t save your answers right now</strong>
+        <p>The part of Form that runs on your computer isn’t responding. Open a terminal, go to the Form folder and run <code>./form check</code>. On Windows, run <code>~/Form/form.cmd check</code>. This page reconnects by itself.</p>
+      </div>
+
+      <div id="blank" hidden>
+        <h2>Nothing here yet</h2>
+        <p>Send this to your agent. It asks a few questions, and the answers show up here.</p>
+        <button id="copy" type="button"><b>Set up Form</b><span>Copy</span></button>
+      </div>
+
+      <input id="search" type="search" placeholder="Search your answers" aria-label="Search your answers" autocomplete="off" hidden>
+
+      <fieldset id="sections" disabled>
+        <section aria-labelledby="resume-title" data-file>
+          <h2 id="resume-title">Résumé</h2>
+          <div class="resume" id="resume">
+            <div>
+              <p class="name" id="resume-name">No résumé yet</p>
+              <p class="hint" id="resume-detail">PDF, Word, RTF or plain text, up to 10 MB. You can also drop it here.</p>
+              <span class="state" id="resume-state"></span>
+            </div>
+            <button id="resume-choose" class="soft" type="button" aria-describedby="resume-name resume-detail">Choose file</button>
+            <input id="resume-file" type="file" accept=".pdf,.doc,.docx,.rtf,.txt" aria-label="Résumé file" hidden>
+          </div>
+        </section>
+
+        <section aria-labelledby="documents-title" data-file>
+          <h2 id="documents-title">Documents</h2>
+          <p class="hint">Transcripts, cover letters, certificates and anything else an employer might ask for. Form sorts them by name, and your agent sends one only when an application asks for it.</p>
+          <ul id="documents"></ul>
+          <div class="resume" id="more">
+            <div>
+              <p class="name">Add documents</p>
+              <p class="hint" id="more-detail">PDF, Word, RTF or plain text, up to 10 MB each. You can also drop them here.</p>
+              <span class="state" id="more-state"></span>
+            </div>
+            <button id="more-choose" class="soft" type="button" aria-label="Choose documents" aria-describedby="more-detail">Choose files</button>
+            <input id="more-file" type="file" accept=".pdf,.doc,.docx,.rtf,.txt" aria-label="Document files" multiple hidden>
+          </div>
+        </section>
+
+        <!-- Each list holds the facts from the parts of the catalogue it names. The brain has a place for each group. -->
+        <section aria-labelledby="contact-title" data-group="contact" hidden><h2 id="contact-title">You</h2><div data-facts="contact"></div></section>
+        <section aria-labelledby="work-title" data-group="work" hidden><h2 id="work-title">Work</h2><div data-facts="work"></div></section>
+        <section aria-labelledby="permission-title" data-group="permission" hidden><h2 id="permission-title">Work rights and pay</h2><div data-facts="permission"></div></section>
+        <section aria-labelledby="conditions-title" data-group="conditions" hidden><h2 id="conditions-title">Common job questions</h2><div data-facts="conditions"></div></section>
+        <section aria-labelledby="personal-title" data-group="personal" hidden><h2 id="personal-title">Personal</h2><div data-facts="background demographics"></div></section>
+        <section aria-labelledby="other-title" data-group="other" hidden><h2 id="other-title">Picked up along the way</h2><div data-facts="other"></div></section>
+
+        <section aria-labelledby="unknown-title" id="unknown" hidden>
+          <details>
+            <summary><h2 id="unknown-title">Doesn’t know yet</h2></summary>
+            <p class="hint">Your agent asks when a job needs one of these. You can also answer here.</p>
+            <ul></ul>
+          </details>
+        </section>
+
+        <p id="nothing" class="quiet" role="status" hidden>Nothing matches. Your agent will ask if a job needs it.</p>
+
+        <div id="settings">
+          <section aria-labelledby="submitting-title">
+            <h2 id="submitting-title">Submitting</h2>
+            <div class="setting">
+              <div>
+                <label for="auto-submit">Submit applications for me</label>
+                <p class="hint" id="auto-submit-hint">Turn this off to check each application yourself. Form fills it in and leaves it open in Chrome.</p>
+                <span class="state" id="auto-submit-state" role="status"></span>
+              </div>
+              <input id="auto-submit" class="switch" type="checkbox" role="switch" aria-describedby="auto-submit-hint" disabled>
+            </div>
+          </section>
+
+          <section aria-labelledby="passwords-title" id="passwords">
+            <h2 id="passwords-title">Passwords</h2>
+            <p class="hint">Some employers need an account before you can apply. Form makes one and keeps the password in your computer’s secure password store: Keychain on macOS, Secret Service through <code>secret-tool</code> on Linux with the keyring unlocked, or Windows DPAPI. Your agent never sees it.</p>
+            <div class="choices" role="radiogroup" aria-labelledby="passwords-title">
+              <label>
+                <input type="radio" name="passwords" value="random" aria-describedby="random-hint">
+                <span>A random password for each site <em>Recommended</em>
+                  <span class="hint" id="random-hint">If one site leaks its passwords, your other accounts stay safe.</span></span>
+              </label>
+              <label>
+                <input type="radio" name="passwords" value="shared" aria-describedby="shared-hint">
+                <span>One password of my own for every site
+                  <span class="hint" id="shared-hint">If one site leaks it, someone could get into your account on every other site that uses it.</span></span>
+              </label>
+            </div>
+            <form id="shared" hidden>
+              <label for="shared-password" id="shared-label">Your password</label>
+              <p class="hint" id="shared-detail"></p>
+              <div>
+                <input id="shared-password" type="password" autocomplete="new-password" aria-describedby="shared-detail">
+                <button class="soft" type="submit">Save</button>
+              </div>
+              <span class="state" id="shared-state"></span>
+            </form>
+            <p class="state problem" id="passwords-state"></p>
+            <details id="logins" hidden>
+              <summary>Sites Form can sign in to</summary>
+              <ul></ul>
+            </details>
+          </section>
+        </div>
+      </fieldset>
+    </main>
+    <div id="forgot" hidden><span></span><button type="button">Undo</button></div>
+    <p id="announcer" class="unseen" role="status"></p>
+  </body>
+</html>

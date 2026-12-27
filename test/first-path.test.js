@@ -91,7 +91,7 @@ test('a job opens even when Chrome has no windows', async () => {
   });
   const opened = await form.call('open_application', { url: `${practice.url}/greenhouse/NoWindow` });
   assert.equal(opened.fields.length, 5);
-  assert.equal((await form.call('open_setup')).opened, true);
+  assert.equal((await form.call('open_memory')).opened, true);
 });
 
 test('Form reconnects after the Bot or Chrome restarts', async () => {

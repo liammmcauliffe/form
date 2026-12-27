@@ -1,0 +1,4 @@
+# Windows runs .cmd files reliably only with CRLF, and sh only reads LF.
+*.cmd text eol=crlf
+*.sh text eol=lf
+form text eol=lf

@@ -1,4 +1,4 @@
-/** Saved Facts, one file each, so the setup page and the Bot can save at the same time. */
+/** Saved Facts, one file each, so the memory page and the Bot can save at the same time. */
 import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { FormError } from '../../extension/shared/peer.js';

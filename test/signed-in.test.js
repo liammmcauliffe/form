@@ -15,7 +15,7 @@ before(async () => {
   [form, practice] = await Promise.all([startForm(), startSignedIn()]);
   await form.call('save_fact', { key: 'email', question: 'Email?', value: 'ada@example.com', source: 'applicant' });
   // One password for every site, so Form can sign in where it never made an account.
-  const setup = await form.formPage('setup.html');
+  const setup = await form.formPage('memory.html');
   await setup.locator('#sections:not([disabled])').waitFor();
   await setup.getByLabel('One password of my own').check();
   await setup.locator('#shared-password').fill('Practice-only-77');

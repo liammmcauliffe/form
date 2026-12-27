@@ -1,15 +1,8 @@
 import { connect } from 'node:net';
-import { execFile } from 'node:child_process';
 import { Peer, FormError } from '../../extension/shared/peer.js';
 import { socketPath } from '../shared/paths.js';
 import { encodeLine, lineDecoder } from '../shared/framing.js';
-
-/** @returns {Promise<boolean>} */
-function chromeIsRunning() {
-  return new Promise((resolve) => {
-    execFile('/usr/bin/pgrep', ['-x', 'Google Chrome'], (error) => resolve(!error));
-  });
-}
+import { chromeIsRunning } from '../shared/chrome.js';
 
 /** The MCP server's connection to the host. Reconnects whenever it's needed. */
 export class Link {
@@ -61,7 +54,7 @@ export class Link {
     throw (await chromeIsRunning())
       ? new FormError(
           'extension_not_connected',
-          "Chrome is open, but the Form extension isn't connected. Ask the Applicant to check that Form is turned on at chrome://extensions, or to run `npm run check` in the Form folder.",
+          `Chrome is open, but the Form extension isn't connected. Ask the Applicant to check that Form is turned on at chrome://extensions, or run \`${process.platform === 'win32' ? '.\\form.cmd' : './form'} check\` in the Form folder.`,
         )
       : new FormError('chrome_closed', 'Chrome is closed. Ask the Applicant to open Google Chrome, then try again.');
   }

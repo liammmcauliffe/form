@@ -20,10 +20,10 @@ export const uploadCommands = {
     return true;
   },
 
-  'internal.file.attach'({ transfer, tab, field, name, type }) {
+  'internal.file.attach'({ transfer, tab, field, name, type, beside }) {
     const chunks = transfers.get(transfer);
     transfers.delete(transfer);
-    if (!chunks) throw new FormError('file_lost', "The résumé didn't reach Chrome. Try again.");
+    if (!chunks) throw new FormError('file_lost', "The file didn't reach Chrome. Try again.");
     return inTab(tab, async () => {
       await requireTab(tab);
       await waitForLoad(tab);
@@ -34,7 +34,7 @@ export const uploadCommands = {
       let outcome;
       if (id && (await send('startFile', [id.local]).catch(() => false))) {
         for (const chunk of chunks) await send('addToFile', [chunk]);
-        outcome = await send('attachFile', [id.local, name, type]);
+        outcome = await send('attachFile', [id.local, name, type, beside]);
       }
       return {
         ...(outcome ?? { status: 'not_found', message: 'That upload is no longer on the page. Read the form again.' }),

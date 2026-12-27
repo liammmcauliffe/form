@@ -4,7 +4,7 @@
  * twist, such as "without sponsorship", isn't here on purpose.
  */
 import { DECLINE } from '../../extension/shared/catalogue.js';
-import { onlyAcknowledges } from './sensitive.js';
+import { isAgreementField, onlyAcknowledges } from './sensitive.js';
 
 /**
  * @typedef {{id: string, label: string, type: string, required?: boolean, value: any, options?: string[], optionsTotal?: number, description?: string}} Field
@@ -132,6 +132,7 @@ export const optionsOf = (field) => field.options ?? (field.type === 'yes_no' ? 
 /** @param {Field} field @param {Page} page @returns {Answer | undefined} */
 export function answerKnown(field, page) {
   const options = optionsOf(field);
+  if (isAgreementField(field)) return undefined;
   if (field.required && onlyAcknowledges(field.label)) {
     if (field.type === 'checkbox') return { value: true };
     const yes = options && only(options, (option) => /^(yes|i (agree|acknowledge|understand|accept)|agree|acknowledged?|accept)\b/.test(option));

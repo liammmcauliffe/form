@@ -102,7 +102,7 @@ async function run(autoSubmit) {
   const jobs = listJobs(practice.url, logins.at('EMPLOYER', ''), steps.url);
 
   try {
-    const setup = await form.formPage('setup.html');
+    const setup = await form.formPage('memory.html');
     await setup.locator('#sections:not([disabled])').waitFor();
     await setup.getByLabel('Résumé file').setInputFiles({ name: FILE.name, mimeType: 'application/pdf', buffer: RESUME });
     await setup.locator('#resume-state', { hasText: 'Saved' }).waitFor();

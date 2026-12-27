@@ -12,6 +12,12 @@
     return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
   };
 
+  /**
+   * Oracle's chat box, whose message and résumé fields go to a chatbot and not the employer. It's
+   * matched by its exact name because some employers run the whole application as a chat.
+   */
+  const inChat = (/** @type {Element} */ element) => Boolean(element.closest('ai-assistant-container, ai-assistant-widget'));
+
   /** Whether a person could see an element. Traps for bots are usually see-through, clipped or off the page. */
   const shown = (/** @type {Element} */ element) => {
     const box = element.getBoundingClientRect();
@@ -251,6 +257,6 @@
   };
 
   Object.assign(form, {
-    clean, visible, shown, layerOver, isCovered, deep, partIn, choiceIn, innerText, boxOf, buttonIn, buttonsWithin, buttonText, uploadIn, shadowOf, nameOf, isError, lines, textOf, targets, referenced, focus, blur, key, press, type, setText,
+    clean, visible, inChat, shown, layerOver, isCovered, deep, partIn, choiceIn, innerText, boxOf, buttonIn, buttonsWithin, buttonText, uploadIn, shadowOf, nameOf, isError, lines, textOf, targets, referenced, focus, blur, key, press, type, setText,
   });
 })();

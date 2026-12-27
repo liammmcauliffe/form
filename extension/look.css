@@ -1,0 +1,54 @@
+/* Shared by Form's own pages: the same colours, letters and buttons as the website. */
+@font-face { font-family: "Funnel Display"; src: url(fonts/funnel-display.woff2); font-weight: 600 700; }
+@font-face { font-family: "Funnel Display"; src: url(fonts/funnel-display-ext.woff2); font-weight: 600 700; unicode-range: U+0100-02BA, U+1E00-1EFF, U+2C60-2C7F; }
+@font-face { font-family: "Funnel Sans"; src: url(fonts/funnel-sans.woff2); font-weight: 400 600; }
+@font-face { font-family: "Funnel Sans"; src: url(fonts/funnel-sans-ext.woff2); font-weight: 400 600; unicode-range: U+0100-02BA, U+1E00-1EFF, U+2C60-2C7F; }
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono.woff2); font-weight: 800; }
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono-ext.woff2); font-weight: 800; unicode-range: U+0100-02BA, U+1E00-1EFF, U+2C60-2C7F; }
+
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#ffffff, #0d1030);
+  --card: light-dark(#ffffff, #191d47);
+  --peach: light-dark(#ffdcd2, #191d47);
+  --text: light-dark(#0d1030, #f3f4ff);
+  --quiet: light-dark(#565b7c, #b4b9da);
+  --line: light-dark(#e3e5f0, #2d3262);
+  --edge: light-dark(#868cab, #7a80ab);
+  --fill: light-dark(#e9eeff, #262c63);
+  --blue: light-dark(#1b35ff, #9aa8ff);
+  --press: light-dark(#0d1030, #f3f4ff);
+  --on-press: light-dark(#ffffff, #0d1030);
+  --coral: #ff6a4d;
+  --problem: light-dark(#b3261e, #ff9b8c);
+  --show: "Funnel Display", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.45 "Funnel Sans", system-ui, sans-serif; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+h1, h2 { font-family: var(--show); font-weight: 600; letter-spacing: -0.02em; }
+ul { list-style: none; }
+code { font: 0.9em ui-monospace, Menlo, monospace; white-space: nowrap; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { border: 0; transition: background 0.15s, scale 0.12s ease-out; }
+button:active:not(:disabled) { scale: 0.96; }
+button:disabled { opacity: 0.55; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+.logo { display: inline-flex; align-items: baseline; gap: 0.13em; color: var(--blue); font: 700 30px/1 var(--show); letter-spacing: -0.028em; }
+.logo::before { content: ""; flex: none; width: 0.90em; height: 0.90em; background: currentColor; -webkit-mask: url(icons/scribe.svg) center/contain no-repeat; mask: url(icons/scribe.svg) center/contain no-repeat; transform: translateY(4.83%); }
+
+.notice { display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--coral); color: #0d1030; }
+.quiet { color: var(--quiet); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.switch { appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: var(--edge); transition: background 0.2s; }
+.switch::before { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--card); transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.switch:checked { background: var(--blue); }
+.switch:checked::before { transform: translateX(20px); }
+
+/* A brain made of what Form remembers. brain.js draws it. */
+.brain { display: block; width: 100%; aspect-ratio: 1.25; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

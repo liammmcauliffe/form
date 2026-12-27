@@ -1,5 +1,8 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { guessKind } from '../extension/shared/documents.js';
 import { startForm } from './harness.js';
 import { startUploads } from './practice/uploads.js';
 
@@ -28,7 +31,7 @@ const attach = (/** @type {any} */ page, /** @type {string} */ label) =>
 
 /** Adds a résumé the way the Applicant does. @param {string} name @param {Buffer} buffer */
 async function addResume(name, buffer) {
-  const page = await form.formPage('setup.html');
+  const page = await form.formPage('memory.html');
   await page.locator('#sections:not([disabled])').waitFor();
   await page.getByLabel('Résumé file').setInputFiles({ name, mimeType: 'application/pdf', buffer });
   await page.locator('#resume-state', { hasText: 'Saved' }).waitFor();
@@ -114,6 +117,63 @@ test('ordinary inputs are told apart by name, checked for file type, and never a
   assert.equal((await attach(page, 'Photo')).status, 'rejected');
   assert.equal((await attach(page, 'Portfolio file')).status, 'not_confirmed');
   assert.equal((await form.call('attach_resume', { tab: page.tab, field: '0-999' })).status, 'not_found');
+});
+
+test('documents are sorted by name, can be corrected, and go only where they are asked to', async () => {
+  const page = await open('plain');
+  const { id } = upload(page, 'Attachment (cover letter file)');
+  await assert.rejects(form.call('attach_document', { tab: page.tab, field: id, document: 'Grades.pdf' }), { code: 'no_document' });
+
+  const memory = await form.formPage('memory.html');
+  await memory.locator('#sections:not([disabled])').waitFor();
+  const pdf = (/** @type {string} */ name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(`%PDF-1.7 ${name}`) });
+  await memory.getByLabel('Document files').setInputFiles([pdf('Ada_Transcript.pdf'), pdf('AWS Certificate.pdf'), pdf('scan 1.pdf'), { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('x') }]);
+  await memory.locator('#more-state', { hasText: 'photo.png: Choose a PDF' }).waitFor();
+  assert.equal(await memory.locator('#documents li').count(), 3);
+  await memory.getByLabel('What scan 1.pdf is').selectOption({ label: 'Reference letter' });
+  await memory.locator('#documents .state', { hasText: 'Saved' }).waitFor();
+
+  const kinds = async () => Object.fromEntries((await form.call('get_memory')).documents.map((/** @type {any} */ item) => {
+    // The Bot isn't told where they are.
+    assert.deepEqual(Object.keys(item), ['name', 'kind']);
+    return [item.name, item.kind];
+  }));
+  assert.deepEqual(await kinds(), { 'Ada_Transcript.pdf': 'transcript', 'AWS Certificate.pdf': 'certificate', 'scan 1.pdf': 'reference' });
+
+  const result = await form.call('attach_document', { tab: page.tab, field: id, document: 'Ada_Transcript.pdf' });
+  assert.deepEqual([result.status, result.file], ['attached', 'Ada_Transcript.pdf']);
+  assert.equal(upload(result, 'Attachment (resume file)').file, null);
+  assert.equal((await attach(page, 'Attachment (resume file)')).file, 'Ada Lovelace.pdf');
+
+  // The same name replaces the file, and keeps what the Applicant said it is.
+  await memory.getByLabel('Document files').setInputFiles([pdf('Scan 1.pdf')]);
+  await memory.locator('#more-state', { hasText: /^Saved$/ }).waitFor();
+  assert.equal((await kinds())['scan 1.pdf'], 'reference');
+  for (const name of ['scan 1.pdf', 'AWS Certificate.pdf', 'Ada_Transcript.pdf']) {
+    await memory.getByRole('button', { name: `Remove ${name}` }).click();
+    await memory.getByText(name, { exact: true }).waitFor({ state: 'detached' });
+  }
+  assert.equal(await memory.evaluate(() => document.activeElement?.id), 'more-choose');
+  await memory.close();
+  const after = await form.call('get_memory');
+  assert.deepEqual([after.documents, after.resume.name], [[], 'Ada Lovelace.pdf']);
+});
+
+test('a transcript saved before there were documents moves over', async () => {
+  const old = join(form.formHome, 'transcript');
+  mkdirSync(old);
+  writeFileSync(join(old, 'Spring.pdf'), '%PDF-1.7 grades');
+  assert.deepEqual((await form.call('get_memory')).documents, [{ name: 'Spring.pdf', kind: 'transcript' }]);
+  assert.equal(existsSync(old), false);
+  assert.equal(readFileSync(join(form.formHome, 'documents', 'Spring.pdf'), 'utf8'), '%PDF-1.7 grades');
+});
+
+test('file names say what a document is', () => {
+  for (const [name, kind] of [
+    ['Ada Lovelace - State Unofficial Transcript.pdf', 'transcript'], ["State College Dean's List.pdf", 'certificate'], ['AWSCertification.pdf', 'certificate'],
+    ['Acme_Cover_Letter.docx', 'cover_letter'], ['CoverLetter.pdf', 'cover_letter'], ['letter-of-recommendation.pdf', 'reference'],
+    ['Writing Sample.pdf', 'writing_sample'], ['design portfolio.pdf', 'portfolio'], ['scan0001.pdf', 'other'], ['passport.pdf', 'other'],
+  ]) assert.equal(guessKind(name), kind, name);
 });
 
 test('a 10 MB résumé arrives whole, on several pages at once', async () => {

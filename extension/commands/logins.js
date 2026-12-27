@@ -186,6 +186,21 @@ export const loginCommands = {
       return lookOnceSettled(tab);
     }),
 
+  /** Loads the page afresh, for a site that didn't respond to a press, and waits for it to show something Form knows. */
+  'internal.login.reload': ({ tab }) =>
+    inTab(tab, async () => {
+      await requireTab(tab);
+      await chrome.tabs.reload(tab);
+      await pause(500);
+      const deadline = Date.now() + LIMIT_MS;
+      let now = await lookOnceSettled(tab);
+      while (!now.logins.length && !now.choosing && !now.codes.length && !now.pastLogin && Date.now() < deadline) {
+        await pause(500);
+        now = await lookOnceSettled(tab);
+      }
+      return now;
+    }),
+
   /** `origin` is the site the password belongs to. The page has to be there all the way through. */
   'internal.login.submit': ({ tab, login, origin, email, password }) =>
     inTab(tab, async () => {

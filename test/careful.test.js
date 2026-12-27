@@ -16,6 +16,13 @@ const sends = (/** @type {string} */ name, thanks = true) =>
 /** @type {Record<string, string>} */
 const pages = {
   '/steps': `${HEAD}<ol><li>Step 1 of 3 Contact</li><li>Step 2 of 3 Experience</li><li class="active">Step 3 of 3 Finish</li></ol><h2>Finish</h2><form>${QUESTIONS}<button>Continue</button></form>${sends('steps')}`,
+  // One long page of questions, or the last of several: nothing here says which.
+  '/silent': `${HEAD}<h1>Designer</h1><form>${QUESTIONS}<button>Continue</button></form>${sends('silent')}`,
+  // Everything is filled in by the second step. The third only says thanks.
+  '/thanks': `${HEAD}<ol><li>Contact</li><li aria-current="step">Experience</li><li>Confirmation</li></ol><form>${QUESTIONS}<button>Next</button></form>${sends('thanks')}`,
+  '/listed': `${HEAD}<ol><li aria-current="step">Contact</li><li>Experience</li><li>Review</li></ol><form>${QUESTIONS}<button>Next</button></form>
+    <script>document.querySelector('form').onsubmit = (event) => { event.preventDefault(); document.body.innerHTML = '<h1>Experience</h1><label>Years <input></label>'; };</script>`,
+  '/document': `${HEAD}<p>Resume preview, page 1 of 2</p><form>${QUESTIONS}<button>Continue</button></form>${sends('document')}`,
   '/unclear': `${HEAD}<form>${QUESTIONS}<button>Submit application</button></form><a target="_blank" href="/own">About us</a>${sends('unclear', false)}`,
   '/boxes': `${HEAD}<form>${QUESTIONS}<div><input type="checkbox" required name="agree" id="a" value="1"><label for="a">I agree to the terms</label></div>
     <div><input type="checkbox" required name="agree" id="b" value="2"><label for="b">I accept the privacy notice</label></div><button>Submit application</button></form>${sends('boxes')}`,
@@ -45,7 +52,7 @@ let form;
 let practice;
 let url = '';
 const ask = async (/** @type {string} */ method, /** @type {any} */ params) => {
-  const setup = await form.formPage('setup.html');
+  const setup = await form.formPage('memory.html');
   await setup.evaluate((message) => chrome.runtime.sendMessage(message), { type: 'form.ask', method, params });
   await setup.close();
 };
@@ -78,6 +85,33 @@ test('a last step is not pressed when the page only marks it with a style', asyn
   assert.equal(hits.steps, undefined);
 });
 
+for (const [path, label] of [['silent', 'Continue'], ['thanks', 'Next'], ['document', 'Continue']]) {
+  test(`with Auto-submit off, "${label}" is left alone unless the page says more follows (${path})`, async () => {
+    const page = await open(`/${path}`);
+    const button = page.buttons.find((/** @type {any} */ item) => item.label === label);
+    assert.deepEqual([button.kind, button.mayBeLast], ['unknown', true]);
+    const pressed = await form.call('press_button', { tab: page.tab, button: button.id });
+    assert.equal(pressed.status, 'refused');
+    assert.match(pressed.message, /may send the application/);
+    assert.equal((await form.call('submit_application', { tab: page.tab })).status, 'rejected', 'a required answer is missing');
+    await answer(page, 'First Name', 'Ada');
+    const ready = await form.call('submit_application', { tab: page.tab });
+    assert.equal(ready.status, 'ready_to_submit');
+    assert.match(ready.message, /press it themselves/);
+    assert.equal(hits[path], undefined);
+  });
+}
+
+test('with Auto-submit off, a page that shows more steps still moves on', async () => {
+  const page = await open('/listed');
+  await answer(page, 'First Name', 'Ada');
+  const button = page.buttons.find((/** @type {any} */ { label }) => label === 'Next');
+  assert.deepEqual([button.kind, button.mayBeLast], ['next', undefined]);
+  const moved = await form.call('press_button', { tab: page.tab, button: button.id });
+  assert.equal(moved.status, 'pressed');
+  assert.ok(field(moved, 'Years'));
+});
+
 test('"Send" still counts as submitting when the page only mentions a code', async () => {
   const page = await open('/send');
   const button = page.buttons.find((/** @type {any} */ { label }) => label === 'Send');
@@ -104,6 +138,16 @@ test('tabs the Applicant opens from a Form tab are never listed or closed', asyn
   await own.close();
 });
 
+test('with Auto-submit on, a Continue that may be the last one is marked, and can be pressed', async () => {
+  await ask('settings.save', { autoSubmit: true });
+  const page = await open('/silent');
+  await answer(page, 'First Name', 'Ada');
+  const button = page.buttons.find((/** @type {any} */ { label }) => label === 'Continue');
+  assert.deepEqual([button.kind, button.mayBeLast], ['next', true]);
+  assert.equal((await form.call('press_button', { tab: page.tab, button: button.id })).form.submitted, true);
+  assert.equal(hits.silent, 1);
+});
+
 test('with Auto-submit on, an unclear application keeps its tab, so it is never sent twice', async () => {
   await ask('settings.save', { autoSubmit: true });
   const page = await open('/unclear');
@@ -124,7 +168,7 @@ test('boxes that share a name but are required separately all count', async () =
 });
 
 test('"not uploaded successfully" is not a success', async () => {
-  const setup = await form.formPage('setup.html');
+  const setup = await form.formPage('memory.html');
   await setup.locator('input[type=file]').first().setInputFiles({ name: 'Ada_Resume.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 Ada') });
   await setup.getByText('Ada_Resume.pdf').first().waitFor();
   await setup.close();

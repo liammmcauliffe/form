@@ -12,13 +12,13 @@ import { folder, readJson, writeAtomic } from './files.js';
  *
  * @typedef {{
  *   id: string, tab: number, session: string, url: string,
- *   reason: 'captcha' | 'sign_in' | 'question' | 'other', note: string, question: string | null,
+ *   reason: 'captcha' | 'sign_in' | 'question' | 'agreement' | 'other', note: string, question: string | null,
  *   employer: string, job: string, check: string | null, createdAt: string, updatedAt: string,
  * }} Handoff
  */
 
 const ID = /^[0-9a-f]{8}$/;
-const REASONS = ['captcha', 'sign_in', 'question', 'other'];
+const REASONS = ['captcha', 'sign_in', 'question', 'agreement', 'other'];
 
 /** Ids become file names, so nothing else is let through. @param {any} id */
 function pathOf(id) {
@@ -53,7 +53,7 @@ function write(handoff) {
 
 /** Saves a Handoff. A tab has at most one, so setting it aside again updates it. @param {any} input @returns {Handoff} */
 export function saveHandoff({ tab, session, url, reason, note, question, employer, job, check }) {
-  if (!REASONS.includes(reason)) throw new FormError('bad_handoff', 'Give the reason as "captcha", "sign_in", "question" or "other".');
+  if (!REASONS.includes(reason)) throw new FormError('bad_handoff', 'Give the reason as "captcha", "sign_in", "question", "agreement" or "other".');
   const now = new Date().toISOString();
   const existing = listHandoffs().find((handoff) => handoff.tab === tab && handoff.session === session);
   return write({
@@ -63,7 +63,7 @@ export function saveHandoff({ tab, session, url, reason, note, question, employe
     url,
     reason,
     note: text(note, 'note', 1000),
-    question: reason === 'question' ? text(question, 'question', 1000) : null,
+    question: reason === 'question' || reason === 'agreement' ? text(question, 'question', 1000) : null,
     employer: text(employer, 'employer', 200),
     job: text(job, 'job', 200),
     check: check ?? null,

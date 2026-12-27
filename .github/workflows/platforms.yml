@@ -1,0 +1,119 @@
+name: Platforms
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  platform-smoke:
+    name: Platform smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Linux Secret Service
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dbus dbus-x11 gnome-keyring libsecret-tools
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Platform smoke tests
+        shell: bash
+        env:
+          FORM_TEST_WINDOWS_REGISTRY: ${{ runner.os == 'Windows' && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tests=(test/platform-*.test.js)
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "No test/platform-*.test.js files found." >&2
+            exit 1
+          fi
+
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            dbus-run-session -- bash -euo pipefail -c '
+              export HOME="$(mktemp -d)"
+              export XDG_CONFIG_HOME="$HOME/.config"
+              export XDG_DATA_HOME="$HOME/.local/share"
+              mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+              export XDG_RUNTIME_DIR="$(mktemp -d)"
+              chmod 700 "$XDG_RUNTIME_DIR"
+
+              # Runs in the foreground until the keyring is unlocked. Otherwise the first request
+              # starts a locked one, which asks for its password on a screen, and there is none here.
+              mkdir -p "$XDG_DATA_HOME/keyrings"
+              printf "form-ci-keyring\n" | gnome-keyring-daemon --daemonize --unlock --components=secrets >/dev/null
+
+              probe="form-ci-probe-$$-$RANDOM"
+              stored=0
+              for attempt in 1 2 3 4 5; do
+                if printf "ready" | timeout 10s secret-tool store --label="Form CI probe" service "$probe" account probe 2>/dev/null; then
+                  stored=1
+                  break
+                fi
+                sleep 1
+              done
+              if [ "$stored" != "1" ]; then
+                echo "Desktop Secret Service is not available" >&2
+                exit 1
+              fi
+              test "$(timeout 10s secret-tool lookup service "$probe" account probe)" = "ready"
+              timeout 10s secret-tool clear service "$probe" account probe
+
+              node --test "$@"
+            ' bash "${tests[@]}"
+          else
+            node --test "${tests[@]}"
+          fi
+
+      # The installers people actually run, on a real copy of this commit.
+      - name: Install, check and uninstall on Linux
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          git archive --format=tar.gz --prefix=form-main/ -o "$RUNNER_TEMP/form.tar.gz" HEAD
+          FORM_ARCHIVE="$RUNNER_TEMP/form.tar.gz" sh install.sh --agent claude
+          "$HOME/Form/form" check | tee "$RUNNER_TEMP/check.txt" || true
+          grep -F "✓ Chrome knows where to find Form." "$RUNNER_TEMP/check.txt"
+          grep -F "✓ Form's connector starts." "$RUNNER_TEMP/check.txt"
+          grep -F "✓ Claude Code can start Form." "$RUNNER_TEMP/check.txt"
+          "$HOME/Form/form" uninstall
+
+      - name: Install, check and uninstall on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: powershell
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          git archive --format=zip --prefix=form-main/ -o "$env:RUNNER_TEMP\form.zip" HEAD
+          $env:FORM_ARCHIVE = "$env:RUNNER_TEMP\form.zip"
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Agent claude
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # Twice, because an update replaces the folder the first one made.
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Agent claude
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $said = (& "$HOME\Form\form.cmd" check) -join "`n"
+          $said
+          foreach ($line in 'Chrome knows where to find Form.', "Form's connector starts.", 'Claude Code can start Form.') {
+            if (-not $said.Contains($line)) { Write-Host "Missing: $line"; exit 1 }
+          }
+          & "$HOME\Form\form.cmd" uninstall
+          exit $LASTEXITCODE

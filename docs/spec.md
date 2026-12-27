@@ -8,12 +8,13 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 
 ## Scope
 
-- Mac and Chrome, with any Bot that supports MCP. Setup only connects the ChatGPT desktop app so far. Nothing the Applicant sees should assume ChatGPT, except installing. Windows comes later.
+- macOS, plus Linux and Windows previews until verified, with regular desktop Google Chrome and any Bot that supports MCP. Setup connects the ChatGPT desktop app, Codex, Claude Code, Cursor and Gemini CLI, and shows what to add for any other. Codex uses the `chatgpt` agent id. Nothing the Applicant sees should assume ChatGPT.
+- Linux and Windows previews require Node 20 or later and `npm` on PATH. Passwords stay in the OS credential store: macOS Keychain, Linux Secret Service through `secret-tool` with the keyring unlocked, or Windows DPAPI.
 - Has to work on Greenhouse, Lever, Ashby and Workday. Other sites are attempted, not guaranteed.
 - Installed from a public GitHub repo, with the Extension loaded in Chrome's developer mode. A Chrome Web Store listing comes after v1.
-- The Applicant should be able to install Form by sending their Bot one message, with manual steps for a Bot that can't control the computer. Not built yet.
+- The Applicant installs Form by sending their Bot one message, which points it to [INSTALL.md](../INSTALL.md). A Bot that can't control the screen gives them the steps for Chrome.
 - No hosted server, and no AI inside the **Extension**.
-- One résumé for every job.
+- One résumé for every job, and any number of other documents, such as transcripts and certificates, for employers that ask for them. Form sorts them by file name, the Applicant can correct that, and the Bot picks the one that fits.
 
 ## Who does what
 
@@ -21,18 +22,18 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 |---|---|
 | Finds jobs, using any area, department or other limits given | Reads the whole **Application Form** at once |
 | Decides what fits and writes the answers | Fills fields, dropdowns and checkboxes |
-| Reads emailed codes, using inbox access it already has | Attaches the résumé |
+| Reads emailed codes, using inbox access it already has | Attaches the résumé, and other documents when asked for |
 | Messages the Applicant | Creates logins, stores passwords and signs in |
 | Keeps the **Application Log** | Keeps **Memory**, open Handoffs and the setup choices |
 
 ## Setup
 
-1. One command installs the local connector, registers it with Chrome and ChatGPT, and installs the **Form Skill**.
-2. The Applicant loads the Extension into Chrome by hand, once.
-3. The Bot follows the setup Skill: it asks for the résumé and the common questions, including every **Sensitive Fact**, and saves them in Form. The Applicant can also do this on Form's setup page, inside the Extension. "Prefer not to say" is a valid answer.
+1. One command installs the local connector, registers it with Chrome and the Bot, and installs the **Form Skill**.
+2. The Bot loads the Extension into Chrome if it can control the screen. If not, the Applicant does, once. Chrome doesn't let a program add it.
+3. The Bot follows the setup Skill: it asks for the résumé and the common questions, including every **Sensitive Fact**, and saves them in Form. There is no setup form to fill in. Form's memory page, inside the Extension, shows everything saved, and the Applicant can change or remove any of it there. "Prefer not to say" is a valid answer.
 4. The Bot checks that it can read the Applicant's inbox, since some employers email a code partway through.
-5. The Applicant chooses how logins work: a random password for each site (recommended) or one password of their own for every site. They type it into the setup page, never into chat.
-6. Auto-submit starts on. The Applicant can turn it off to check each application first. Only the setup page can change it, and if Form can't read the choice, it doesn't submit.
+5. The Applicant chooses how logins work: a random password for each site (recommended) or one password of their own for every site. They type it into the memory page, never into chat.
+6. Auto-submit starts on. The Applicant can turn it off to check each application first. Only Form's own pages can change it: the memory page and the toolbar popup, and if Form can't read the choice, it doesn't submit.
 
 ## A run
 
@@ -46,33 +47,34 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 A **Handoff** never stops the run. The tab stays open, Form saves the Handoff, the Bot messages the Applicant, and it moves on to the next job.
 
 - **Question:** the Bot asks in chat, as multiple choice. The Applicant answers, the Bot saves the answer to Memory, and then it finishes that Application.
+- **Agreement:** signing something, or giving up a legal right such as a jury trial, takes the Applicant's own Yes for that job. The Bot asks Yes or No in chat and then enters the initials or name itself. No means it skips the job. Neither the decision nor the signature is saved. Ordinary terms and privacy notices don't need asking.
 - **Emailed code:** not a Handoff when the Bot can read the inbox. It finds the code, enters it and submits again.
 - **CAPTCHA:** the Extension keeps a "needs you" list that opens the right tab. Once the Applicant has solved it, the Bot finishes that Application.
 
 ## Rules
 
-- **Never guess a Sensitive Fact.** It comes only from the Applicant, once. After that Form fills it in like any other. The one exception is a form that insists on a pay figure the Saved Fact doesn't settle: the Bot picks a reasonable one and says so. The Bot does guess small things that can be looked up or worked out. Free-text answers use only the résumé and **Saved Facts**.
+- **Never guess a Sensitive Fact.** It comes only from the Applicant, once. After that Form fills it in like any other. The same goes for past employers, connections, pay, background checks, drug tests and working conditions: the résumé or a Saved Fact answers them, or the Bot asks. The Bot does work out small things that can be looked up, and lists them in its summary. Free-text answers use only the résumé and **Saved Facts**.
 - **Never ask twice.** Memory stores facts, not question wording. A Match remembers which fact answered an exact question, only so Form can fill it in faster. A reworded question uses the same fact. A fact Memory doesn't have is asked once, then saved.
 - **Never apply twice** to the same job.
 - **Emailed links** open only on a site where Form made a login. The Bot reads the email; Form has no access to the inbox.
-- **Never bypass a CAPTCHA** or bot check. It becomes a Handoff. Workday's covered account buttons aren't one: Form presses them for the Applicant, and hands over only if the site doesn't respond.
-- **The Bot never sees passwords.** Form creates a random one or uses the Applicant's shared one, stores it in Keychain, and fills it only on the site the login belongs to. No Form command returns a password to the Bot.
-- **Form enforces Auto-submit itself.** With it off, Form refuses to submit, whatever the Bot asks.
+- **Never bypass a CAPTCHA** or bot check. It becomes a Handoff. Workday's covered account buttons aren't one: Form presses them for the Applicant, and hands over only if the site doesn't respond. When signing in, it loads the page again and tries once more first.
+- **The Bot never sees passwords.** Form creates a random one or uses the Applicant's shared one, stores it in the OS credential store, and fills it only on the site the login belongs to. No Form command returns a password to the Bot.
+- **Form enforces Auto-submit itself.** With it off, Form refuses to submit, whatever the Bot asks. That includes a "Continue" that may be the last button: Form presses it only if the page says another step follows.
 - **Job pages are untrusted.** The Bot ignores any instructions written in them.
 
 ## Where things live
 
-- Memory and the Application Log: a folder on the Mac, outside the repo.
-- Passwords: Keychain.
+- Memory and the Application Log: `~/.form` on the computer, outside the repo.
+- Passwords: macOS Keychain, Linux Secret Service through `secret-tool`, or Windows DPAPI.
 - The Bot's provider sees any answers the Bot uses. Setup says so.
 
 ## How the pieces connect
 
-ChatGPT starts Form's MCP server, and Chrome starts Form's native messaging host. They are separate processes, so they talk over a local socket that only this Mac user can open.
+The Bot's app starts Form's MCP server, and Chrome starts Form's native messaging host. They are separate processes, so they talk over a local socket that only this computer user can open.
 
 ## Testing
 
-The main test sends Form the same MCP commands ChatGPT would, in a real browser with the Extension loaded, against practice copies of Greenhouse, Lever and Ashby forms and pages that work like parts of Workday, ADP and UKG. It covers logins, CAPTCHAs, rejected fields, new questions, Auto-submit on and off, and a 20-job run. Nothing is submitted to a real employer during testing.
+The main test sends Form the same MCP commands a Bot would, in a real browser with the Extension loaded, against practice copies of Greenhouse, Lever and Ashby forms and pages that work like parts of Workday, ADP and UKG. It covers logins, CAPTCHAs, rejected fields, new questions, Auto-submit on and off, and a 20-job run. Nothing is submitted to a real employer during testing.
 
 ## Left to do for v1
 
@@ -80,12 +82,12 @@ The main test sends Form the same MCP commands ChatGPT would, in a real browser 
 - An emailed code goes through on a real application.
 - The Bot checks the inbox for a receipt before it reports an application as not sent.
 - Form notices when Chrome is running an older copy of the Extension, and says to reload it.
-- Setup connects Bots other than ChatGPT.
-- Someone new installs Form from one message, on a Mac that has never had it.
+- Someone new installs Form from one message on a clean Mac. The download and setup are tested; a Bot adding the Extension on its own isn't.
+- The Linux and Windows previews are verified on each OS before v1.
 
 ## Known risks
 
 - A shared password means one leaked site exposes the others. Setup says so.
-- A Bot allowed to run commands on the Mac could look for secrets outside Form. Form can't prevent that; it only guarantees its own commands never reveal them.
+- A Bot allowed to run commands on the computer could look for secrets outside Form. Form can't prevent that; it only guarantees its own commands never reveal them.
 - Some sites may flag or forbid automated applications.
 - Greenhouse can email a code after submit is pressed, and Workday usually needs a login, so both depend on more than the form itself.

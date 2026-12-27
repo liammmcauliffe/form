@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { dirname, join } from 'node:path';
 import { ensureFormHome } from '../shared/paths.js';
 
-/** A folder inside Form's folder, readable only by this Mac user. @param {string} name */
+/** A folder inside Form's folder, readable only by this user. @param {string} name */
 export function folder(name) {
   const path = join(ensureFormHome(), name);
   mkdirSync(path, { recursive: true, mode: 0o700 });

@@ -77,13 +77,14 @@
       if (/\b(code|pin|otp|passcode)\b/i.test(clean(/** @type {HTMLElement} */ (near).innerText) + group.map(aboutOf).join(' '))) return [group];
       break;
     }
-    return boxes
+    const codes = boxes
       .filter((box) => {
         if (box.autocomplete === 'one-time-code') return true;
         const about = aboutOf(box);
         return !OTHER_CODE.test(about) && (CODE.test(labelOf(box)) || CODE.test(about));
-      })
-      .map((box) => [box]);
+      });
+    // No page asks for this many codes at once. Paradox gives each character a box, and nothing says so.
+    return codes.length >= 4 && codes.length <= 10 ? [codes] : codes.map((box) => [box]);
   };
 
   // Sign-in and sign-up forms

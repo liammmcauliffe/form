@@ -45,7 +45,7 @@ const isWaiting = async (/** @type {string} */ job) =>
 
 /** Uses the switch the way the Applicant does. @param {boolean} on */
 async function setAutoSubmit(on) {
-  const page = await form.formPage('setup.html');
+  const page = await form.formPage('memory.html');
   await page.locator('#auto-submit:enabled').waitFor();
   await page.getByRole('switch', { name: 'Submit applications for me' }).setChecked(on);
   await page.locator('#auto-submit-state', { hasText: 'Saved' }).waitFor();
@@ -119,7 +119,7 @@ test('Chrome doesn’t freeze Form’s tabs to save battery, and one that is fro
   const { held = [] } = await site.evaluate(() => navigator.locks.query());
   assert.ok(held.some(({ name }) => name?.startsWith('form.awake.')), 'Chrome leaves tabs with a lock alone');
 
-  const front = await form.formPage('setup.html');
+  const front = await form.formPage('memory.html');
   await front.bringToFront();
   const [worker] = form.browser.serviceWorkers();
   // Chrome can't be told to freeze a tab, so this only says one is, until it's shown.
@@ -134,7 +134,7 @@ test('Chrome doesn’t freeze Form’s tabs to save battery, and one that is fro
     const [shown, inFront] = await worker.evaluate(async () => [/** @type {any} */ (globalThis).shownTabs, (await chrome.tabs.query({ active: true }))[0].url]);
     assert.equal(shown.length, 2, 'shown once, then back');
     assert.equal(shown[0], page.tab);
-    assert.match(String(inFront), /setup\.html$/);
+    assert.match(String(inFront), /memory\.html$/);
   } finally {
     await worker.evaluate(() => { chrome.tabs.get = /** @type {any} */ (globalThis).realGet; });
     await front.close();
@@ -425,14 +425,14 @@ test('if Chrome restarts Form in the middle of submitting, it never presses twic
   await session.send('ServiceWorker.enable');
   await session.send('ServiceWorker.stopAllWorkers');
   assert.equal(await cutOff, 'disconnected');
-  await (await form.formPage('setup.html')).close();
+  await (await form.formPage('memory.html')).close();
   assert.equal((await submit(page)).status, 'unclear');
   assert.equal(practice.received.Restart, 1);
 });
 
-test('the setup page explains the choice, and turning it off takes effect at once', async () => {
+test('the memory page explains the choice, and turning it off takes effect at once', async () => {
   await setAutoSubmit(false);
-  const page = await form.formPage('setup.html');
+  const page = await form.formPage('memory.html');
   await page.locator('#auto-submit:enabled').waitFor();
   const control = page.getByRole('switch', { name: 'Submit applications for me' });
   assert.equal(await control.isChecked(), false);

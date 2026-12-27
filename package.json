@@ -1,6 +1,6 @@
 {
   "name": "form",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "description": "Lets an AI agent complete job applications in your own Chrome.",
   "type": "module",
   "private": true,
@@ -12,9 +12,6 @@
     "form": "./bin/form.js"
   },
   "scripts": {
-    "setup": "node bin/form.js install",
-    "check": "node bin/form.js check",
-    "uninstall-form": "node bin/form.js uninstall",
     "test": "node --test --test-concurrency=4 \"test/**/*.test.js\"",
     "typecheck": "tsc -p ."
   },

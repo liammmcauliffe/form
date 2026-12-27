@@ -2,13 +2,13 @@
 import { FormError } from './shared/peer.js';
 import { commands } from './commands/index.js';
 import { refreshBadge, watchHandoffs } from './commands/handoffs.js';
-import { watchSetup } from './commands/setup.js';
+import { watchMemory } from './commands/memory.js';
 import { answerFormPages } from './shared/form-pages.js';
 import { startHostConnection } from './shared/host.js';
 import { watchTabs } from './shared/tabs.js';
 
 watchTabs();
-watchSetup();
+watchMemory();
 watchHandoffs();
 answerFormPages();
 startHostConnection(

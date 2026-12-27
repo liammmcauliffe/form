@@ -6,6 +6,8 @@ import { statusTools } from './status.js';
 import { submitTools } from './submit.js';
 import { tabTools } from './tabs.js';
 
+/** A native agreement prompt, narrowed to the only answers that count. @typedef {(question: string) => Promise<'Yes' | 'No' | undefined>} ConfirmAgreement */
+
 /**
  * Everything the Bot can ask Form to do.
  *
@@ -15,7 +17,7 @@ import { tabTools } from './tabs.js';
  *   description: string,
  *   input: import('zod').ZodRawShape,
  *   readOnly?: boolean,
- *   run: (input: any, link: import('../link.js').Link) => Promise<object>,
+ *   run: (input: any, link: import('../link.js').Link, confirmAgreement?: ConfirmAgreement) => Promise<object>,
  * }} Tool
  */
 

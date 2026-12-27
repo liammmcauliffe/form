@@ -6,8 +6,33 @@ import { shorten } from './replies.js';
 import { markSensitive } from './sensitive.js';
 import { tools } from './tools/index.js';
 
-const server = new McpServer({ name: 'form', version: '0.1.0' });
+const server = new McpServer({ name: 'form', version: '0.9.0' });
 const link = new Link();
+
+/** @returns {import('./tools/index.js').ConfirmAgreement | undefined} */
+function confirmAgreement() {
+  if (!server.server.getClientCapabilities()?.elicitation?.form) return undefined;
+  return async (question) => {
+    try {
+      const result = await server.server.elicitInput({
+        mode: 'form',
+        message: question,
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            answer: { type: 'string', title: 'Your answer', enum: ['Yes', 'No'] },
+          },
+          required: ['answer'],
+        },
+      });
+      if (result.action !== 'accept') return undefined;
+      const answer = result.content?.answer;
+      return answer === 'Yes' || answer === 'No' ? answer : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+}
 
 for (const tool of tools) {
   server.registerTool(
@@ -20,7 +45,7 @@ for (const tool of tools) {
     },
     async (/** @type {any} */ input) => {
       try {
-        const result = shorten(markSensitive(await tool.run(input, link)));
+        const result = shorten(markSensitive(await tool.run(input, link, confirmAgreement())));
         return { content: [{ type: 'text', text: JSON.stringify(result) }] };
       } catch (/** @type {any} */ error) {
         const text = JSON.stringify({ error: error.code ?? 'internal', message: error.message });

@@ -1,8 +1,9 @@
 import { rmSync } from 'node:fs';
+import { storeName } from '../store/keychain.js';
 import { removeAllPasswords } from '../store/logins.js';
 
 /** What the Applicant is told they'll lose. Keep this in step with deleteData. */
-export const dataDescription = 'your résumé, your answers, your Application Log and the passwords Form saved in Keychain';
+export const dataDescription = `your résumé and other documents, your answers, your Application Log and the passwords Form saved in ${storeName()}`;
 
 /**
  * Deletes everything Form keeps about the Applicant. Only runs when they ask for it.

@@ -2,305 +2,1143 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>Form for job applications</title>
-<meta name="description" content="Form completes job applications for you, in your own browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Form: job applications, done by your AI agent</title>
+<meta name="description" content="Ask your agent for a job. Form fills out the applications in your own browser.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAEUUlEQVRYheXWX2ydZR0H8M/vPd06OsHSECTndAI3pAGXOLY6gwkQIeDiiBEyQQiJZAImBkQjxHijS4hgolfGRAwzGZkXRkEzvSCAAgmKXXtQMcMpbJRwViRO6dy6uv55f17ssL4tp9hWghe+N+9zvs/3+X6/53d+z/Mc/t+fWP6SjMagh5Ir8WwtPPDqXo8T5bsSoPGh3Cr9fJ5Ieqw1ElevJECx7BWlRoQ7sQtHIcPASsyhaznkdRuyXobvZqolI8F9yZEijL8rAWZrLi3CF8tSXxE+lXwjmJqZ1r/SAEvvgcuzqzFhFA28kfwk0guYPDQSD6w0wJIrUD9ms1BvfzwzuFUgXLFSc5ZYgcZgfhA/itTM8AGsby9+ueQy3FJwevLooeH45XICLGkXJF/Gmclr+GcF3xP8NtjR5jzR2JS3v+MBgo9Lh7PwAgbb8HT7XV9A/tJyAiytB9IOhYHgWqxuoz8TJjAUpSMZLsUaTCwnwH/ugW1Za4w6iPcvmLlSqgs7saqNTeIzh87zsB/H7DsSoNPRiwOThYv7/u7E0bO9t2vab/Bc8FzyFRwJbm8Nx6P/fYDB3INrFsCP46Lgm0pDJavUnBXpkYrmjMJVh4biyRUHaGzOfqVRvJiMxsktV0R6JMOn3+Ql9wefQ+8CibETqw0c/nUcXczjbXdBztqOWrArwnuS3RHuXjPulgg7MJb8MLi6gznUu6fc83YeiwfYlrUI27G/pFe6MLg1OWeyz0Crx70zJ1wQJ3fSBkxn+CyOVGWCO/s25xnLDtB4xRasc7Kz+05x01el3zcmTHd1O4brMR3h+rG9sVPaWdVJzlgz6+blVyDd1h5tCG7Cr5Kv4fs4WGH+uQjXtPbGT2G2y3cwU5UKtixm07EJ64O5LngZtXnk0odbzRhyeXY1jrsp00CEbqkPPcm48FKkq5i7pIJmazg2dfLqeBIWYXvmfHP8sdWMIahP2IUbA3L+t8l0Py6ZtzL9pZMPnX6CbVnLtH0hHDxYGV/XUS28VISzcVoVLsMPFgvwlgqc96LTZ1Z7LNO/pEIo0aPL7gptAt2Q3B1ciK3S95L75gmmh8ZG4oklB1g77fj4KjdjVaVDvt16Nv5Roe3XLnPBcGs4vkVGfdDumLsX4BenjZ9q5qUF2LcvpvoH8/lkYxs6MHXc16ucSH/KOBkgw7nQv9n6LN1Qoe3pPW7b6+/T3d+bH00+gkuE/ki3tUbiqY4B2qIPBn/IdHGW7vjbvjg2b559p8al89vve8311DgOjvd4unvKpoy3+GzB4gGUDmf4RPL5sWY8U53q35jrq/dAhPPrG7MHWyu0XtzVURsKZ80NO82n32H/2FoPV/H6prwhCyPm/hXBuWNNk8FoJ62gmeme4AsoIdPaN+c7VuDVZhw4Z0N+0lMx/0SreT1Kd1SxMv2VyFJeVvAx7cMtwxtds555pRmvQWMwr4hwVzKd6flOvv+T598w5n0cOsPDkgAAAABJRU5ErkJggg==">
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&display=swap">
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600;700&family=Funnel+Sans:wght@400;500;600&family=JetBrains+Mono:wght@800&display=swap" rel="stylesheet">
 <style>
-/* Printed in black. Filled in by Form in blue, on the tint browsers use for autofill. */
-:root{color-scheme:light;--ink:#0c0d12;--soft:#626672;--line:#d5d8e0;--paper:#f3f4f7;--blue:#1b35ff;--fill:#dfe8ff}
-*{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth}
-body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.5 "Host Grotesk","Helvetica Neue",Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
-h1,h2,h3,p,ol,dl,dd,dt{margin:0;padding:0}
-h1,h2{font-weight:500;letter-spacing:-.045em;line-height:1.04;text-wrap:balance}
-h2{font-size:clamp(38px,6.2vw,96px)}
-h3,dt{font-size:20px;font-weight:600;letter-spacing:-.015em;line-height:1.25}
-button,input{font:inherit;letter-spacing:inherit;color:inherit}
-button{cursor:pointer}
-code{font:.88em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
-:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
-.band{padding:clamp(72px,10vw,168px) max(4vw,20px)}
-.lead{max-width:32em;margin-top:24px;font-size:clamp(18px,1.6vw,22px);line-height:1.4;color:var(--soft)}
-.in{background:var(--fill);color:var(--blue)}
-.caret::after{content:"";display:inline-block;width:.07em;min-width:2px;height:.95em;margin-left:.06em;vertical-align:-.12em;background:var(--blue);animation:blink 1.1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
+:root{color-scheme:light;--ink:#0d1030;--soft:#565b7c;--line:#d9dcea;--sky:#dce4ff;--blue:#1b35ff;--fill:#e3eaff;--coral:#ff6a4d;--peach:#ffdcd2;--ring:var(--blue);--gap:max(2.6vw,16px);--show:"Funnel Display","Helvetica Neue",Arial,sans-serif;--out:cubic-bezier(.2,.9,.25,1)}
+html{scroll-behavior:smooth;scroll-padding-top:90px;-webkit-tap-highlight-color:#0000;background:var(--ink);overscroll-behavior-y:none}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{display:flow-root;background:#fff;color:var(--ink);font:400 1.0625rem/1.5 "Funnel Sans","Helvetica Neue",Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
+svg{display:block}
+.i{width:1em;height:1em;fill:currentColor}
+.claude{color:#d97757}.gemini{color:#3f7cf5}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:fixed;left:16px;top:-80px;z-index:40;padding:14px 20px;border-radius:14px;background:var(--ink);color:#fff}
+.skip:focus{top:16px}
 
-nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 26px;padding:14px max(4vw,20px)}
-nav a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:none}
-nav a:hover{color:var(--blue)}
-.logo{margin-right:auto;padding:0 12px 2px;border:2px solid var(--blue);border-radius:10px;font-size:23px;font-weight:600;letter-spacing:-.04em}
-nav .go{padding:0 18px;border-radius:12px;background:var(--ink);color:#fff}
-nav .go:hover{background:var(--blue);color:#fff}
+/* The bar is part of the page at the top, and lifts off it once you scroll */
+.bar{position:sticky;top:12px;z-index:20;display:flex;align-items:center;gap:28px;width:calc(100% - 2*var(--gap));height:64px;margin:12px auto 0;padding:0 8px 0 0;border-radius:20px;transition:background .3s,box-shadow .3s}
+.bar a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:none;font-weight:500}
+.bar.up{width:min(620px,100% - 2*var(--gap));padding:0 8px 0 20px;background:#fff;box-shadow:0 0 0 1px #0d103014,0 18px 40px -18px #0d103055}
+.logo{display:inline-flex;align-items:baseline;gap:.13em;min-height:44px;color:var(--blue);text-decoration:none;font:700 33px/1 var(--show)!important;letter-spacing:-.028em}
+.bar .logo{margin-right:auto;align-items:baseline;height:44px;padding-block:5.5px;color:var(--blue)}
+.logo svg{flex:none;width:.90em;height:.90em;fill:currentColor;transform:translateY(4.83%)}
+.go{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 22px;border:0;border-radius:14px;background:var(--ink);color:#fff!important;text-decoration:none;font-weight:500;transition:background .15s,scale .15s ease-out}
+.go:active,.copy:active{scale:.96}
 
-/* The headline runs the demo */
-#top{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);gap:clamp(32px,5vw,88px);align-items:center;min-height:calc(100svh - 72px);padding:24px max(4vw,20px) 48px}
-h1{font-size:clamp(38px,min(5.35vw,9.4svh),92px);text-wrap:pretty}
-h1 span{--mark:#0000;padding:0 .08em;margin:0 -.08em;-webkit-box-decoration-break:clone;box-decoration-break:clone;background:linear-gradient(var(--mark) 0 0) 0 58%/100% 1.03em no-repeat;cursor:pointer;transition:color .25s}
-h1 span:hover{--mark:var(--paper)}
-h1 span.on{--mark:var(--fill);color:var(--blue)}
-.wish{display:flex;gap:8px;max-width:600px;margin-top:clamp(24px,3.4vw,44px);padding:7px;border:2px solid var(--ink);border-radius:18px}
-.wish:focus-within{border-color:var(--blue);box-shadow:0 0 0 5px var(--fill)}
-.wish input{flex:1;height:48px;padding:0 13px;border:0;outline:0;background:none;font-size:18px;color:var(--blue)}
-.wish button{flex:none;padding:0 20px;border:0;border-radius:11px;background:var(--ink);color:#fff}
-.wish button:hover{background:var(--blue)}
-.demo{position:relative;max-width:500px;width:100%;justify-self:end;padding-top:34px}
-.behind{position:absolute;left:7%;right:7%;top:0;height:90px;border:1.5px solid var(--line);border-radius:22px;background:#fff}
-.behind+.behind{left:3.5%;right:3.5%;top:16px}
-.sheet{position:relative;padding:24px;border:1.5px solid var(--line);border-radius:24px;background:#fff;box-shadow:0 30px 60px -34px #1b2a6640}
-.sheet.enter{animation:enter .5s cubic-bezier(.2,.9,.3,1)}
-.sheet.leave{transform:translateY(-46px) scale(.97);opacity:0;transition:.38s ease-in}
-@keyframes enter{from{transform:translateY(-30px) scale(.94);opacity:.3}}
-.job{font-size:25px;font-weight:600;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere}
-.at{margin:4px 0 18px;color:var(--soft);font-size:15px}
-.q{display:block;margin:0 0 5px;font-size:14px;line-height:1.3}
-.a{min-height:40px;margin-bottom:12px;padding:8px 13px;border:1.5px solid var(--line);border-radius:11px;font-size:16px;line-height:1.4;transition:background .2s,border-color .2s}
-.a.tall{min-height:78px}
-.a.done{background:var(--fill);border-color:var(--fill);color:var(--blue)}
-.a.now{border-color:var(--blue)}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
-.press{display:block;width:100%;padding:12px;border-radius:12px;background:var(--ink);color:#fff;text-align:center;transition:background .2s,transform .2s}
-.press.now{background:var(--blue);transform:scale(.97)}
-.sent{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:28px;border-radius:22px;background:var(--blue);color:#fff;clip-path:inset(100% 0 0 0 round 22px);transition:clip-path .5s cubic-bezier(.6,0,.2,1)}
-.sent.on{clip-path:inset(0 0 0 0 round 22px)}
-.sent b{font-size:clamp(76px,9vw,136px);font-weight:500;letter-spacing:-.06em;line-height:.9}
-.sent p{margin-top:14px;font-size:20px;line-height:1.3}
-.foot{display:flex;justify-content:space-between;align-items:center;min-height:44px;margin-top:8px;color:var(--soft);font-size:15px}
-.foot button{min-height:44px;padding:0 4px;border:0;background:none;text-decoration:underline;text-underline-offset:3px}
+/* The headline, with the one-line summary sitting level with its second line */
+.say{display:grid;padding:clamp(14px,2.8svh,52px) var(--gap) clamp(20px,3svh,44px)}
+.say>*{grid-area:1/1}
+h1{font:600 clamp(40px,min(6.9vw,11.6svh),132px)/1.04 var(--show);letter-spacing:-.028em}
+h1>span{display:block}
+h1 .ln{display:inline-block;white-space:nowrap}
+.obj{display:inline-grid;place-items:center;vertical-align:middle;top:-.075em;position:relative;height:.88em;border-radius:.23em;margin:0 .03em}
+.obj.agent{width:.9em;background:#fff;box-shadow:inset 0 0 0 2px var(--line);overflow:hidden}
+.obj.agent .i{font-size:.6em}
+.obj.mark{width:.85em;height:.85em;vertical-align:-.041em;top:0;background:transparent;margin-left:-.07em;margin-right:-.07em;color:var(--blue)}
+.obj.mark svg{width:100%;height:100%;fill:currentColor}
+.mascot{pointer-events:none}
+.more{place-self:end;width:min(24vw,330px);padding-bottom:.5em;font-size:clamp(18px,1.45vw,24px);line-height:1.35;text-wrap:balance}
 
-/* One message */
-#run{background:var(--paper)}
-#run ol{list-style:none;margin-top:clamp(40px,6vw,96px)}
-#run li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:20px clamp(24px,4vw,64px);align-items:center;padding:clamp(22px,2.6vw,40px) 0;border-top:1.5px solid var(--ink)}
-#run li:last-child{padding-bottom:0}
-#run strong{font-size:clamp(36px,5vw,80px);font-weight:500;letter-spacing:-.045em;line-height:1}
-.bit{display:grid;gap:6px;font-size:15px;line-height:1.35}
-.bit>*{padding:9px 13px;border-radius:11px;background:#fff}
-.bit .in{background:var(--fill)}
-.bit .no{background:none;color:var(--soft);text-decoration:line-through}
-.bit .btn{justify-self:start;padding:9px 20px;background:var(--blue);color:#fff}
-.tabs{grid-auto-flow:column;grid-template-columns:1.5fr 1fr 1fr;gap:4px;border-bottom:5px solid #fff}
-.tabs>*{border-radius:11px 11px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tabs>*+*{background:#e4e6ec;color:var(--soft)}
-.split{display:flex;justify-content:space-between;gap:12px}
+/* The example you can play with */
+.stage{position:relative;height:clamp(540px,61svh,660px);margin:0 var(--gap);border-radius:36px;background:var(--sky);overflow:clip;isolation:isolate}
+.print{position:absolute;z-index:-1;top:0;height:100%}
+.print.a{left:0;width:25%}
+.print.b{left:25%;width:17%}
+.wire{position:absolute;inset:0;width:100%;height:100%}
+.wire text{font:500 24px "Funnel Sans",sans-serif;fill:var(--soft)}
+.wire .key{fill:var(--ink);font-weight:600}
+#out,#in{fill:none;stroke:none}
+#line{fill:none;stroke:#a9b6ec;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 12;transition:opacity .4s}
+.sending #line{opacity:0}
+#cable{fill:none;stroke:var(--blue);stroke-width:4;stroke-linecap:round;stroke-dasharray:.1 13}
+.tile{position:absolute;z-index:5;translate:-50% -50%;display:grid;place-items:center;width:104px;height:104px;border-radius:30px;background:#fff;box-shadow:0 0 0 1px #0d10300f,0 24px 40px -18px #1b2a8a66;font-size:56px;overflow:hidden}
+.tile.form{background:#fff;color:var(--blue)}
+.tile.form svg{width:82%;height:82%;fill:currentColor;transform:translateX(-3.85%)}
 
-/* Tell Form once */
-#once{background:var(--blue);color:#fff}
-#once :focus-visible{outline-color:#fff}
-.once{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(36px,6vw,104px);margin-top:clamp(40px,6vw,88px);align-items:start}
-.you p{font-size:clamp(24px,2.5vw,38px);line-height:1.15;letter-spacing:-.03em}
-.pick{display:flex;gap:8px;margin-top:22px}
-.pick button{flex:1;max-width:170px;min-height:72px;border:2px solid #fff;border-radius:18px;background:none;font-size:28px;letter-spacing:-.03em}
-.pick button[aria-pressed=true]{background:#fff;color:var(--blue)}
-.you small{display:block;margin-top:14px;font-size:16px}
-.asks{border-top:1.5px solid #fff}
-.asks p{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:13px 0;border-bottom:1.5px solid #ffffff70;font-size:clamp(17px,1.5vw,21px);line-height:1.3}
-.asks b{flex:none;min-width:66px;padding:5px 14px;border-radius:10px;background:#fff;color:var(--blue);font-weight:500;text-align:center}
-#once dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px clamp(24px,4vw,64px);margin-top:clamp(64px,8vw,128px)}
-#once dd{margin-top:6px}
+/* The two of them text each other, and older messages leave over the top */
+.texts{position:absolute;z-index:3;top:0;translate:-50% 0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;-webkit-mask:linear-gradient(#0000,#000 34%);mask:linear-gradient(#0000,#000 34%)}
+.texts div{display:flex;flex-direction:column;padding:0 4px 2px}
+.texts p{align-self:flex-start;flex:none;margin-top:9px;max-width:88%;padding:8px 14px;border-radius:17px 17px 17px 5px;background:var(--blue);color:#fff;font-size:1rem;line-height:1.35;transform-origin:0 100%}
+.texts .agent{align-self:flex-end;border-radius:17px 17px 5px;background:var(--ink);transform-origin:100% 100%}
+/* Two in a row from the same one stick together */
+.texts .again{margin-top:2px;border-top-left-radius:5px}
+.texts .agent.again{border-radius:17px 5px 5px 17px}
+.texts .dots{display:flex;gap:5px;align-items:center;height:38px}
+.dots i{width:7px;height:7px;border-radius:50%;background:#fff;animation:think .9s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+.stage:has(.hush.held) .dots i{animation-play-state:paused}
+@keyframes think{0%,60%,100%{opacity:.4;translate:0}30%{opacity:1;translate:0 -3px}}
 
-/* Set up */
-.setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(40px,7vw,120px);margin-top:clamp(40px,6vw,88px)}
-.setup ol{list-style:none;counter-reset:n}
-.setup li{counter-increment:n;display:grid;grid-template-columns:44px minmax(0,1fr);padding:18px 0;border-top:1.5px solid var(--line);font-size:19px;line-height:1.4}
-.setup li::before{content:counter(n);color:var(--soft)}
-.copy{display:flex;width:100%;justify-content:space-between;align-items:center;gap:16px;margin-top:4px;padding:20px 24px;border:2px solid var(--blue);border-radius:20px;background:var(--fill);color:var(--blue);text-align:left}
-.copy:hover{background:#cfdcff}
-.copy b{font-size:clamp(27px,3vw,44px);font-weight:500;letter-spacing:-.04em;line-height:1.1}
-.needs{margin-top:20px;color:var(--soft)}
-.chat{display:grid;align-content:start;gap:18px}
-.chat p{max-width:27em;font-size:clamp(19px,1.7vw,24px);line-height:1.32;letter-spacing:-.015em}
-.chat .me{justify-self:end;padding:9px 16px;border-radius:14px;background:var(--fill);color:var(--blue)}
+.ask{position:absolute;z-index:4;translate:-50% 0}
+.type{position:relative;height:100px;padding:13px 62px 13px 17px;border-radius:22px;background:#fff;box-shadow:0 0 0 1px #0d10300f,0 18px 30px -20px #1b2a8a66;font-size:1rem;line-height:1.45;overflow:hidden}
+.type span{display:block}
+.type span:empty::before{content:attr(data-ask);color:var(--soft)}
+.type.on span:not(:empty)::after{content:"";display:inline-block;width:2px;height:1.05em;margin-left:2px;vertical-align:-.15em;background:var(--blue)}
+.send{position:absolute;right:10px;bottom:10px;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:14px;background:var(--ink);color:#fff;transition:background .2s,scale .12s ease-out}
+.send.ready{background:var(--blue)}
+.send[aria-disabled=true]{background:#e6e9f5;color:var(--soft);cursor:default}
+.picks{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}
+/* Keys you press down into the page */
+.picks button{min-height:42px;padding:0 17px;border:0;border-radius:14px;background:#fff;box-shadow:0 4px 0 #b3c1f7;font-size:1rem;font-weight:500;transition:translate .09s ease-out,box-shadow .09s ease-out,background .15s,color .15s}
+.picks button[aria-pressed=true]{translate:0 2px;box-shadow:0 2px 0 #0f1f9e;background:var(--blue);color:#fff}
+.picks button:active,.picks button.down{translate:0 4px;box-shadow:0 0 0 #b3c1f7}
+.send:not([aria-disabled=true]):active,.send.down,.press:not([aria-disabled=true]):active,.press.down{scale:.9}
+.press:not([aria-disabled=true]):active,.press.down{scale:.96}
 
-footer{padding:0 max(4vw,20px) 28px;overflow:clip}
-footer p{color:var(--soft)}
-.end{display:block;margin-bottom:28px;padding:0 .14em .1em;border:2px solid var(--blue);border-radius:clamp(20px,3vw,44px);background:var(--fill);color:var(--blue);font-size:clamp(110px,27vw,430px);font-weight:500;letter-spacing:-.065em;line-height:1;text-decoration:none}
+/* Stops the example while it plays by itself. It goes away after that */
+.hush{position:absolute;right:14px;bottom:14px;z-index:6;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:14px;background:none;color:var(--soft);transition:background .15s,color .15s}
+.hush[hidden]{display:none}
+.hush svg{width:16px;height:16px;fill:currentColor}
+.hush .go-on,.hush.held .hold-on{display:none}.hush.held .go-on{display:block}
 
-@media(max-width:900px){
-  #top,.once,.setup{grid-template-columns:minmax(0,1fr)}
-  #top{min-height:0;padding-top:20px;gap:40px}
-  h1{font-size:clamp(38px,9.6vw,76px)}
-  .demo{justify-self:center}
-  #run li{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  #run li strong{grid-column:1/-1}
-  #once dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+/* The pointer that stands in for you */
+.you.left b{left:auto;right:12px;border-radius:11px 4px 11px 11px}
+.you{position:absolute;left:0;top:0;z-index:9;pointer-events:none;opacity:0;transition:transform .6s cubic-bezier(.4,0,.1,1),opacity .2s}
+.you.on{opacity:1}
+.you svg{width:22px;height:24px;filter:drop-shadow(0 3px 4px #0d103040)}
+.you b{position:absolute;left:17px;top:20px;padding:3px 10px 4px;border-radius:4px 11px 11px;background:var(--coral);color:var(--ink);font-weight:600;font-size:0.875rem;line-height:1.3}
+
+.sheet{position:absolute;left:4%;top:28px;width:clamp(370px,34%,500px);border-radius:22px;background:#fff;box-shadow:0 0 0 1px #0d103014,0 44px 70px -30px #0d1030a0;overflow:hidden}
+.tab{display:flex;align-items:center;gap:9px;height:42px;padding:0 16px;background:#eef0f8;font-size:0.875rem;color:var(--soft);white-space:nowrap}
+.tab i{flex:none;width:11px;height:11px;border-radius:50%;background:#ff5f57}.tab i:nth-child(2){background:#febc2e}.tab i:nth-child(3){background:#28c840}
+.tab span{overflow:hidden;text-overflow:ellipsis;margin-left:8px}
+.page{padding:15px 20px 18px}
+.job{display:flex;gap:13px;align-items:center;min-height:52px}
+.at{flex:none;display:grid;place-items:center;width:50px;height:50px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);font-size:26px}
+.job b{display:block;font:600 1.5rem/1.15 var(--show);letter-spacing:-.02em}
+.job small{display:block;font-size:0.9375rem;line-height:1.35;color:var(--soft)}
+.job mark{margin-left:-.3em;padding:.05em .3em;border-radius:.35em;background:none;color:inherit;transition:background .25s,color .25s}
+.job .look{background:var(--coral);color:var(--ink)}
+.job.none{visibility:hidden}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:12px}
+.grid>div{display:grid;gap:4px;align-content:start}
+.wide{grid-column:1/-1}
+.grid span{font-size:0.875rem;line-height:1.4;color:var(--soft)}
+.box{display:flex;align-items:center;min-height:40px;padding:7px 12px;border-radius:11px;box-shadow:inset 0 0 0 1.5px var(--line);font-size:1rem;line-height:1.4;transition:background .25s,box-shadow .25s}
+.box.in{background:var(--fill);box-shadow:inset 0 0 0 1.5px #b9c6ff}
+.box.kept::after{content:"";flex:none;width:12px;height:7px;margin:-4px 2px 0 auto;border:solid var(--blue);border-width:0 0 2.5px 2.5px;rotate:-45deg}
+.box.asked{box-shadow:inset 0 0 0 2.5px var(--coral)}
+.why{min-height:82px;align-items:start}
+.press{display:grid;place-items:center;width:100%;height:46px;margin-top:14px;padding:0;border:0;border-radius:13px;background:var(--blue);color:#fff;font-weight:500;transition:background .2s,color .2s,scale .12s ease-out}
+.press[aria-disabled=true]{background:#e6e9f5;color:var(--soft);cursor:default}
+.press.sent{background:var(--ink);color:#fff}
+.sheet.leave{transform:translateY(-40px) scale(.98);opacity:0;transition:transform .25s ease-in,opacity .25s ease-in}
+.fly{position:absolute;z-index:4;left:0;top:0;padding:7px 13px;border-radius:12px;background:#fff;color:var(--blue);box-shadow:0 8px 18px -8px #1b2a8a80;font-size:1rem;font-weight:500;white-space:nowrap;pointer-events:none}
+
+/* One long sentence that lights up as you scroll */
+.tell{--ring:#fff;height:230vh;margin-top:var(--gap);border-radius:48px 48px 0 0;background:var(--blue);color:#fff}
+.tell p{position:sticky;top:0;display:flex;flex-direction:column;justify-content:center;min-height:100svh;padding:100px max(5vw,20px) 60px;font:600 clamp(33px,min(6.1vw,10.6svh),112px)/1.12 var(--show);letter-spacing:-.03em}
+.tell .w{opacity:.32;transition:opacity .25s}
+.keep{white-space:nowrap}
+.tell .w.lit{opacity:1}
+.tell .obj{margin:0 .04em;transition:opacity .25s,scale .35s var(--out)}
+.tell .obj.w:not(.lit){scale:.7}
+.tell .open{width:1.25em;background:#fff;overflow:hidden;border-radius:.13em}
+.tell .open::before{content:"";align-self:start;width:100%;height:.2em;background:radial-gradient(circle at .13em 50%,#ff5f57 .035em,#0000 .04em),radial-gradient(circle at .25em 50%,#febc2e .035em,#0000 .04em),radial-gradient(circle at .37em 50%,#28c840 .035em,#0000 .04em),#cfd8ff}
+.tell .open svg{position:absolute;left:50%;top:62%;translate:-50% -50%;font-size:.36em;color:var(--ink)}
+.tell .know{width:auto;padding:0 .3em;background:var(--fill);color:var(--blue);border-radius:.18em}
+.tell .know b,.tell .sub b{font:500 .4em/1 "Funnel Sans",sans-serif;letter-spacing:-.01em}
+.tell .cv{width:.62em;border-radius:.07em;background:linear-gradient(var(--ink),var(--ink)) .1em .1em/.26em .06em no-repeat,repeating-linear-gradient(#b8bfdd 0 .025em,#0000 .025em .075em) .1em .24em/.42em .46em no-repeat,#fff;rotate:5deg}
+.tell .pen{width:1.5em;background:#fff;border-radius:.16em;color:var(--ink)}
+.tell .pen svg{width:1.2em;height:.4em;fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round}
+.tell .sub{width:auto;padding:0 .34em;background:var(--coral);color:var(--ink);border-radius:.2em}
+
+/* Close-ups of what goes on around the filling-out */
+h2{font:600 clamp(36px,5.4vw,92px)/1.05 var(--show);letter-spacing:-.025em;text-wrap:balance}
+h3{font:600 clamp(23px,1.9vw,30px)/1.2 var(--show);letter-spacing:-.02em;text-wrap:balance}
+code{font:500 .92em ui-monospace,Menlo,monospace}
+.lead{font-size:1.25rem;text-wrap:pretty}
+.run{position:relative;margin-top:-48px;padding:clamp(70px,9vw,140px) var(--gap) clamp(60px,8vw,120px);border-radius:48px 48px 0 0;background:#fff}
+.run h2 span,.memo h2 span{display:block}
+.run h2{width:76%;margin-bottom:clamp(30px,4.5vw,64px)}
+.cards{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:clamp(34px,3vw,48px) 20px}
+.mascot.scout{position:absolute;right:clamp(16px,4vw,48px);bottom:100%;width:clamp(150px,17vw,260px);height:auto}
+.card{grid-column:span 2}.card.big{grid-column:span 3}
+.card h3{margin:20px 0 6px}
+.card p{max-width:34em;text-wrap:pretty;color:var(--soft)}
+.shot{position:relative;display:grid;place-items:center;height:340px;border-radius:30px;background:var(--sky);overflow:hidden;isolation:isolate}
+.big .shot{height:420px}
+.shot canvas{position:absolute;inset:0;z-index:-1;width:100%;height:100%}
+.pane{width:min(330px,84%);border-radius:20px;background:#fff;box-shadow:0 0 0 1px #0d103012,0 34px 50px -26px #0d103090}
+.big .pane{width:min(500px,84%);align-self:end;margin-bottom:-2px;padding:10px 22px 26px;border-radius:24px 24px 0 0}
+.line{display:flex;align-items:center;gap:14px;min-height:78px;border-bottom:1.5px solid #eceef6}
+.line:last-child{border:0}
+.line .at{width:46px;height:46px;border-radius:13px;font-size:1.4375rem}
+.line b{display:block;font-weight:500;line-height:1.25}
+.line small{font-size:0.9375rem;color:var(--soft)}
+.line em{flex:none;margin-left:auto;padding:6px 12px;border-radius:10px;background:var(--fill);color:var(--blue);font:500 0.9375rem/1.2 "Funnel Sans",sans-serif;white-space:nowrap}
+.line em.ink{background:var(--ink);color:#fff}
+.line.had{color:var(--soft)}.line.had em{background:none;color:inherit;padding-right:0}
+.pad{padding:20px}
+.pad>span{display:block;margin-bottom:5px;font-size:0.875rem;color:var(--soft)}
+.pad .box+span{margin-top:12px}
+.dots{letter-spacing:.16em}
+.mail{display:flex;gap:12px;align-items:center;padding:14px 18px;border-bottom:1.5px solid #eceef6;font-size:1rem;line-height:1.3;transition:opacity .3s ease-out,transform .3s ease-out}
+.mail b{display:block;font-weight:500}
+.mail small{font-size:0.875rem;color:var(--soft)}
+.mail svg{flex:none}
+.pane.mail-pane{position:relative;top:22px}
+.mascot.courier{position:absolute;right:12%;bottom:100%;width:88px;height:auto}
+.wait .mail{color:var(--soft)}.wait .mail svg{opacity:.45}
+.code{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:20px 18px}
+.code i{display:grid;place-items:center;height:48px;border-radius:11px;background:var(--fill);box-shadow:inset 0 0 0 1.5px #b9c6ff;font:600 1.375rem var(--show);transition:background .15s,box-shadow .15s}
+.code i:empty{background:#fff;box-shadow:inset 0 0 0 1.5px var(--line)}
+.human{display:flex;align-items:center;gap:14px;height:78px;padding:0 18px;border-radius:14px;background:#f4f5fa;box-shadow:inset 0 0 0 1.5px var(--line)}
+.human i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--blue);transition:background .15s,scale .12s ease-out}
+.human i::after{content:"";width:14px;height:7px;margin-top:-5px;border:solid #fff;border-width:0 0 3px 3px;rotate:-45deg}
+.wait .human i{background:#fff;box-shadow:inset 0 0 0 2px #868cab}
+.human i.down{scale:.86}
+.shot .you{opacity:1}
+.wait .you{opacity:0}
+
+/* Form's memory. Each spoke is something it remembers about you, and it grows as you apply */
+.memo{height:460vh;margin:0 var(--gap);border-radius:48px;background:var(--peach)}
+.hold{position:sticky;top:0;height:100svh;min-height:600px;border-radius:48px;overflow:clip}
+.told{position:absolute;z-index:2;left:clamp(20px,5vw,80px);top:50%;width:min(33%,480px);translate:0 calc(-50% + 24px)}
+.memo h2{font-size:clamp(34px,min(4.6vw,8.4svh),84px)}
+.memo .lead{max-width:21em;margin-top:20px}
+/* The applications so far, on one line. Under it: what this one asked, in the brain's own colours */
+.apps{position:relative;display:flex;justify-content:space-between;max-width:430px;margin:clamp(24px,5svh,52px) 0 0;padding:0;list-style:none}
+.apps::before,.apps::after{content:"";position:absolute;left:8px;right:8px;top:calc(50% - 1.5px);height:3px;background:#f3b9a9}
+.apps::after{right:auto;width:calc((100% - 16px)*var(--done,0));background:var(--ink);transition:width .4s var(--out)}
+.apps li{z-index:1}
+.apps button{display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:14px;background:#f9cdbf;color:#8d4f3f;font-size:22px;transition:background .2s,color .2s}
+.apps .past button{background:#fff;color:var(--ink)}
+.apps [aria-current]{background:var(--ink)!important;color:#fff!important}
+.apps li:first-child button{background:#fff;color:var(--blue)}
+.apps li:first-child button svg{width:82%;height:82%;transform:translateX(-3.85%)}
+.apps li:first-child [aria-current]{background:#fff!important;color:var(--blue)!important;box-shadow:inset 0 0 0 3px var(--blue)}
+.apps .at{display:contents}
+.now{min-height:2.7em;margin-top:clamp(18px,3.2svh,32px);font:600 clamp(18px,1.95vw,29px)/1.35 var(--show);letter-spacing:-.02em}
+.now span{display:block;white-space:nowrap}
+.now mark{padding:.02em .3em .06em;border-radius:.22em;background:var(--coral);color:var(--ink);font-variant-numeric:tabular-nums}
+.now .knew{background:var(--blue);color:#fff}
+.learned{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;max-width:440px;min-height:84px;margin-top:14px;font:800 clamp(11px,.86vw,14px)/1.2 "JetBrains Mono",ui-monospace,Menlo,monospace;text-transform:uppercase}
+.learned span{height:max-content;padding:.3em .5em;background:var(--coral)}
+.mind{position:absolute;left:40%;right:clamp(20px,3vw,48px);top:calc(50% + 32px);max-width:calc((100svh - 128px)*1.25);margin:auto;translate:0 -50%}
+.mind canvas{display:block;width:100%;aspect-ratio:var(--shape,1.25);touch-action:pan-y}
+.facts{margin:0;padding:0;list-style:none}
+.facts button{position:absolute;padding:0;border:0;background:none;font-size:12px;opacity:0;pointer-events:none}
+.facts li:not(.in){visibility:hidden}
+.recall{position:absolute;left:0;bottom:0;width:58%;line-height:1.35;text-wrap:balance}
+.recall b{position:relative;display:block;font:600 clamp(30px,3.5vw,60px)/1.05 var(--show);letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.recall .digits{display:inline-block;transform-origin:50% 50%}
+.recall .digits::after{content:"";display:inline-block;width:.15em;aspect-ratio:15/22;margin-left:.09em;background:var(--coral)}
+.recall.one b{font-size:clamp(20px,2.4vw,42px)}
+.recall .note{display:block;margin-top:4px}
+.recall.all{width:max-content;text-align:center}
+.recall.all b{position:absolute;left:50%;bottom:100%;translate:-50% 0;width:max-content}
+.recall .loop{position:absolute;left:50%;top:50%;translate:-50% -50%;display:block;height:.72em;width:1.56em;overflow:visible;fill:none;stroke:currentColor;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;opacity:0;visibility:hidden;pointer-events:none}
+.recall.all .loop{visibility:visible}
+.recall .runner{stroke:var(--coral);stroke-width:9;stroke-dasharray:.07 .93;stroke-dashoffset:0;opacity:0;visibility:hidden;transition:opacity .15s ease-out}
+.recall.finished .runner{visibility:visible;opacity:1;animation:runner 1.15s linear infinite}
+@keyframes runner{to{stroke-dashoffset:-1}}
+
+/* Why it exists */
+.why-me{display:grid;grid-template-columns:1.5fr 1fr;grid-template-areas:"reader side" "loud side";column-gap:clamp(30px,5vw,90px);align-items:end;padding:clamp(80px,10vw,160px) max(5vw,20px) 0}
+.loud{grid-area:loud;font:600 clamp(32px,4.3vw,74px)/1.12 var(--show);letter-spacing:-.025em;text-wrap:pretty}
+.mascot.application{grid-area:reader;justify-self:start;width:clamp(68px,6.5vw,88px);height:auto;margin-bottom:clamp(8px,1vw,12px)}
+.why-me>div{grid-area:side}
+.why-me div{display:grid;gap:16px;font-size:1.1875rem;color:var(--soft);padding-bottom:8px;text-wrap:pretty}
+
+/* Set up: two ways, one shown at a time in the same place */
+.start{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(40px,6vw,110px);align-items:center;padding:clamp(80px,10vw,160px) max(5vw,20px)}
+.start h2{font-size:clamp(36px,4.7vw,80px)}
+.ways{display:inline-flex;gap:4px;margin-bottom:26px;padding:5px;border-radius:18px;background:#eef0f8}
+.ways button{min-height:46px;padding:0 18px;border:0;border-radius:13px;background:none;font-weight:500;transition:background .15s}
+.ways [aria-pressed=true]{background:#fff;color:var(--blue);box-shadow:0 1px 2px #0d10301f,0 4px 12px -4px #0d103030}
+.systems{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 8px}
+.systems button{min-height:44px;padding:0 14px;border:0;border-radius:13px;background:#eef0f8;font-size:1rem;font-weight:500;transition:background .15s,color .15s,scale .12s ease-out}
+.systems button:active{scale:.96}
+.systems [aria-pressed=true]{background:var(--blue);color:#fff}
+.both{display:grid}
+.both>*{grid-area:1/1;transition:opacity .15s ease-out}
+.both>[inert]{opacity:0;visibility:hidden}
+.start .lead{margin:20px 0 22px}
+.copy{display:flex;align-items:center;justify-content:space-between;gap:20px;width:min(640px,100%);min-height:68px;padding:16px 12px 16px 22px;border:0;border-radius:20px;background:var(--ink);color:#fff;font-size:1.25rem;line-height:1.45;text-align:left;transition:scale .15s ease-out}
+.copy b{font-weight:500}
+.copy u{display:block;text-decoration:none;color:#aebcff;overflow-wrap:anywhere}
+.copy>span{flex:none;display:grid;place-items:center;min-width:88px;height:48px;padding:0 14px;border-radius:13px;background:#ffffff24;font-size:1rem;transition:background .15s}
+.copy code{font-size:0.9375rem;line-height:1.5;overflow-wrap:anywhere}
+.copy code span{display:block}
+.needs{max-width:31em;margin-top:20px;color:var(--soft)}
+.start ol{display:grid;gap:18px;margin:24px 0 0;padding:0;list-style:none;counter-reset:n}
+.start li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px 16px;font-size:1.125rem;counter-increment:n}
+.start li::before{content:counter(n);display:grid;place-items:center;width:34px;height:34px;margin-top:-3px;border-radius:11px;background:var(--fill);color:var(--blue);font:600 1.125rem var(--show)}
+.start li .copy,.whose{grid-column:1/-1}
+.copy code b{padding:.1em .35em;border-radius:.35em;background:var(--blue);font-weight:600}
+.whose{display:flex;flex-wrap:wrap;gap:8px}
+.whose button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:0;border-radius:13px;background:#eef0f8;font-size:1rem;font-weight:500;transition:background .15s,color .15s,scale .12s ease-out}
+.whose svg{font-size:20px}
+.whose button:active{scale:.96}
+.whose [aria-pressed=true]{background:var(--blue);color:#fff}
+.start li span code{padding:3px 7px;border-radius:8px;background:#eef0f8;overflow-wrap:anywhere}
+.chat{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:34px 28px;border-radius:36px;background:var(--sky)}
+.mascot.typing{position:absolute;right:12%;bottom:100%;width:90px;height:auto}
+.chat p{max-width:86%;padding:11px 17px;border-radius:19px 19px 19px 6px;background:#fff;line-height:1.4}
+.chat .me{align-self:flex-end;border-radius:19px 19px 6px;background:var(--blue);color:#fff}
+.chat .choices{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;padding:0;background:none}
+.chat .choices button{min-height:44px;padding:0 15px;border:0;border-radius:13px;background:none;transition:background .15s,color .15s,scale .12s ease-out;box-shadow:inset 0 0 0 1.5px #a9b6ec}
+.chat .choices button:active{scale:.96}
+.chat .choices [aria-pressed=true]{background:#fff;box-shadow:inset 0 0 0 2px var(--blue);color:var(--blue);font-weight:500}
+
+/* The ending: write your first message, on a page that dissolves into ink */
+.end{--ring:var(--ink);border-radius:48px 48px 0 0;background:var(--coral);overflow:hidden}
+.end form{padding:clamp(64px,7vw,120px) max(5vw,20px) 0}
+.end label{display:block;font:600 clamp(40px,8.4vw,148px)/1.12 var(--show);letter-spacing:-.03em}
+.end label input{field-sizing:content;width:auto;min-width:2.4em;max-width:100%;height:1.3em;padding:0 .2em .06em;border:0;border-radius:.2em;background:#fff;color:var(--blue);font:inherit;letter-spacing:inherit;vertical-align:baseline}
+.end .then{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;margin-top:clamp(28px,3.4vw,52px);font-size:1.125rem}
+.end .go{height:58px;min-width:176px;padding:0 28px;border-radius:17px;font-size:1.1875rem}
+.end a{color:inherit;text-underline-offset:3px}
+.end canvas{display:block;width:100%;height:clamp(84px,9.5vw,150px);margin:clamp(24px,2.6vw,44px) 0 -1px}
+/* The name, written out of one long job application. --cols is how many letters wide it is */
+.sign{padding:clamp(20px,2.4vw,40px) max(5vw,20px) clamp(10px,1.4vw,22px);background:var(--ink);color:#fff}
+.name{width:100%;min-width:0;container-type:inline-size}
+.name pre{position:relative;height:calc(var(--rows)*.86em);font:800 calc(100cqw/var(--cols)/.6)/.86 "JetBrains Mono",ui-monospace,Menlo,monospace;font-variant-ligatures:none;text-transform:uppercase;cursor:default}
+.name i{overflow:clip;position:absolute;left:calc(var(--x)*.6em);top:calc(var(--y)*.86em);height:.88em;width:calc(var(--n)*.6em);background:#1d2358;font-style:normal}
+.name span{color:#8f9dff;transition:opacity .2s}
+.name .says{color:#fff}
+.name .on{color:var(--coral)}
+.name.wait span{opacity:0}
+.name b{position:absolute;right:0;bottom:0;width:4.4em;aspect-ratio:15/22;background:#8f9dff;animation:blink 1.1s steps(1) 4}
+.name.wait b{animation:none}
+.name.tiny b{width:1.76em}
+.end .base{--ring:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;padding:6px max(5vw,20px) 30px;background:var(--ink);color:#fff;font-size:0.9375rem}
+.end .base p{margin-right:auto;color:#b9bdd6}
+.end .base a{display:inline-flex;align-items:center;min-height:44px}
+
+@media(hover:hover){
+  .bar a:not(.go,.logo):hover{color:var(--blue)}
+  .go:hover{background:var(--blue)}
+  .end .go:hover{background:#262b5c}
+  .copy:hover>span{background:var(--blue)}
+  .picks button:not([aria-pressed=true]):hover{background:var(--fill)}
+  .send:not([aria-disabled=true]):hover,.press:not([aria-disabled=true]):hover{background:#0f24cf}
+  .hush:hover{background:#fff;color:var(--ink)}
+  .ways button:not([aria-pressed=true]):hover{color:var(--blue)}
+  .whose button:not([aria-pressed=true]):hover,.systems button:not([aria-pressed=true]):hover{background:var(--fill)}
 }
-@media(max-width:560px){
-  nav a:not(.logo):not(.go){display:none}
-  #run li,#once dl{grid-template-columns:minmax(0,1fr)}
-  .sheet{padding:18px}
+@media(max-width:1110px){
+  .say{display:block}
+  .more{width:auto;max-width:22em;padding:14px 0 0;font-size:1.125rem}
 }
-@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media(max-width:960px){
+  h1{font-size:clamp(32px,10.7vw,84px)}
+  .bar a:not(.logo,.go){display:none}
+  .stage{height:965px;border-radius:28px}
+  .wire text{font-size:1.125rem}
+  .tile{width:84px;height:84px;border-radius:25px;font-size:45px}
+  .sheet{left:14px;top:auto;bottom:16px;width:min(480px,100% - 28px)}
+  .page{padding:16px}
+  #line{opacity:.55}
+  .hush{top:14px;bottom:auto}
+  .texts{transition:opacity .25s}.sending .texts{opacity:0}
+  /* The agent is on the left here, so its texts are too. */
+  .texts p{align-self:flex-end;border-radius:17px 17px 5px;transform-origin:100% 100%}.texts .agent{align-self:flex-start;border-radius:17px 17px 17px 5px;transform-origin:0 100%}
+  .texts .again{border-radius:17px 5px 5px 17px}.texts .agent.again{border-radius:5px 17px 17px 5px}
+  .print{top:auto}.print.a{bottom:0;width:62%;height:46%}.print.b{bottom:0;left:62%;width:38%;height:46%}
+  .tell{border-radius:32px 32px 0 0}
+  .run{margin-top:-32px;border-radius:32px 32px 0 0}
+  .run h2{width:auto;margin-bottom:clamp(88px,18vw,108px)}
+  .both>[inert]{display:none}
+  .cards{grid-template-columns:1fr}.card,.card.big{grid-column:auto}
+  .mascot.scout{right:clamp(14px,4vw,32px);width:clamp(120px,24vw,148px)}
+  .shot,.big .shot{height:320px}.big .pane{width:90%;padding:6px 16px 20px}.line{gap:11px;min-height:72px}
+  .memo,.hold{border-radius:32px}
+  .hold{min-height:600px}
+  .told{left:0;right:0;top:0;width:auto;padding:88px 22px 8px;border-radius:32px 32px 0 0;background:var(--peach);translate:none}
+  .memo h2{font-size:clamp(30px,min(9vw,5.2svh),64px)}.memo .lead{margin-top:10px;font-size:1.0625rem;line-height:1.4}
+  .apps{max-width:420px;margin-top:16px}.apps button{width:44px;height:44px}
+  .now{margin-top:14px;font-size:clamp(14px,4.7vw,32px)}.learned{max-width:none;min-height:0;gap:4px;margin-top:10px;font-size:clamp(10px,2.7vw,14px)}
+  .mind{left:12px;right:12px;top:auto;padding-bottom:24px;bottom:clamp(14px,5svh,64px);max-width:min(620px,calc((100svh - 400px)*1.25));translate:none}
+  .recall b{font-size:clamp(20px,6vw,40px)}.recall.one b{font-size:clamp(15px,4.3vw,30px)}.recall .note{margin-top:0;font-size:clamp(13px,2.2vw,17px);line-height:1.25}
+  .start{grid-template-columns:1fr}
+  .why-me{grid-template-columns:1fr;grid-template-areas:"reader" "loud" "side"}
+  .why-me>div{margin-top:clamp(30px,5vw,90px)}
+  .copy{flex-direction:column;align-items:stretch;gap:14px;padding:18px}
+  .chat{padding:22px 16px;border-radius:28px;margin-top:72px}
+  .end{border-radius:32px 32px 0 0}
+}
+@media(max-width:380px){.bar{gap:8px}.bar.up{padding-left:10px}.bar .go{padding-inline:14px;white-space:nowrap}}
+/* On its own line, so the page doesn't jump when the job is a long one */
+@media(max-width:600px){.end label span{display:block}}
+/* On short screens, or with motion turned down, the whole memory is there from the start */
+.flat{height:auto}.flat .hold{position:relative;height:800px}
+@media(max-width:960px){.flat .hold{height:clamp(780px,120vw,1000px)}}
+/* Most phones, once the browser's own bars are counted */
+@media(max-width:480px) and (max-height:780px){
+  .told{padding-top:84px}.memo h2{font-size:7vw}.memo h2 span{display:inline}.memo .lead{margin-top:6px;font-size:1rem;line-height:1.35}
+  .apps{margin-top:12px}.now{margin-top:10px}.learned{display:none}
+  .mind{max-width:calc((100svh - 320px)*1.25)}
+}
+@media(max-width:480px) and (max-height:700px){.memo .lead span{display:none}}
+@media(max-width:340px){.apps button{width:32px;height:36px;font-size:17px}.end label{font-size:33px}}
+/* Small but wide windows keep the two sides */
+@media(min-width:700px) and (max-width:960px) and (min-aspect-ratio:1/1){
+  .flat .hold{height:640px}
+  .told{left:32px;right:auto;top:50%;width:35%;padding:0;background:none;translate:0 calc(-50% + 24px)}
+  .memo h2{font-size:4.6vw}.apps button{width:40px;height:40px;font-size:19px}.now{font-size:2vw}.learned{font-size:11px}
+  .mind{left:42%;right:28px;top:calc(50% + 24px);bottom:auto;max-width:none;translate:0 -50%}.recall.one b{font-size:2.4vw}
+}
+@media(min-width:961px) and (max-width:1240px){.told{width:34%}.memo .lead{font-size:1.0625rem}.apps button{width:44px;height:44px}}
+@media(max-width:480px){.picks{flex-wrap:nowrap;gap:6px}.picks button{padding:0 clamp(8px,3.4vw,17px);font-size:clamp(.8125rem,3.9vw,1rem);white-space:nowrap}}
+@media(max-width:389px){.stage{height:1050px}}
+@media(max-width:480px){.copy{font-size:1.125rem}.ways{display:flex}.ways button{flex:1;padding:0 8px}.job b{font-size:1.3125rem}}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}*{animation:none!important;transition:none!important}
+  .tell{height:auto}.tell .w{opacity:1}
+}
 </style>
 </head>
-<body>
-<nav aria-label="Main">
-  <a class="logo" href="#top">Form</a>
-  <a href="#run">How it works</a><a href="#once">Good to know</a><a class="go" href="#start">Get started</a>
-</nav>
+<body id="top">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="mark" viewBox="0 0 1254 1254"><path fill="currentColor" fill-rule="evenodd" d="M 547.601 80.594 C 523.930 86.321, 510.773 100.895, 495.827 137.943 C 489.660 153.230, 489.428 154, 490.994 154 C 491.541 154, 508.979 160.130, 529.744 167.623 C 550.510 175.115, 571.775 182.722, 577 184.526 C 582.225 186.330, 602.250 193.507, 621.500 200.474 C 684.487 223.271, 683.889 223.076, 684.949 221.096 C 686.465 218.262, 700.605 182.962, 702.612 177 C 709.110 157.695, 702.303 135.380, 686.018 122.600 C 675.636 114.453, 635.599 98.288, 589.500 83.632 C 574.843 78.973, 559.039 77.826, 547.601 80.594 M 470.750 199.801 C 464.837 214.529, 460 227.048, 460 227.620 C 460 228.192, 470.462 232.393, 483.250 236.955 C 509.794 246.426, 579.755 271.806, 622.365 287.421 C 638.240 293.240, 651.740 297.992, 652.365 297.983 C 653.390 297.967, 676.591 243.156, 675.823 242.563 C 675.645 242.426, 650.525 233.417, 620 222.543 C 589.475 211.669, 561.125 201.506, 557 199.959 C 540.101 193.622, 482.872 173.001, 482.211 173.011 C 481.820 173.018, 476.663 185.073, 470.750 199.801 M 451.061 251.750 C 447.599 259.306, 415 342.703, 415 344.004 C 415 344.439, 418.021 345.321, 421.714 345.964 C 436.209 348.488, 471.123 363.442, 477.919 370.037 C 490.433 382.182, 490.547 401.713, 478.174 413.602 C 475.115 416.542, 474.325 417.900, 475.029 419.013 C 479.071 425.406, 474.031 443.147, 466.156 450.247 C 462.038 453.961, 462 454.058, 462 460.960 C 462 483.810, 443.640 497.647, 416.922 494.934 C 409.611 494.192, 381.052 488.961, 375.802 487.402 C 374.637 487.056, 373.599 487.874, 372.495 490.010 C 364.052 506.336, 189.009 943.013, 189.001 947.770 C 189 947.919, 190.791 947.127, 192.981 946.010 C 208.902 937.887, 230.607 938.382, 248 947.264 L 256.500 951.605 264 949.179 C 284.167 942.655, 306.210 946.125, 323.649 958.569 L 330.057 963.142 335.279 961.321 C 348.476 956.719, 371.033 959.791, 384.283 967.996 L 389.065 970.958 389.927 968.729 C 390.400 967.503, 395.592 954.350, 401.463 939.500 C 426.108 877.162, 430.439 866.180, 440.900 839.506 C 448.560 819.977, 451.520 811.320, 450.690 810.876 C 450.035 810.525, 443.058 808.361, 435.185 806.065 C 408.425 798.262, 373.122 785.605, 360.771 779.384 C 338.313 768.075, 331.096 744.703, 345.300 729.289 L 349.500 724.731 349.500 715.616 C 349.500 704.873, 352.434 697.120, 358.656 691.421 C 362.240 688.139, 362.318 687.911, 362.129 681.282 C 361.683 665.570, 374.043 652.423, 391.149 650.412 C 398.719 649.523, 407.618 651.599, 432.992 660.176 C 466.965 671.660, 481.604 680.238, 488.087 692.459 C 489.412 694.956, 490.722 696.995, 490.998 696.989 C 491.274 696.983, 496.760 683.820, 503.188 667.739 C 509.617 651.657, 519.887 626.125, 526.011 611 C 532.135 595.875, 549.085 553.800, 563.677 517.500 C 587.928 457.172, 600.244 426.609, 620.496 376.500 C 624.498 366.600, 631.468 349.343, 635.986 338.150 C 640.504 326.958, 643.818 317.468, 643.350 317.063 C 642.532 316.353, 637.847 314.638, 604 302.657 C 595.475 299.639, 586.025 296.260, 583 295.148 C 543.685 280.694, 454.788 249, 453.562 249 C 452.879 249, 451.754 250.238, 451.061 251.750 M 402.332 355.959 C 390.512 358.775, 386.259 364.346, 374.164 392.863 C 353.545 441.476, 351.247 448.729, 353.019 459.619 C 355.135 472.618, 369.041 487.282, 371.963 479.596 C 374.847 472.012, 378.103 471.676, 402 476.500 C 431.604 482.476, 441.918 480.019, 446.122 465.988 C 448.944 456.567, 445.225 453.137, 422.389 444.098 C 404.815 437.143, 403 435.994, 403 431.824 C 403 427.225, 406.729 426.118, 413.277 428.771 C 442.399 440.572, 447.019 442.072, 450.958 441.011 C 461.387 438.203, 465.393 423.388, 457.420 417.115 C 456.080 416.062, 447.450 412.190, 438.242 408.512 C 417.648 400.285, 414.524 397.618, 419.571 392.571 C 421.864 390.279, 422.326 390.390, 440.496 397.573 C 459.803 405.205, 462.507 405.823, 466.828 403.589 C 475.597 399.054, 475.227 384.877, 466.176 378.634 C 461.766 375.592, 428.429 360.807, 418.324 357.411 C 410.947 354.933, 407.831 354.650, 402.332 355.959 M 705 367.576 C 703.625 367.813, 699.125 368.502, 695 369.108 C 639.766 377.218, 598.799 428.829, 604.794 482.750 C 605.880 492.513, 613.361 535.723, 616.018 547.582 C 618.086 556.809, 619.304 556.927, 635.732 549.500 C 650.711 542.728, 648.760 542.458, 655.575 552.250 C 685.910 595.843, 682.211 593.890, 711.500 581.778 C 759.348 561.992, 790.408 540.915, 805.417 518.048 C 839.590 465.984, 815.594 398.500, 754.500 374.857 C 740.972 369.622, 715.166 365.826, 705 367.576 M 700.191 476.944 C 684.184 494.822, 659.923 495.674, 643.437 478.937 C 638.130 473.548, 636.235 472.978, 633.536 475.960 C 631.062 478.694, 632.088 481.695, 637.207 486.689 C 658.475 507.440, 691.273 505.096, 709.048 481.553 C 713.121 476.158, 713.885 473.285, 711.800 471.200 C 709.216 468.616, 706.399 470.010, 700.191 476.944 M 799.641 548.546 C 795.869 551.582, 786.194 558.762, 778.141 564.500 C 745.754 587.580, 746.580 586.688, 704.964 643.500 C 637.223 735.975, 634.896 738.480, 611 744.676 C 591.838 749.645, 531.773 741.919, 485.966 728.594 L 480.433 726.984 480.431 717.742 C 480.427 695.364, 473.439 689.679, 427 674.272 C 390.622 662.203, 382.938 662.234, 377.014 674.472 C 372.428 683.944, 374.978 686.261, 398.500 693.998 C 415.411 699.560, 418 700.959, 418 704.533 C 418 710.590, 414.924 710.475, 393.709 703.620 C 373.539 697.104, 371.752 697.102, 366.050 703.596 C 363.634 706.347, 363 707.989, 363 711.488 C 363 720.953, 364.626 722.156, 387.287 729.455 C 402.745 734.433, 405 735.696, 405 739.371 C 405 745.331, 402.094 745.277, 382.299 738.951 C 364.940 733.404, 362.222 733.260, 357.048 737.613 C 347.658 745.514, 352.763 758.745, 368.229 766.591 C 395.530 780.440, 484.747 809.048, 534.500 819.908 C 571.352 827.951, 611.284 828.758, 637.534 821.991 C 668.794 813.932, 685.319 800.836, 743.706 737.849 C 758.869 721.492, 771.971 707.841, 772.821 707.515 C 775.472 706.498, 777.510 709.900, 786.288 730 C 790.973 740.725, 799.392 759.850, 804.999 772.500 C 810.606 785.150, 816.666 798.875, 818.468 803 C 820.269 807.125, 825.400 818.737, 829.871 828.805 C 834.342 838.872, 838 847.751, 838 848.536 C 838 849.320, 828.941 866.283, 817.868 886.231 C 752.122 1004.680, 712.630 1079.807, 706.741 1097.632 C 692.560 1140.558, 711.056 1181.602, 749.113 1191.659 C 755.856 1193.441, 848.765 1194.147, 866.141 1192.548 C 894.141 1189.971, 969.986 1167.398, 1034.500 1142.440 C 1056.998 1133.736, 1060.335 1133.070, 1060.810 1137.184 C 1061.464 1142.848, 1054.614 1151.015, 1041.769 1159.885 C 1029.740 1168.191, 1025.807 1178.801, 1031.748 1186.913 C 1036.340 1193.184, 1034.979 1193.059, 1095.500 1192.766 C 1157.487 1192.466, 1154.029 1192.906, 1159.773 1184.596 L 1162.500 1180.650 1162.430 1160.075 C 1162.391 1148.759, 1161.811 1130.950, 1161.140 1120.500 C 1156.087 1041.788, 1156.794 1045.482, 1144.458 1033.361 C 1131.670 1020.797, 1117.665 1019.225, 1085.500 1026.745 C 1028.651 1040.035, 1010.902 1044.172, 996.500 1047.490 C 978.803 1051.567, 894.979 1072.718, 871.625 1078.999 C 854.380 1083.638, 854.841 1083.587, 852.565 1081.072 C 849.752 1077.964, 851.271 1075.849, 865.300 1063.334 C 946.408 990.981, 979.222 951.698, 999.383 902.821 C 1023.460 844.451, 1016.191 796.061, 968.991 700.500 C 922.901 607.187, 878.299 558.767, 826.122 545.402 C 811.073 541.547, 807.862 541.929, 799.641 548.546 M 549.310 578.687 C 548.939 579.684, 542.192 596.642, 534.317 616.371 C 526.443 636.100, 520.030 652.750, 520.067 653.371 C 520.237 656.222, 546.030 675.069, 563.323 684.978 C 584.216 696.949, 620.710 711, 630.910 711 C 631.960 711, 644.616 695.149, 667.637 665 C 677.506 652.075, 690.651 634.862, 696.847 626.750 C 703.043 618.638, 707.750 612.003, 707.306 612.007 C 706.863 612.010, 700.362 613.562, 692.860 615.456 C 646.606 627.130, 603.076 617.111, 561.298 585.174 C 549.769 576.361, 550.108 576.545, 549.310 578.687 M 699 836.629 C 646.635 838.369, 593.643 842.070, 578.091 845.074 C 542.723 851.906, 517.429 875.506, 510.304 908.322 C 506.175 927.340, 508.893 949.966, 529.101 1064.782 L 535.134 1099.064 533.317 1102.782 C 531.270 1106.970, 528.751 1108.561, 488.500 1131.075 C 455.356 1149.615, 448.470 1156.637, 444.428 1176.021 C 442.627 1184.663, 443.178 1189.311, 446.262 1191.471 C 449.019 1193.402, 649.083 1193.831, 653.288 1191.915 C 659.676 1189.004, 660.207 1183.004, 656.553 1155 C 653.699 1133.123, 649.621 1101.570, 643.437 1053.500 C 640.960 1034.250, 638.279 1013.775, 637.480 1008 C 629.264 948.676, 629.630 946.563, 647.075 952.547 C 656.593 955.812, 702.374 970.219, 724.821 977.013 C 738.484 981.149, 742.603 982.041, 744.321 981.239 C 745.766 980.564, 754.072 966.451, 768.970 939.361 C 781.328 916.887, 795.618 890.955, 800.726 881.733 C 823.855 839.972, 823.867 840.209, 798.500 838.024 C 785.507 836.905, 718.828 835.970, 699 836.629 M 206.570 957.464 C 187.415 962.983, 187.370 963.199, 196.519 1005.500 C 202.181 1031.678, 212.029 1076.197, 213.122 1080.553 L 214.138 1084.607 221.819 1083.147 C 245.139 1078.714, 280.055 1082.538, 303.124 1092.051 C 307.080 1093.682, 310.427 1094.901, 310.563 1094.759 C 315.460 1089.629, 378.271 998.178, 382.456 990.085 C 384.199 986.715, 384.192 986.653, 381.860 984.835 C 370.768 976.190, 351.119 972.635, 336.460 976.620 C 333.182 977.512, 329.503 978.461, 328.284 978.731 C 326.718 979.076, 324.227 977.837, 319.798 974.508 C 302.676 961.636, 285.299 958.386, 266 964.446 C 261.325 965.914, 256.571 967.350, 255.435 967.639 C 254.129 967.970, 251.187 966.842, 247.435 964.572 C 234.730 956.886, 218.421 954.049, 206.570 957.464 M 225.809 1099.380 C 221.578 1100.023, 217.861 1100.806, 217.548 1101.119 C 216.392 1102.275, 233.358 1178.134, 236.403 1185.421 C 239.146 1191.986, 239.494 1191.655, 263.850 1159.235 C 280.391 1137.218, 300 1109.950, 300 1108.966 C 300 1107.090, 276.067 1100.673, 263.026 1099.053 C 252.306 1097.721, 235.763 1097.866, 225.809 1099.380"/></symbol>
+<symbol id="openai" viewBox="0 0 24 24"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol>
+<symbol id="claude" viewBox="0 0 24 24"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+<symbol id="gemini" viewBox="0 0 24 24"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></symbol>
+<symbol id="cursor" viewBox="0 0 24 24"><path d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></symbol>
+<symbol id="grokbot" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M 21.675 8.364 C 22.181 9.711 22.401 11.160 22.318 12.596 C 22.240 13.947 21.893 15.281 21.305 16.500 C 19.286 20.674 14.707 23.000 10.145 22.167 C 9.064 21.970 8.015 21.599 7.049 21.073 C 6.010 20.506 5.070 19.758 4.283 18.874 C 3.438 17.927 2.772 16.824 2.325 15.636 C 1.819 14.289 1.599 12.840 1.682 11.404 C 1.760 10.053 2.107 8.719 2.695 7.500 C 4.714 3.326 9.293 1.000 13.855 1.833 C 14.936 2.030 15.985 2.401 16.951 2.927 C 17.990 3.494 18.930 4.242 19.717 5.126 C 20.562 6.073 21.228 7.177 21.675 8.364 Z M 12.012 6.137 L 12.309 6.139 L 12.599 6.198 L 12.871 6.314 L 13.114 6.485 L 13.310 6.706 L 13.490 6.943 L 13.665 7.183 L 13.838 7.423 L 14.010 7.666 L 14.178 7.911 L 14.344 8.157 L 14.509 8.405 L 14.670 8.653 L 14.830 8.903 L 14.986 9.155 L 15.124 9.418 L 15.206 9.703 L 15.222 9.998 L 15.171 10.290 L 15.052 10.562 L 14.872 10.797 L 14.641 10.982 L 14.374 11.108 L 14.083 11.168 L 13.787 11.160 L 13.500 11.086 L 13.235 10.954 L 13.003 10.767 L 12.817 10.537 L 12.659 10.287 L 12.497 10.037 L 12.334 9.790 L 12.170 9.542 L 12.003 9.296 L 11.837 9.051 L 11.667 8.807 L 11.495 8.565 L 11.322 8.323 L 11.148 8.084 L 10.978 7.839 L 10.869 7.565 L 10.839 7.271 L 10.890 6.979 L 11.016 6.712 L 11.209 6.486 L 11.449 6.312 L 11.721 6.195 Z M 16.385 4.055 L 16.653 4.082 L 16.911 4.159 L 17.157 4.272 L 17.386 4.412 L 17.600 4.576 L 17.793 4.764 L 17.972 4.967 L 18.144 5.175 L 18.313 5.386 L 18.475 5.601 L 18.633 5.818 L 18.787 6.041 L 18.934 6.267 L 19.077 6.495 L 19.214 6.728 L 19.347 6.963 L 19.474 7.200 L 19.594 7.441 L 19.685 7.696 L 19.736 7.960 L 19.734 8.229 L 19.659 8.486 L 19.488 8.692 L 19.239 8.788 L 18.971 8.769 L 18.720 8.673 L 18.494 8.528 L 18.293 8.347 L 18.119 8.141 L 17.972 7.915 L 17.846 7.677 L 17.716 7.442 L 17.582 7.206 L 17.442 6.976 L 17.298 6.748 L 17.150 6.523 L 16.997 6.300 L 16.838 6.083 L 16.676 5.868 L 16.508 5.655 L 16.336 5.449 L 16.158 5.245 L 16.001 5.026 L 15.884 4.783 L 15.837 4.519 L 15.911 4.264 L 16.121 4.101 Z"></path></symbol>
+<symbol id="openclaw" viewBox="0 0 24 24"><path d="M12 2.568c-6.33 0-9.495 5.275-9.495 9.495 0 4.22 3.165 8.44 6.33 9.494v2.11h2.11v-2.11s1.055.422 2.11 0v2.11h2.11v-2.11c3.165-1.055 6.33-5.274 6.33-9.494S18.33 2.568 12 2.568z" fill="url(#openclaw-lobeiconsopenclaw0_R_0_)"></path><path d="M3.56 9.953C.396 8.898-.66 11.008.396 13.118c1.055 2.11 3.164 1.055 4.22-1.055.632-1.477 0-2.11-1.056-2.11z" fill="url(#openclaw-lobeiconsopenclaw1_R_0_)"></path><path d="M20.44 9.953c3.164-1.055 4.22 1.055 3.164 3.165-1.055 2.11-3.164 1.055-4.22-1.055-.632-1.477 0-2.11 1.056-2.11z" fill="url(#openclaw-lobeiconsopenclaw2_R_0_)"></path><path d="M5.507 1.875c.476-.285 1.036-.233 1.615.037.577.27 1.223.774 1.937 1.488a.316.316 0 01-.447.447c-.693-.693-1.279-1.138-1.757-1.361-.475-.222-.795-.205-1.022-.069a.317.317 0 01-.326-.542zM16.877 1.913c.58-.27 1.14-.323 1.616-.038a.317.317 0 01-.326.542c-.227-.136-.547-.153-1.022.069-.478.223-1.064.668-1.756 1.361a.316.316 0 11-.448-.447c.714-.714 1.36-1.218 1.936-1.487z" fill="#FF4D4D"></path><path d="M8.835 9.109a1.266 1.266 0 100-2.532 1.266 1.266 0 000 2.532zM15.165 9.109a1.266 1.266 0 100-2.532 1.266 1.266 0 000 2.532z" fill="#050810"></path><path d="M9.046 8.16a.527.527 0 100-1.056.527.527 0 000 1.055zM15.376 8.16a.527.527 0 100-1.055.527.527 0 000 1.054z" fill="#00E5CC"></path><defs><linearGradient gradientUnits="userSpaceOnUse" id="openclaw-lobeiconsopenclaw0_R_0_" x1="-.659" x2="27.023" y1=".458" y2="22.855"><stop stop-color="#FF4D4D"></stop><stop offset="1" stop-color="#991B1B"></stop></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="openclaw-lobeiconsopenclaw1_R_0_" x1="0" x2="4.311" y1="9.672" y2="14.949"><stop stop-color="#FF4D4D"></stop><stop offset="1" stop-color="#991B1B"></stop></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="openclaw-lobeiconsopenclaw2_R_0_" x1="19.385" x2="24.399" y1="9.953" y2="14.462"><stop stop-color="#FF4D4D"></stop><stop offset="1" stop-color="#991B1B"></stop></linearGradient></defs></symbol>
+<symbol id="muse" viewBox="0 0 24 24"><path d="M5.91 3.869C6.777 3.869 7.396 4.546 7.396 5.607 7.396 6.669 7.225 7.626 6.941 9.659 6.738 11.084 6.389 13.258 6.243 14.162 6.523 13.628 7.178 12.378 7.294 12.144 8.666 9.375 10.096 6.901 10.508 6.246 11.054 5.372 11.535 5.021 12.278 5.021 12.664 5.022 13.124 5.217 13.352 5.477 13.66 5.829 13.725 6.398 13.714 7.019 13.698 7.97 13.574 9.486 13.405 11.177 13.33 11.929 13.185 13.466 13.087 14.496 13.965 12.925 15.591 10.035 16.246 9.025 16.817 8.146 17.392 7.579 18.164 7.579 18.83 7.579 19.651 8.05 19.603 9.302 19.531 11.149 19.264 15.174 19.143 16.979 19.96 15.79 21.033 14.029 21.436 13.367 21.842 12.698 22.26 12.157 22.894 12.139 23.544 12.12 23.979 12.562 23.999 13.244 24.019 13.927 23.612 14.694 23.072 15.565 22.486 16.511 21.831 17.523 21.033 18.468 20.236 19.413 19.502 20.131 18.384 20.131 17.382 20.131 16.677 19.465 16.628 18.246 16.602 17.607 16.723 16.234 16.814 15.16 16.92 13.917 17.048 12.717 17.137 11.923 16.256 13.535 14.402 16.912 13.568 18.23 12.752 19.52 12.355 19.974 11.493 19.975 10.631 19.975 10.253 19.354 10.241 18.42 10.227 17.407 10.988 11.324 11.246 9.297 10.828 10.191 9.801 12.385 9.157 13.69 8.534 14.953 7.489 17.135 6.73 18.393 6.184 19.298 5.57 19.975 4.66 19.975 3.75 19.975 3.236 19.363 3.236 18.379 3.236 17.395 3.521 15.756 3.827 13.723 3.98 12.739 4.155 11.667 4.352 10.53 4.496 9.708 4.746 8.26 4.9 7.371 4.2 8.461 2.941 10.423 2.558 11.014 2.131 11.671 1.749 12.15 1.115 12.15 0.416 12.15 0 11.605 0 10.971 0 10.337 0.322 9.848 0.846 8.988 1.518 7.883 2.726 6.377 3.388 5.586 4.168 4.654 4.947 3.869 5.91 3.869Z" fill="url(#muse-lobeiconsmuse_R_0_)"></path><defs><linearGradient gradientUnits="userSpaceOnUse" id="muse-lobeiconsmuse_R_0_" x1="31.979" x2="5.981" y1="26.171" y2="-3.014"><stop offset=".255" stop-color="#0082FB"></stop><stop offset=".697" stop-color="#0064E0"></stop><stop offset="1" stop-color="#0040DC"></stop></linearGradient></defs></symbol>
+<symbol id="doordash" viewBox="0 0 24 24"><path d="M23.071 8.409a6.09 6.09 0 00-5.396-3.228H.584A.589.589 0 00.17 6.184L3.894 9.93a1.752 1.752 0 001.242.516h12.049a1.554 1.554 0 11.031 3.108H8.91a.589.589 0 00-.415 1.003l3.725 3.747a1.75 1.75 0 001.242.516h3.757c4.887 0 8.584-5.225 5.852-10.413"/></symbol>
+<symbol id="duet" viewBox="0 0 24 24"><path fill="#d97757" d="M10.6 2.6c4.300-.5 8.200 2.300 9.600 6.400 1.300 4 .2 7.700-2.700 10.200-2.700 2.300-6.200 2.900-9.300 1.300C4.800 18.700 3.500 15.700 3.300 12 3 6.800 6 3.100 10.600 2.600Z"/><path fill="none" stroke="#141413" stroke-width="1.500" stroke-linecap="round" d="M1.300 14.800c3.200 1.100 8.700-2.900 8.300-6.300-.3-1.900-2.900-1.400-3 1.100-.1 3 2.300 5.100 5 4.500 2.900-.6 5.500-3.500 5-5.600-.4-1.700-3.100-1.400-3.600 1-.5 2.700 1.200 5.300 4 5.200 2.200-.1 3.600-1.200 5.700-2.700"/></symbol>
+<symbol id="dots" viewBox="0 0 24 24"><path fill="#2f8cf5" d="M12.300 5.600c3.700.1 6.300 2.200 6.600 5 2.200.8 3.300 2.700 3 4.900-.3 3.700-3.600 6.300-9.700 6.300S2.500 19.600 2.200 16c-.2-2.100.8-3.900 2.700-4.800.3-3.400 3.300-5.700 7.400-5.600Z"/><path fill="#23232b" d="M11.300 3.300c-.3-1 .2-1.900 1.100-1.900s1.400.7 1.300 1.500c4 .3 7.500 2.100 7.500 4.300 0 1.700-2.700 1.700-6.300 1.900-4.300.2-8.700 1.700-10.600.6C2.200 8.500 4.700 3.900 11.300 3.300Z"/><g fill="#0d1030"><ellipse cx="9.700" cy="14.200" rx="1" ry="1.600"/><ellipse cx="14.500" cy="14.200" rx="1" ry="1.600"/></g></symbol>
+<symbol id="figma" viewBox="0 0 24 24"><path d="M15.852 8.981h-4.588V0h4.588c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.491-4.49 4.491zM12.735 7.51h3.117c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-3.117V7.51zm0 1.471H8.148c-2.476 0-4.49-2.014-4.49-4.49S5.672 0 8.148 0h4.588v8.981zm-4.587-7.51c-1.665 0-3.019 1.355-3.019 3.019s1.354 3.02 3.019 3.02h3.117V1.471H8.148zm4.587 15.019H8.148c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h4.588v8.98zM8.148 8.981c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h3.117V8.981H8.148zM8.172 24c-2.489 0-4.515-2.014-4.515-4.49s2.014-4.49 4.49-4.49h4.588v4.441c0 2.503-2.047 4.539-4.563 4.539zm-.024-7.51a3.023 3.023 0 0 0-3.019 3.019c0 1.665 1.365 3.019 3.044 3.019 1.705 0 3.093-1.376 3.093-3.068v-2.97H8.148zm7.704 0h-.098c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h.098c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.49-4.49 4.49zm-.097-7.509c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h.098c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-.098z"/></symbol>
+<symbol id="notion" viewBox="0 0 24 24"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/></symbol>
+<symbol id="pinterest" viewBox="0 0 24 24"><path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z"/></symbol>
+<symbol id="stripe" viewBox="0 0 24 24"><path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"/></symbol>
+<symbol id="cloudflare" viewBox="0 0 24 24"><path d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
+<nav class="bar" aria-label="Main"><a class="logo" href="#top" aria-label="Form" translate="no"><svg aria-hidden="true" fill="currentColor"><use href="#mark"/></svg><span class="logo-word">Form</span></a><a href="#how">How it works</a><a class="go" href="#start">Get started</a></nav>
+<main id="main">
+<div class="say">
+  <h1 aria-label="Ask your agent for a job. Form does the rest."><span aria-hidden="true"><span class="ln">Ask your agent <span class="obj agent"></span></span> <span class="ln">for a job.</span></span><span aria-hidden="true"><span class="ln"><span class="obj mark"><svg fill="currentColor"><use href="#mark"/></svg></span> Form does</span> <span class="ln">the rest.</span></span></h1>
+  <p class="more">Job applications, done by your AI agent in your own browser.</p>
+</div>
+<div class="stage" role="group" aria-label="Example you can try: pick a kind of job, send the message, and watch Form fill out the applications">
+  <canvas class="print a" aria-hidden="true"></canvas><canvas class="print b" aria-hidden="true"></canvas>
+  <svg class="wire" aria-hidden="true"><path id="cable"/><path id="line"/><path id="out"/><path id="in"/><text><textPath href="#out"></textPath></text></svg>
+  <div class="ask">
+    <div class="type"><span data-ask="Message your agent"></span><button type="button" class="send" aria-label="Send message"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15V3M4 8l5-5 5 5"/></svg></button></div>
+    <div class="picks" role="group" aria-label="Pick what to send"></div>
+  </div>
+  <div class="tile agent" aria-hidden="true"></div>
+  <div class="tile form" aria-hidden="true"><svg fill="currentColor"><use href="#mark"/></svg></div>
+  <div class="texts" aria-hidden="true"><div></div></div>
+  <div class="sheet" role="group" aria-label="Example application">
+    <div class="tab" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
+    <div class="page">
+      <div class="job none"><div class="at" aria-hidden="true"></div><div><b></b><small></small></div></div>
+      <div class="grid"></div>
+      <button type="button" class="press" aria-disabled="true">Submit application</button>
+    </div>
+  </div>
+  <div class="you" aria-hidden="true"><svg viewBox="0 0 22 24"><path d="M2 2l17.5 8.2-7.6 2.4-3.6 7.6z" fill="#ff6a4d" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><b>You</b></div>
+  <button type="button" class="hush" aria-label="Pause the example" hidden><svg class="hold-on" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="4" height="14" rx="1.5"/><rect x="10" y="1" width="4" height="14" rx="1.5"/></svg><svg class="go-on" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.9v12.2c0 .8.9 1.3 1.6.8l8.6-6.1c.6-.4.6-1.2 0-1.6L5.6 1.1C4.9.6 4 1.1 4 1.9z"/></svg></button>
+  <p class="sr" role="status"></p>
+</div>
+<section class="tell" id="how" aria-label="How it works"><p><span class="words">Form opens {open} the application, fills in {know} what it knows, attaches {cv} your résumé, writes {pen} the long answers, and presses {sub} Then it opens the next one.</span></p></section>
+<section class="run" aria-labelledby="run">
+  <h2 id="run"><span>You ask once.</span> <span>Here’s what happens next.</span></h2>
+  <div class="cards">
+    <svg class="mascot scout" viewBox="46 88 1440 850" width="1440" height="850" aria-hidden="true" focusable="false">
+      <path d="M 165.209 91.483 C 65.417 113.817, 6.831 436.401, 82.228 548.388 C 99.881 574.608, 118.005 580.354, 156 571.774 C 178.948 566.593, 365.930 526.734, 405.624 518.562 C 434.276 512.664, 437.083 510.956, 447.338 493.176 C 487.496 423.553, 500.538 256.018, 468.914 216.011 C 463.264 208.863, 458.695 206.188, 436 196.746 C 388.594 177.021, 319.606 147.856, 254.500 120.017 C 180.966 88.574, 179.830 88.211, 165.209 91.483 M 171.314 130.531 C 140.854 145.710, 108.075 227.614, 96.085 318.500 C 79.152 446.864, 105.171 557.100, 147.043 534.390 C 192.944 509.495, 234.771 361.540, 228.193 247.337 C 223.285 162.122, 200.757 115.859, 171.314 130.531 M 504.098 238.750 C 525.431 294.704, 508.414 435.932, 473.386 493.635 C 470.875 497.771, 468.974 501.300, 469.161 501.478 C 469.347 501.656, 500.100 499.606, 537.500 496.921 C 574.900 494.237, 606.210 492.032, 607.077 492.020 C 608.279 492.005, 608.952 490.056, 609.905 483.830 C 614.233 455.554, 634.944 441.795, 653.907 454.598 C 657.312 456.896, 657.316 456.897, 659.815 454.931 C 668.454 448.136, 683.897 449.599, 691.434 457.928 C 693.228 459.910, 693.256 459.910, 697.079 457.960 C 709.371 451.689, 726.197 460.266, 733.683 476.620 L 736.259 482.245 741.703 481.605 C 754.582 480.091, 760.668 473.185, 769.444 450.123 C 786.096 406.361, 789.963 333.092, 776.667 313.252 C 771.336 305.297, 775.178 306.566, 685 282.992 C 672.075 279.613, 658.350 276.011, 654.500 274.988 C 637.702 270.522, 504.080 236, 503.591 236 C 503.293 236, 503.521 237.238, 504.098 238.750 M 920.186 321.562 C 911.299 323.953, 903.223 330.733, 898.681 339.616 L 897.088 342.731 901.149 344.326 L 905.211 345.922 904.519 352.808 C 902.944 368.495, 913.499 380.930, 923.849 375.578 C 928.068 373.397, 928.618 372.087, 932.404 355.224 C 936.023 339.100, 937.803 336.309, 942.491 339.401 C 945.496 341.384, 945.424 344.525, 942.021 360.062 C 937.858 379.070, 939.871 385, 950.489 385 C 958.392 385, 961.625 380.076, 965.926 361.486 C 969.133 347.627, 970.108 345.756, 973.891 346.199 C 978.682 346.761, 979.031 349.769, 975.817 362.778 C 970.899 382.690, 971.015 386.319, 976.657 388.890 C 989.204 394.606, 1002 378.803, 1002 357.591 C 1002 344.369, 994.902 335.212, 981.426 331.050 C 953.988 322.575, 930.147 318.881, 920.186 321.562 M 799.723 323.610 C 799.477 323.856, 799.857 326.556, 800.567 329.609 C 802.609 338.394, 804.240 360.452, 803.546 369.882 C 800.640 409.321, 793.871 439.891, 783.443 460.669 C 781.034 465.469, 779.247 469.581, 779.473 469.806 C 779.932 470.265, 817.469 464.926, 855.795 458.950 L 881.089 455.006 942.029 455.031 C 1001.016 455.056, 1003.094 454.993, 1006.887 453.058 C 1024.739 443.950, 1032.567 394.162, 1018.247 380.807 C 1011.519 374.532, 1008.887 374.631, 1006.509 381.250 C 1000.475 398.050, 978.424 405.445, 967 394.500 L 964.273 391.887 958.005 393.998 C 948.791 397.102, 939.369 394.793, 933.684 388.036 C 931.385 385.304, 930.848 385.108, 928.315 386.071 C 912.313 392.158, 895 377.828, 895 358.497 L 895 352.069 883.250 348.467 C 876.788 346.485, 868.125 343.788, 864 342.473 C 859.875 341.158, 845.025 336.668, 831 332.496 C 816.975 328.323, 804.301 324.517, 802.835 324.037 C 801.369 323.556, 799.969 323.364, 799.723 323.610 M 1124.500 324.040 C 1083.962 330.344, 1049.472 360.309, 1038.795 398.500 C 1036.290 407.463, 1035.774 471.817, 1038.184 474.722 C 1039.769 476.632, 1042.889 476.306, 1054.663 473 C 1060.539 471.350, 1065.443 470, 1065.559 470 C 1065.676 470, 1070.188 478.317, 1075.585 488.483 C 1090.647 516.853, 1088.381 515.855, 1113.094 505.002 C 1142.962 491.884, 1155.489 487.728, 1173.500 484.962 C 1200.150 480.868, 1226.605 447.359, 1229.531 413.991 C 1234.016 362.850, 1178.834 315.590, 1124.500 324.040 M 1061.571 410.571 C 1059.210 412.933, 1059.647 415.251, 1063.377 420.135 C 1078.430 439.849, 1111.252 439.306, 1126.750 419.085 C 1130.563 414.111, 1130.636 413.636, 1128 411 C 1125.199 408.199, 1124.717 408.363, 1118.782 414.150 C 1104.203 428.364, 1085.532 428.844, 1072.258 415.347 C 1065.712 408.690, 1064.150 407.993, 1061.571 410.571 M 633.500 462.573 C 624.192 467.414, 620.778 475.133, 619.022 495.311 C 616.641 522.669, 623.321 533.066, 655.533 552.137 C 752.140 609.334, 846.478 647.049, 910 653.868 C 956.222 658.830, 1007.008 652.703, 1065.252 635.138 C 1072.305 633.011, 1075.210 632.515, 1075.751 633.348 C 1080.788 641.111, 1094.756 666.614, 1094.215 667.062 C 1093.822 667.388, 1084.050 668.898, 1072.500 670.417 C 965.367 684.508, 912.295 702.251, 890.662 731.210 C 877.728 748.523, 873.976 760.735, 859.540 832.500 C 852.457 867.710, 852.273 868.218, 846.124 869.626 C 810.265 877.839, 786.143 891.334, 774.147 909.894 C 766.159 922.253, 765.190 929.853, 771.049 934.199 C 774.833 937.006, 932.550 937.034, 937.340 934.228 C 942.381 931.276, 943.854 928.050, 948.399 910 C 959.686 865.177, 982.889 795.126, 987.972 790.525 C 991.292 787.521, 1150.474 757, 1162.824 757 C 1165.198 757, 1167.167 758.720, 1174.559 767.250 C 1223.432 823.650, 1244.049 836.087, 1338.327 866.042 C 1350.332 869.857, 1360.568 873.233, 1361.074 873.546 C 1363.261 874.897, 1358.983 879.927, 1354.743 880.990 C 1329.442 887.331, 1313.745 894.981, 1302.423 906.487 C 1289.092 920.037, 1287.634 931.939, 1298.932 934.982 C 1306.020 936.890, 1439.911 935.614, 1443.805 933.601 C 1447.687 931.593, 1448.223 930.772, 1465.754 900 C 1486.381 863.792, 1486.388 863.774, 1481.717 855.527 C 1479.049 850.816, 1479.066 850.828, 1444.273 829.656 C 1369.051 783.884, 1313.524 747.609, 1311.867 743.159 C 1311.519 742.225, 1312.044 737.244, 1313.034 732.091 C 1320.218 694.697, 1311.940 657.562, 1283.475 599.500 C 1246.173 523.412, 1214.855 493.303, 1176.270 496.433 C 1159.834 497.767, 1149.253 501.599, 1105 522.243 C 1030.592 556.954, 970.838 571.902, 929.814 566.066 C 905.096 562.550, 866.526 550.158, 801 524.680 C 756.035 507.197, 729 495.400, 729 493.263 C 729 487.839, 719.371 472.415, 713.903 469.082 C 702.606 462.195, 697.931 468.176, 695.993 492 C 694.671 508.249, 693.652 511, 688.956 511 C 683.938 511, 683.477 508.414, 685.354 490.799 C 687.670 469.060, 685.037 462, 674.612 462 C 665.534 462, 661.853 467.561, 660.049 484 C 659.475 489.225, 658.719 495.975, 658.369 499 C 657.654 505.179, 655.783 508, 652.402 508 C 649.338 508, 647.063 504.537, 647.569 500.642 C 650.877 475.202, 651.127 471.239, 649.643 467.687 C 647.119 461.647, 639.762 459.316, 633.500 462.573 M 883 469.879 C 883 494.608, 905.129 541.196, 922.733 553.525 C 926.182 555.942, 949.979 557.449, 963.166 556.087 C 989.823 553.333, 1031.408 541.859, 1057.500 530.058 L 1063.500 527.344 1052 526.102 C 1008.901 521.447, 978.686 503.106, 966.538 474.224 L 963.290 466.500 923.145 466.239 L 883 465.977 883 469.879" stroke="none" fill="#1b35ff" fill-rule="evenodd"/>
+    </svg>
+    <article class="card big"><div class="shot" aria-hidden="true"><canvas data-print="blue"></canvas><div class="pane">
+      <div class="line"><div class="at"><svg class="i"><use href="#figma"/></svg></div><div><b>Product Design Intern</b><small>Figma, New York</small></div><em class="ink">Applying</em></div>
+      <div class="line"><div class="at"><svg class="i"><use href="#stripe"/></svg></div><div><b>Product Design Intern</b><small>Stripe, Seattle</small></div><em>Next</em></div>
+      <div class="line had"><div class="at"><svg class="i"><use href="#pinterest"/></svg></div><div><b>Product Manager Intern</b><small>Pinterest, San Francisco</small></div><em>Applied</em></div>
+    </div></div><h3>It finds the jobs</h3><p>Your agent looks on companies’ own career sites for jobs that fit you, and skips any it already applied to.</p></article>
+    <article class="card big"><div class="shot" aria-hidden="true"><canvas data-print="coral"></canvas><div class="pane">
+      <div class="line"><div class="at"><svg class="i"><use href="#figma"/></svg></div><div><b>Figma</b><small>Confirmed 2:14</small></div><em>Submitted</em></div>
+      <div class="line"><div class="at"><svg class="i"><use href="#notion"/></svg></div><div><b>Notion</b><small>Confirmed 2:09</small></div><em>Submitted</em></div>
+      <div class="line"><div class="at"><svg class="i"><use href="#pinterest"/></svg></div><div><b>Pinterest</b><small>Filling it out now</small></div><em class="ink">Started</em></div>
+    </div></div><h3>It keeps track</h3><p>Form looks for the site’s confirmation after it submits, and your agent writes down how each one went.</p></article>
+    <article class="card step"><div class="shot" aria-hidden="true"><div class="pane pad"><span>Email</span><div class="box in">ada@example.com</div><span>Password</span><div class="box in dots">••••••••••••</div><div class="press sent">Account created</div></div></div><h3>It makes the accounts</h3><p>When a site wants a login, Form makes one and keeps the password in your computer’s secure store. Your agent never sees it.</p></article>
+    <article class="card step"><div class="shot" aria-hidden="true"><div class="pane mail-pane"><div class="mail"><svg width="34" height="26" viewBox="0 0 34 26" fill="none" stroke="#1b35ff" stroke-width="2.6" stroke-linejoin="round"><rect x="1.5" y="1.5" width="31" height="23" rx="5"/><path d="m3 5 14 10L31 5"/></svg><div><b>Your code is 481 205</b><small>Just now</small></div></div><div class="code"><i>4</i><i>8</i><i>1</i><i>2</i><i>0</i><i>5</i></div>
+      <svg class="mascot courier" viewBox="151 72 1195 903" width="1195" height="903" aria-hidden="true" focusable="false">
+        <path d="M 811.500 75.015 C 746.696 81.901, 697.822 129.019, 690.156 192 C 682.170 257.610, 733.854 323.659, 803.442 336.773 C 821.944 340.260, 866.607 338.814, 879.972 334.295 C 887.985 331.585, 889.313 329.877, 909.077 296.872 L 928.293 264.781 938.396 265.379 C 984.064 268.080, 981.523 270.432, 972.530 233.788 C 958.193 175.363, 950.972 155.200, 936.718 133.789 C 909.801 93.356, 859.794 69.884, 811.500 75.015 M 915.173 187.887 C 913.703 189.475, 910.744 193.578, 908.597 197.005 C 895.033 218.657, 862.015 224.586, 838.559 209.581 C 831.856 205.293, 828.879 205.068, 826.073 208.635 C 822.107 213.677, 825.102 217.779, 837.220 223.901 C 868.882 239.895, 907.987 228.658, 922.867 199.290 C 928.008 189.144, 922.107 180.398, 915.173 187.887 M 1185.500 287.027 C 1147.004 294.893, 1128.522 311.217, 1124.253 341.121 L 1123.485 346.500 1113.993 352.236 C 1103.130 358.800, 1085.900 367.362, 1075.136 371.544 C 1064.582 375.645, 1064.813 372.945, 1071.353 415.700 C 1074.449 435.940, 1078.119 460.375, 1079.508 470 C 1082.469 490.512, 1082.954 492, 1086.677 492 C 1098.910 492, 1141.516 472.981, 1167.686 455.839 L 1180.415 447.500 1192.458 447.355 C 1221.431 447.006, 1251.270 437.611, 1261.878 425.497 C 1271.969 413.972, 1274.229 395.371, 1266.478 387.621 C 1264.265 385.408, 1264.349 385.398, 1228.328 392.157 C 1199.719 397.526, 1197.113 397.628, 1194.402 393.491 C 1190.801 387.995, 1194.582 384.142, 1205.500 382.183 C 1208.800 381.591, 1220.838 379.330, 1232.252 377.159 C 1247.954 374.172, 1253.903 373.414, 1256.697 374.044 C 1261.347 375.093, 1261.693 374.856, 1264.593 368.627 C 1269.430 358.238, 1267.031 344.084, 1259.251 337.124 C 1255.843 334.075, 1252.638 334.356, 1221 340.480 C 1188.019 346.863, 1187.836 346.879, 1185.166 343.483 C 1182.432 340.009, 1182.449 338.752, 1185.272 335.471 C 1188.150 332.124, 1236.097 322.588, 1246.160 323.360 C 1252.702 323.862, 1252.963 323.502, 1252.986 313.946 C 1253.010 304.327, 1245.374 292.788, 1235.715 287.850 C 1223.798 281.757, 1212.218 281.567, 1185.500 287.027 M 599.500 285.390 C 433.479 304.943, 340.516 479.223, 404.611 650.751 C 426.117 708.304, 458.360 737.987, 510.834 748.539 C 533.914 753.181, 556.032 740.191, 556.309 721.832 C 556.398 715.951, 558.931 717.288, 536 711.111 C 498.033 700.883, 497.952 700.857, 496.253 698.263 C 494.188 695.112, 495.544 690.985, 499.223 689.222 C 502.557 687.624, 546.386 698.744, 553.804 703.069 C 562.710 708.263, 574.765 690.415, 571.786 676.445 C 570.330 669.619, 572.462 670.507, 528.575 658.453 C 519.817 656.048, 511.998 653.427, 511.200 652.629 C 507.715 649.144, 510.875 642.003, 515.905 641.996 C 520.040 641.991, 560.011 653.006, 565.309 655.611 L 570.117 657.976 572.513 655.392 C 581.455 645.743, 579.445 628.350, 568.073 616.978 C 558.545 607.450, 524.409 596.042, 505.321 596.008 L 501.142 596 499.655 590.750 C 493.102 567.604, 493.883 531.745, 501.559 503.281 C 513.277 459.832, 535.891 422.866, 564.872 399.782 C 579.979 387.749, 583.647 386.698, 654.500 374.096 C 712.901 363.709, 733.887 360.014, 746 357.983 C 764.215 354.930, 764.156 355.505, 747.889 339.618 C 702.864 295.646, 656.448 278.683, 599.500 285.390 M 974.500 335.032 C 968.450 336.117, 939.200 341.025, 909.500 345.939 C 801.340 363.835, 737.318 374.858, 627.587 394.474 C 583.002 402.444, 582.256 402.748, 564.938 419.989 C 549.453 435.406, 530.887 461.935, 532.550 466.270 C 532.891 467.157, 536.567 469.298, 540.720 471.027 C 544.873 472.756, 555.297 477.231, 563.885 480.973 C 572.473 484.714, 597.275 495.517, 619 504.979 C 682.943 532.830, 722.076 549.960, 728.632 552.970 C 744.100 560.070, 737.321 563.631, 806.615 512 C 832.877 492.432, 878.691 458.449, 904.364 439.493 C 908.839 436.190, 924.425 424.677, 939 413.911 C 973.263 388.600, 1008.830 362.565, 1016.728 357.015 C 1022.653 352.850, 1023.086 352.707, 1025.655 354.069 C 1032.493 357.694, 1041.566 375.268, 1039.237 380.379 C 1038.701 381.555, 1030.216 388.463, 1020.381 395.730 C 1010.547 402.997, 989.900 418.255, 974.500 429.637 C 959.100 441.019, 940.650 454.621, 933.500 459.863 C 926.350 465.105, 909.025 477.939, 895 488.384 C 880.975 498.828, 849.250 522.431, 824.500 540.835 C 799.750 559.240, 775.900 577.002, 771.500 580.306 C 751.010 595.697, 741.651 596.116, 711.500 582.998 C 690.268 573.760, 638.447 551.074, 632 548.195 C 622.473 543.940, 570.344 521.262, 546.224 510.880 C 532.323 504.896, 520.320 500, 519.552 500 C 513.673 500, 507.358 555.084, 511.072 573.963 C 512.440 580.912, 513.094 581.458, 521.257 582.447 C 534.292 584.028, 558.995 592.593, 568.644 598.878 C 591.138 613.527, 598.635 640.209, 586.101 661 C 583.586 665.172, 583.477 665.792, 584.617 669.500 C 588.513 682.176, 584.332 698.908, 574.529 709.875 C 570.816 714.028, 568.487 729, 571.553 729 C 572.900 729, 668.429 715.486, 823 693.429 C 863.425 687.660, 905.950 681.615, 917.500 679.995 C 929.050 678.375, 950.875 675.271, 966 673.096 C 981.125 670.921, 1003.625 667.748, 1016 666.045 C 1028.375 664.341, 1041.425 662.522, 1045 662.002 C 1066.942 658.809, 1084.939 638.703, 1084.988 617.329 C 1084.995 614.486, 1083.634 603.011, 1081.964 591.829 C 1080.294 580.648, 1075.770 549.900, 1071.910 523.500 C 1059.536 438.863, 1057.177 422.838, 1054.540 405.500 C 1053.119 396.150, 1051.481 385.162, 1050.901 381.083 C 1045.832 345.418, 1016.196 327.555, 974.500 335.032 M 368.159 422.979 C 340.659 427.138, 328.982 434.141, 320.319 451.668 C 313.627 465.210, 312.330 452.988, 343.546 670.500 C 351.855 728.393, 352.371 730.287, 362.685 740.628 C 374.518 752.492, 387.646 755.772, 410.513 752.580 C 447.645 747.396, 458.091 745.613, 456.917 744.663 C 456.687 744.477, 453.125 741.853, 449 738.830 C 391.221 696.493, 357.123 586.206, 372.950 492.850 C 373.915 487.157, 374.534 482.032, 374.326 481.459 C 373.897 480.282, 373.736 480.215, 350.500 471.535 C 326.668 462.633, 327.793 463.247, 328.561 459.571 C 330.707 449.291, 344.035 438.082, 354.183 438.022 C 356.210 438.010, 363.277 440.079, 369.894 442.622 C 376.509 445.164, 382.501 447.014, 383.211 446.733 C 384.933 446.050, 393.388 423.454, 392.646 421.519 C 391.889 419.546, 390.184 419.648, 368.159 422.979 M 908.500 696.014 C 867.250 701.961, 817.750 709.117, 798.500 711.915 C 779.250 714.713, 718.083 723.511, 662.573 731.466 L 561.647 745.930 557.573 749.865 C 541.774 765.126, 521.516 767.607, 488.254 758.354 C 476.457 755.072, 476.066 755.196, 463.829 766.153 C 435.518 791.502, 417.908 799.456, 398.528 795.648 C 388.076 793.594, 380.730 790.383, 341.500 770.720 C 245.599 722.652, 222.547 717.187, 204.520 738.248 C 197.231 746.764, 187.479 773.100, 160.121 858.157 C 147.053 898.786, 150.648 905.476, 195 923.056 C 212.334 929.927, 222.670 930.621, 231.859 925.532 C 240.451 920.773, 240.850 920.206, 262.852 881.549 C 270.820 867.549, 272.975 864.474, 275.230 863.891 C 277.487 863.306, 283.388 865.842, 309.230 878.503 C 356.409 901.617, 378.273 910.449, 399.666 915.031 C 470.963 930.303, 557.048 887.266, 661.024 784.370 C 677.417 768.148, 683.020 763.176, 684.524 763.517 C 685.611 763.763, 694.150 765.576, 703.500 767.545 C 724.620 771.993, 759.078 779.657, 781.500 784.894 C 790.850 787.078, 804.478 790.258, 811.784 791.961 C 929.783 819.463, 995.583 859.209, 1065.876 945.444 C 1084.653 968.480, 1090.286 972.522, 1103.500 972.443 C 1112.569 972.389, 1113.301 972.039, 1157 946.795 C 1258.217 888.326, 1292.385 868.641, 1311.500 857.784 C 1339.885 841.661, 1343.430 837.842, 1343.327 823.500 C 1343.189 804.270, 1317.138 766.019, 1297.170 755.725 C 1273.507 743.527, 1256.351 748.158, 1184.898 786.031 C 1160.954 798.722, 1162.370 798.401, 1157.415 792.250 C 1120.125 745.952, 1056.539 703.220, 1002.260 687.978 C 988.497 684.114, 994.765 683.577, 908.500 696.014" stroke="none" fill="#1b35ff" fill-rule="evenodd"/>
+      </svg>
+    </div></div><h3>It gets the emailed code</h3><p>Connect your email to your agent, and it can find the code and type it in for you.</p></article>
+    <article class="card step"><div class="shot" aria-hidden="true"><div class="pane pad"><span>Your turn</span><div class="human"><i></i>I’m not a robot</div></div><div class="you"><svg viewBox="0 0 22 24"><path d="M2 2l17.5 8.2-7.6 2.4-3.6 7.6z" fill="#ff6a4d" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><b>You</b></div></div><h3>It leaves the CAPTCHA to you</h3><p>CAPTCHAs are yours to solve. Form keeps the tab open, and your agent carries on with the next job.</p></article>
+  </div>
+</section>
 
-<main>
-<section id="top">
+<section class="memo" aria-labelledby="memo"><div class="hold">
+  <div class="told"><h2 id="memo"><span>Form has a good memory.</span></h2>
+    <p class="lead"><span>Tell it something once and it never asks again.</span> The more you apply, the less there is to type.</p>
+    <ol class="apps" aria-label="Applications so far"></ol>
+    <p class="now" role="status"></p><p class="learned" aria-label="What you told it"></p></div>
+  <div class="mind"><canvas aria-hidden="true"></canvas><ul class="facts" aria-label="What Form remembers"></ul><p class="recall"><b><span class="digits"></span><svg class="loop" viewBox="0 0 108 50" role="img" aria-label="Infinite" aria-hidden="true"><path pathLength="1" d="M54 25C42 9 33 5 25 5a20 20 0 0 0 0 40c8 0 17-4 29-20S75 5 83 5a20 20 0 0 1 0 40c-8 0-17-4-29-20Z"/></svg></b><span class="note"></span></p></div>
+</div></section>
+
+<section class="why-me" aria-label="Why Form exists">
+  <svg class="mascot application" viewBox="233 91 788 1072" width="788" height="1072" style="color:var(--blue)" aria-hidden="true" focusable="false">
+    <path fill="currentColor" fill-rule="evenodd" d="M 607.084 94.019 C 517.842 106.480, 452.313 197.342, 471.555 281.942 L 473.162 289.006 626.767 288.753 L 780.373 288.500 782.319 281.500 C 785.142 271.345, 785.336 237.323, 782.641 225 C 768.253 159.212, 719.833 109.107, 657.970 95.992 C 646.208 93.498, 618.506 92.424, 607.084 94.019 M 528.635 225.073 C 524.362 228.433, 525.149 231.336, 532.250 238.418 C 550.355 256.472, 577.121 257.284, 595.957 240.349 C 604.093 233.034, 605.466 229.375, 601.545 225.455 C 598.008 221.918, 596.693 222.308, 589.451 229.046 C 573.839 243.570, 555.489 243.355, 539.879 228.466 C 533.518 222.399, 532.446 222.075, 528.635 225.073 M 654.223 224.557 C 644.894 231.091, 664.563 249.244, 683.948 251.992 C 696.759 253.808, 709.669 250.225, 719.456 242.138 C 728.478 234.683, 730.986 228.986, 727 225 C 723.848 221.848, 721.452 222.592, 715.460 228.584 C 700.494 243.550, 681.836 243.573, 665.212 228.646 C 658.395 222.524, 657.565 222.216, 654.223 224.557 M 330.511 306.601 C 325.180 308.552, 319.415 314.356, 317.258 319.945 C 315.624 324.178, 315.500 331.316, 315.500 421 L 315.500 517.500 324.068 518.154 C 362.708 521.101, 388.243 549.916, 375.320 575.989 L 372.167 582.352 374.553 585.481 C 383.699 597.471, 384.047 614.609, 375.400 627.131 L 372.893 630.762 375.812 635.365 C 387.718 654.138, 378.350 678.884, 355 690.339 C 347.145 694.192, 333.520 697.569, 321.750 698.580 L 315 699.159 315 822.530 C 315 958.483, 314.758 953.172, 321.281 960.582 C 329.491 969.909, 294.808 968.954, 626 968.972 C 816.103 968.983, 919.748 968.642, 922.065 967.998 C 926.754 966.696, 933.515 960.821, 936.284 955.643 L 938.500 951.500 938.500 825 L 938.500 698.500 929 697.861 C 887.288 695.056, 861.055 663.879, 877.470 636.619 L 880.854 631 877.475 625.388 C 869.910 612.826, 871.192 592.471, 880.053 584.452 C 881.812 582.860, 881.762 582.575, 878.690 576.711 C 865.170 550.907, 891.003 521.036, 929.183 518.326 L 938 517.701 937.990 420.600 L 937.980 323.500 935.623 318.500 C 932.813 312.542, 930.048 309.826, 924 307.084 C 917.998 304.363, 337.916 303.891, 330.511 306.601 M 408.500 432.490 C 392.547 438.085, 391.122 461.404, 406.206 470.041 L 410.500 472.500 627 472.500 L 843.500 472.500 847.794 470.041 C 863.455 461.073, 861.193 437.861, 844.101 432.138 C 838.542 430.277, 413.833 430.621, 408.500 432.490 M 288.388 532.978 C 261.476 536.810, 242.336 554.843, 236.354 582 C 233.778 593.695, 234.046 626.895, 236.799 637.118 C 243.050 660.332, 258.029 675.796, 280 681.719 C 288.632 684.046, 321.774 684.010, 332.740 681.662 C 358.312 676.187, 373.751 655.677, 361.266 643.766 C 356.582 639.298, 354.403 639, 326.389 639 L 299.909 639 297.455 636.545 C 294.456 633.547, 294.351 631.095, 297.073 627.635 L 299.145 625 324.423 625 C 350.417 625, 353.776 624.592, 359.273 620.763 C 368.943 614.027, 367.783 597.623, 357.160 590.887 L 352.608 588 327.255 588 C 296.643 588, 293.444 587.047, 295.575 578.559 C 296.774 573.780, 298.513 573.500, 327.044 573.500 C 350.719 573.500, 353.879 573.309, 356.280 571.736 C 371.717 561.622, 355.598 538.945, 329.500 534.060 C 321.490 532.561, 296.025 531.891, 288.388 532.978 M 931.500 533.026 C 905.266 535.992, 885.944 552.543, 892.525 566.412 C 895.635 572.965, 897.218 573.289, 927 573.475 C 955.365 573.652, 957.458 573.992, 958.615 578.603 C 960.695 586.889, 956.945 588, 926.895 588 C 903.812 588, 901.620 588.153, 897.961 590.020 C 886.573 595.830, 884.698 613.674, 894.727 620.802 C 899.802 624.409, 904.704 624.989, 930.177 624.994 L 954.855 625 956.927 627.635 C 959.649 631.095, 959.544 633.547, 956.545 636.545 L 954.091 639 927.513 639 C 898.337 639, 896.441 639.310, 891.788 644.840 C 882.570 655.795, 892.821 672.101, 913.686 679.675 C 925.979 684.137, 961.363 685.255, 974.768 681.606 C 1002.505 674.054, 1017.733 652.194, 1019.513 617.373 C 1022.724 554.574, 992.987 526.075, 931.500 533.026 M 422.637 554.465 C 406.352 560.270, 404.334 583.415, 419.361 592.034 L 424.500 594.981 626.500 594.969 C 852.152 594.955, 832.505 595.583, 839.517 588.153 C 849.712 577.352, 844.467 558.001, 830.277 554.060 C 823.958 552.305, 427.592 552.699, 422.637 554.465 M 423.010 683.316 C 405.265 688.966, 404.735 715.144, 422.218 722.447 C 428.432 725.043, 698.779 724.738, 704.523 722.128 C 722.034 714.174, 720.352 688.092, 702 682.985 C 696.812 681.541, 427.580 681.860, 423.010 683.316 M 431.574 988.243 C 431.270 990.584, 430.147 1006.545, 429.076 1023.712 C 426.451 1065.818, 426.501 1065.731, 404.174 1067.190 C 350.234 1070.714, 322.094 1094.641, 318.541 1140 C 317.940 1147.672, 318.101 1148.936, 320.188 1152.977 C 324.962 1162.221, 315.015 1161.463, 435.500 1161.773 C 507.636 1161.960, 543.097 1161.707, 546.500 1160.983 C 553.285 1159.539, 558.464 1155.722, 561.215 1150.138 L 563.500 1145.500 563.500 1065 L 563.500 984.500 497.812 984.243 L 432.125 983.986 431.574 988.243 M 691 1065.040 C 691 1154.463, 690.680 1149.751, 697.153 1155.633 C 704.086 1161.933, 695.343 1161.500, 815.500 1161.500 C 939.446 1161.500, 929.023 1162.251, 933.812 1152.977 C 937.990 1144.888, 934.113 1120.517, 926.296 1105.729 C 914.641 1083.680, 886.612 1069.260, 851.917 1067.465 C 837.272 1066.707, 836.726 1066.576, 832.422 1062.797 C 827.157 1058.175, 826.958 1057.194, 824.950 1026 C 823.942 1010.325, 822.819 994.462, 822.457 990.750 L 821.797 984 756.399 984 L 691 984 691 1065.040"/>
+  </svg>
+  <p class="loud">I kept filling out the same job application with a different logo at the top. So I built Form.</p>
+  <div><p>It was always my name, my résumé, my start date, and then “Why do you want to work here?” in slightly different words. Ten companies meant typing nearly the same page ten times.</p>
+  <p>I wanted to answer each question once. Now my agent finds the jobs, Form fills them out, and I spend that time getting ready for the interviews.</p></div>
+</section>
+
+<section class="start" id="start" aria-labelledby="setup">
   <div>
-    <h1><span role="button" tabindex="0" data-go="ask">Tell your agent what kind of jobs you want.</span> <span role="button" tabindex="0" data-go="0">Form opens each application,</span> <span role="button" tabindex="0" data-go="1">fills it out,</span> <span role="button" tabindex="0" data-go="2">attaches your résumé</span> <span role="button" tabindex="0" data-go="3">and sends it.</span> <span role="button" tabindex="0" data-go="4">You sit down.</span></h1>
-    <form class="wish"><input id="wish" aria-label="What kind of jobs do you want?" value="Marketing internships in Chicago" maxlength="60" autocomplete="off"><button>Try it</button></form>
-  </div>
-  <div class="demo">
-    <div aria-hidden="true"><div class="behind"></div><div class="behind"></div>
-    <div class="sheet">
-      <p class="job"></p><p class="at"></p>
-      <div class="pair"><div><span class="q">First name</span><div class="a" data-a="Ada"></div></div><div><span class="q">Phone</span><div class="a" data-a="312 555 0142"></div></div></div>
-      <div class="pair"><div><span class="q">Can you work in the US?</span><div class="a" data-a="Yes"></div></div><div><span class="q">Need a visa sponsor?</span><div class="a" data-a="No"></div></div></div>
-      <span class="q">Why do you want to work here?</span><div class="a tall" data-why></div>
-      <span class="q">Résumé</span><div class="a" data-cv></div>
-      <div class="press">Submit application</div>
-      <div class="sent"><b></b><p></p></div>
-    </div></div>
-    <div class="foot"><span>A made-up example</span><button type="button" id="pause">Pause</button></div>
-  </div>
-</section>
-
-<section id="run" class="band">
-  <h2>One message, then this, job after job</h2>
-  <ol>
-    <li><strong>Find a job</strong><div class="bit" aria-hidden="true"><span>Marketing intern, Fernhill</span><span>Brand intern, Tidewater</span><span class="no">Social intern, Marble & Co</span></div><p>Your agent looks on employers’ own career sites for jobs that fit you, and skips any it already applied to.</p></li>
-    <li><strong>Open it</strong><div class="bit tabs" aria-hidden="true"><span>Apply at Fernhill</span><span>Your tab</span><span>Your tab</span></div><p>Form opens the application in your own Chrome. If the site needs an account, Form makes one or signs in.</p></li>
-    <li><strong>Autofill it</strong><div class="bit" aria-hidden="true"><span class="in">Ada Lovelace</span><span class="in">ada@example.com</span><span class="in">Yes, I can work in the US</span></div><p>Form reads every question and fills in the ones it knows, all at once. Then it checks that each answer stuck.</p></li>
-    <li><strong>Write the rest</strong><div class="bit" aria-hidden="true"><span class="in caret">I ran our student paper’s newsletter, and I’d like to do that for a brand I already read</span></div><p>Your agent answers what’s left, such as “Why do you want to work here?” Form remembers the ones your saved answers settle.</p></li>
-    <li><strong>Send it</strong><div class="bit" aria-hidden="true"><span class="btn">Submit application</span><span>Thank you for applying.</span></div><p>Form attaches your résumé, sends the application and looks for the site’s confirmation.</p></li>
-    <li><strong>Log it</strong><div class="bit" aria-hidden="true"><span class="split">Fernhill<span class="ok">Submitted</span></span><span class="split">Tidewater<span class="ok">Started</span></span></div><p>Your agent notes how it went and starts the next one. If a job needs you, it’s set aside so the others keep moving.</p></li>
-  </ol>
-</section>
-
-<section id="once" class="band">
-  <h2>Tell Form once, not every time</h2>
-  <div class="once">
-    <div class="you"><p>Do you need a visa sponsor?</p>
-      <div class="pick" role="group" aria-label="Do you need a visa sponsor?"><button type="button" data-v="No" aria-pressed="true">No</button><button type="button" data-v="Yes" aria-pressed="false">Yes</button></div>
-      <small>Change your answer here, and it changes everywhere.</small></div>
-    <div class="asks" aria-live="polite">
-      <p>Will you now or in the future require sponsorship? <b></b></p>
-      <p>Do you need us to sponsor a work visa? <b></b></p>
-      <p>Can you work here without a sponsor? <b data-flip></b></p>
-      <p>Is immigration support required for this role? <b></b></p>
-      <p>I don’t need visa sponsorship. <b data-flip></b></p>
+    <div class="ways" role="group" aria-label="How to set up Form"><button type="button" aria-pressed="true">Use one message</button><button type="button" aria-pressed="false">Do it myself</button></div>
+    <div class="both">
+      <div><h2 id="setup">Set it up with one message</h2>
+        <p class="lead">Send this to your agent. It does the installing.</p>
+        <button type="button" class="copy" data-copy="Install Form for me: https://github.com/liammmcauliffe/form"><b>Install Form for me: <u>https://github.com/<wbr>liammmcauliffe/form</u></b><span>Copy</span></button>
+        <p class="needs">You need macOS, Linux (preview), or Windows (preview), regular desktop Google Chrome, and an agent that can run commands on your computer. Linux and Windows previews also need Node 20+ and npm on PATH; Linux needs <code>secret-tool</code> with an unlocked Secret Service keyring.</p></div>
+      <div inert><h2>Set it up yourself</h2>
+        <div class="systems" role="group" aria-label="Your computer"><button type="button" data-os="macos" aria-pressed="true">macOS</button><button type="button" data-os="linux" aria-pressed="false">Linux (preview)</button><button type="button" data-os="windows" aria-pressed="false">Windows (preview)</button></div>
+        <ol>
+          <li><span id="install-label">Pick your agent, then run this in Terminal.</span><button type="button" class="copy" id="install-command" data-copy="curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt"><code id="install-code">curl -fsSL https://raw.githubusercontent.com/<wbr>liammmcauliffe/form/main/install.sh | sh -s -- --agent <b>chatgpt</b></code><span>Copy</span></button>
+            <div class="whose" role="group" aria-label="Your agent"><button type="button" data-agent="chatgpt" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#openai"/></svg>ChatGPT / Codex</button><button type="button" data-agent="claude" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#claude"/></svg>Claude Code</button><button type="button" data-agent="cursor" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#cursor"/></svg>Cursor</button><button type="button" data-agent="gemini" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#gemini"/></svg>Gemini</button><button type="button" data-agent="other" aria-pressed="false">Other</button></div></li>
+          <li><span>Run <code id="extension-command">~/Form/form extension</code> and follow its three steps.</span></li>
+          <li><span>Quit your agent, open it again, and send “Set up Form”.</span></li>
+        </ol>
+        <p class="needs" id="os-needs">Use <code>~/Form/form</code> for setup, extension, check and uninstall. Requires regular desktop Google Chrome. Passwords stay in macOS Keychain, and Form bundles Node 20+ if it isn’t installed.</p></div>
     </div>
   </div>
-  <dl>
-    <div><dt>Facts about you</dt><dd>Give Form your work rights, visa, pay, background and demographics once, and it fills them in from then on. It never guesses one you haven’t given.</dd></div>
-    <div><dt>Sending</dt><dd>Form sends each application as soon as it’s finished. If you’d rather look them over first, there’s one switch to turn that off.</dd></div>
-    <div><dt>CAPTCHAs</dt><dd>These are still yours to solve. Form keeps the tab open, lets you know and carries on with the other jobs.</dd></div>
-    <div><dt>Where your answers live</dt><dd>They’re saved on your Mac, and passwords go in its Keychain. Your agent’s provider sees the answers your agent reads, but Form never shows it your passwords.</dd></div>
-    <div><dt>Unusual sites</dt><dd>Form is tested on copies of Greenhouse, Lever and Ashby forms. Others, such as Workday, often work but can still trip it up.</dd></div>
-    <div><dt>Employers’ rules</dt><dd>Some don’t allow automated applications. That’s worth checking before you apply.</dd></div>
-  </dl>
-</section>
-
-<section id="start" class="band">
-  <h2>Set it up once</h2>
-  <p class="lead">Install Form, then send your agent three words. It asks a few questions, saves your answers in Form, and you’re done.</p>
-  <div class="setup">
-    <div>
-      <ol>
-        <li><span>In Terminal, go to the Form folder and run <code>npm run setup</code>.</span></li>
-        <li><span>Follow its steps to add Form to Chrome, then quit ChatGPT and open it again.</span></li>
-        <li><span>Send this message:</span></li>
-      </ol>
-      <button type="button" class="copy" id="copy"><b>Set up Form</b><span aria-live="polite">Copy</span></button>
-      <p class="needs">Form works with the ChatGPT desktop app today. You also need a Mac, Chrome, and Node 20 or later.</p>
-    </div>
-    <div class="chat" role="group" aria-label="An example of the setup conversation">
-      <p class="me">Set up Form</p>
-      <p>Sure. Attach your résumé and I’ll start from that.</p>
-      <p class="me">Ada Lovelace.pdf</p>
-      <p>Got your name, email, phone and links. Next: which countries can you work in, and do you need a visa sponsor?</p>
-      <p class="me">US, no sponsor</p>
-      <p>Saved. Form will answer that from now on. When could you start?</p>
-    </div>
+  <div class="chat" role="group" aria-label="An example of installing and setting up Form">
+    <svg class="mascot typing" viewBox="176 191 860 915" width="860" height="915" style="color:var(--blue)" aria-hidden="true" focusable="false">
+      <path d="M 686.675 193.985 C 622.220 202.149, 569.825 243.092, 547.321 302.880 C 534.642 336.564, 536.118 381.163, 552.132 448.230 C 557.814 472.026, 559.311 472.437, 589.829 458.593 C 596.610 455.517, 602.703 453, 603.370 453 C 604.036 453, 609.705 460.538, 615.966 469.750 C 646.367 514.477, 651.974 519.298, 670.004 516.206 C 697.025 511.572, 752.564 484.677, 784.469 460.776 C 849.045 412.398, 867.949 344.531, 836.069 275.527 C 810.589 220.377, 748.004 186.217, 686.675 193.985  M 687.248 344.663 C 686.559 344.941, 684.309 347.711, 682.248 350.819 C 661.469 382.153, 624.922 386.288, 597.847 360.369 C 590.553 353.386, 586.076 352.048, 582.655 355.829 C 578.846 360.038, 580.367 363.885, 589.250 372.499 C 619.945 402.267, 668.110 397.248, 693.090 361.678 C 701.111 350.256, 697.738 340.432, 687.248 344.663  M 831.500 453.405 C 810.206 458.274, 783.895 474.690, 767.915 493.075 C 741.368 523.618, 730.425 549.474, 705.520 640.500 C 695.317 677.792, 692.079 683.870, 679.301 689.720 C 658.306 699.331, 623.860 696.660, 567 681.010 C 522.923 668.878, 487.771 679.520, 466.609 711.401 C 451.059 734.829, 445.721 771.678, 456.920 778.294 C 464.915 783.016, 471.137 778.739, 472.940 767.281 C 474.567 756.946, 479.297 742.919, 483.474 736.042 C 492.834 720.635, 508.723 711.235, 514.127 717.909 C 517.214 721.721, 516.385 723.740, 508.410 731.815 C 497.256 743.109, 491.268 756.510, 489.459 774.227 C 488.250 786.069, 488.182 786, 500.974 786 L 511.909 786 512.552 782.250 C 514.018 773.705, 516.155 765.444, 517.896 761.596 C 524.634 746.705, 538.218 738.376, 543.927 745.635 C 546.770 749.249, 546.619 749.974, 541.628 756.651 C 534.258 766.511, 529.975 777.779, 531.415 783.518 L 532.038 786 556.077 786 C 585.982 786, 589.568 786.564, 614.391 795.168 C 690.292 821.475, 747.546 816.605, 784.236 780.723 C 809.121 756.385, 826.653 718.098, 853.023 630.500 C 859.028 610.555, 861.502 607.226, 869.226 608.703 C 878.040 610.388, 878.864 615.747, 873.498 636.500 C 853.092 715.418, 830.367 766.313, 802.204 796.166 C 767.725 832.717, 711.851 844.517, 642.138 829.973 C 631.112 827.673, 631.852 827.398, 629.157 834.790 C 625.151 845.777, 617.093 853.577, 605.122 858.056 C 596.986 861.100, 579.300 861.954, 523.872 861.979 C 482.089 861.997, 476.087 862.190, 474.958 863.550 C 472.977 865.937, 474.979 867.291, 489 873.047 C 522.645 886.860, 569.815 909.770, 603 928.416 C 621.485 938.802, 619.739 938.775, 637.500 928.944 C 686.770 901.670, 777.757 860.420, 827.184 842.948 C 879.860 824.329, 928.874 821.183, 967.133 833.966 C 985.264 840.024, 997.196 846.710, 1011.692 858.935 C 1020.673 866.508, 1020.367 866.554, 1022.842 857.250 C 1038.518 798.310, 1035.426 736.462, 1012.864 657.656 C 980.031 542.976, 931.137 473.035, 871.500 455.438 C 860.429 452.171, 841.174 451.193, 831.500 453.405  M 703.250 531.771 C 701.188 533.845, 693.426 542.282, 686.002 550.521 C 624.307 618.988, 591.635 635.736, 535.500 627.670 C 529.450 626.801, 516.850 624.973, 507.500 623.610 C 455.834 616.073, 424.908 618.195, 392.111 631.528 C 354.607 646.774, 330.050 682.461, 330.006 721.782 C 329.985 740.125, 349.045 744.795, 351.402 727.025 C 354.913 700.557, 374.470 672.129, 389.461 671.704 C 399.204 671.428, 399.457 678.639, 390.020 687.621 C 376.450 700.535, 368.653 718.927, 367.755 740.143 C 367.415 748.178, 368.564 749, 380.153 749 L 388.923 749 389.844 745.250 C 390.350 743.188, 391.502 738.351, 392.404 734.503 C 396.671 716.284, 408.595 701, 418.541 701 C 426.582 701, 427.314 707.871, 420.263 717.167 C 413.645 725.891, 410.746 733.499, 410.608 742.500 L 410.500 749.500 421.454 749.500 L 432.408 749.500 434.126 741 C 441.744 703.314, 466.532 673.043, 499.563 661.091 C 524.601 652.031, 546.099 652.687, 590.029 663.851 C 619.233 671.273, 632.612 673.297, 649 672.771 C 672.298 672.024, 673.483 670.970, 680.877 644.401 C 697.286 585.448, 704.529 561.881, 712.125 542.730 C 716.552 531.568, 716.533 531.676, 714.429 529.571 C 711.648 526.791, 707.365 527.633, 703.250 531.771  M 192.168 534.603 C 183.939 538.704, 178.853 546.756, 178.719 555.893 C 178.650 560.620, 179.860 564.639, 186.424 581.500 C 190.707 592.500, 196.810 608.250, 199.986 616.500 C 212.381 648.694, 255.031 759.083, 267.852 792.151 C 281.099 826.318, 287.217 833.367, 305.891 835.975 C 315.217 837.277, 586.679 837.305, 592.483 836.004 C 611.674 831.703, 613.368 805.897, 594.836 800.183 C 592.656 799.511, 545.314 798.988, 458.180 798.674 C 384.854 798.410, 324.644 797.977, 324.380 797.714 C 324.116 797.450, 322.192 792.794, 320.104 787.367 C 314.111 771.794, 302.348 741.497, 281.329 687.500 C 259.939 632.548, 260.428 633.800, 249.474 606 C 245.248 595.275, 238.019 576.915, 233.409 565.201 C 228.799 553.486, 223.859 542.371, 222.432 540.500 C 216.095 532.191, 202.374 529.518, 192.168 534.603  M 897.500 849.660 C 846.169 855.826, 789.877 877.351, 666.500 937.989 C 648.350 946.909, 625.850 957.693, 616.500 961.954 C 519.920 1005.958, 475.395 1029.059, 461.019 1042.621 C 441.218 1061.301, 444.491 1088.902, 467.804 1099.830 L 473.500 1102.500 666 1102.790 C 879.742 1103.112, 869.011 1103.405, 896.495 1096.483 C 958.534 1080.858, 1010.501 1039.272, 1027.532 991.622 C 1055.593 913.109, 987.566 838.841, 897.500 849.660  M 303.633 851.494 C 264.238 859.657, 233.558 887.794, 224.029 924.500 C 200.067 1016.798, 305.823 1110.868, 425.213 1103.452 L 435.925 1102.786 433.560 1098.118 C 420.773 1072.885, 425.154 1044.964, 444.736 1026.888 C 459.182 1013.553, 502.982 989.855, 563.500 962.632 C 591.869 949.870, 591.456 950.988, 571.845 940.030 C 493.418 896.206, 409.343 861.991, 356.500 852.394 C 344.020 850.127, 312.794 849.596, 303.633 851.494" stroke="none" fill="currentColor" fill-rule="evenodd"/>
+    </svg>
+    <p class="me">Install Form for me</p><p>Done. Quit and reopen me, then send “Set up Form”.</p>
+    <p class="me">Set up Form</p><p>Sure. Send me your résumé and I’ll start from that.</p><p class="me">Ada Lovelace.pdf</p><p>Got your name, email, phone and links. When could you start?</p>
+    <p class="choices" role="group" aria-label="When could you start?"><button type="button" aria-pressed="false">Right away</button><button type="button" aria-pressed="false">In two weeks</button><button type="button" aria-pressed="true">When this term ends</button></p><p>Saved. Form will answer that from now on.</p>
   </div>
 </section>
 </main>
-<footer>
-  <a class="end caret" href="#top" aria-label="Form, back to top">Form</a>
-  <p>Form is a personal project. It isn’t made by OpenAI, Google or any employer.</p>
+<footer class="end">
+  <form><h2 class="sr">Write your first message</h2>
+    <label>Find me <br><input name="job" value="product design" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" aria-label="Kind of job"> <span>jobs.</span></label>
+    <div class="then"><button class="go">Copy message</button><p><a href="#start">Set up Form</a>, then send this to your agent.</p></div>
+  </form>
+  <canvas data-print="end" aria-hidden="true"></canvas>
+  <div class="sign">
+    <div class="name" role="img" aria-label="Form"><pre aria-hidden="true" translate="no"></pre></div>
+  </div>
+  <div class="base"><p>Not affiliated with the companies or agents shown.</p><a href="https://github.com/liammmcauliffe/form">GitHub</a><a href="https://github.com/liammmcauliffe/form/blob/main/PRIVACY.md">Privacy</a></div>
 </footer>
-
+<p class="sr copied" role="status"></p>
 <script>
-{
-const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
-const sheet=$('.sheet'),wish=$('#wish'),clauses=$$('h1 span'),sent=$('.sent'),press=$('.press'),why=$('[data-why]'),cv=$('[data-cv]'),pause=$('#pause');
-const known=$$('[data-a]',sheet),still=matchMedia('(prefers-reduced-motion:reduce)');
-const PLACES=[['Fernhill','I’ve read your field guides since school, and I’d love to help more people find them.'],['Tidewater','My coursework was in this, and your harbor project is the work I want to learn from.'],['Marble & Co','I ran a student team of six, and I like how openly yours shares what it makes.']];
-let turn=0,run=0,paused=false,count=0;
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const stage=$('.stage'),line=$('#line'),cable=$('#cable'),words=$('textPath'),sheet=$('.sheet'),press=$('.stage .press'),send=$('.send'),picks=$('.ask .picks'),box=$('.type'),typed=$('.type span'),pointer=$('.stage>.you'),agentTile=$('.tile.agent'),formTile=$('.tile.form');
+const icon=name=>`<svg class="i ${name}"><use href="#${name}"/></svg>`,cell=k=>$(`[data-k=${k}]`);
+const move=(el,frames,options)=>still?Promise.resolve():el.animate(frames,options).finished;
 
-const job=()=>{
-  const [,kind,,place]=wish.value.trim().match(/^(.*?)(\s+(?:in|near|around)\s+(.+))?$/i)||[];
-  const one=(kind||'Any job').replace(/ies$/i,'y').replace(/([^s])s$/i,'$1').replace(/\s+jobs?$/i,'');
-  return [one.charAt(0).toUpperCase()+one.slice(1),place||'Remote'];
+/* ---- The example at the top ---- */
+
+/* What a form can ask. The résumé comes with your first message. The rest is asked once, when a job needs it. */
+const FACTS={
+  start:{ask:'When can you start?',pick:['June','Right away','September']},
+  visa:{ask:'Need a visa sponsor?',pick:['No','Yes']},
+  cv:{ask:'Résumé',is:'Résumé.pdf'},
+  grad:{ask:'When do you graduate?',pick:['May 2027','December 2027']},
+  office:{ask:'Which office?',pick:['San Francisco','New York','Either']},
+  move:{ask:'Move to San Francisco?',pick:['Yes','No','If it pays well']},
 };
-const light=stage=>{for(const clause of clauses)clause.classList.toggle('on',clause.dataset.go===String(stage))};
-const put=(box,text)=>{box.textContent=text;box.classList.add('done');box.classList.remove('now','caret')};
-const wipe=()=>{
-  for(const box of $$('.a',sheet)){box.textContent='';box.classList.remove('done','now','caret')}
-  cv.textContent='Choose a file';press.classList.remove('now');sent.classList.remove('on');sheet.classList.remove('leave','enter');
-  const [name,at]=job();$('.job').textContent=name;$('.at').textContent=`${PLACES[turn][0]}, ${at}`;
+/* Real openings, checked on each company's own job board on 25 December 2026. The questions are examples. */
+const SETS=[
+  {pick:'Design',want:'design internships',jobs:[
+    {at:'Figma',title:'Product Design Intern',place:'San Francisco or New York',needs:['start','visa','cv'],why:'I learned design by taking apart files strangers shared on Figma. I’d love to build for the next person doing that.'},
+    {at:'Stripe',title:'Product Design Intern',place:'San Francisco, Seattle or New York',needs:['visa','cv','grad'],why:'I set up Stripe for a school fundraiser in one night. I want to make hard things feel that easy.'}]},
+  {pick:'Software',want:'software internships',jobs:[
+    {at:'Notion',title:'Software Engineer Intern',place:'San Francisco, summer 2027',needs:['start','visa','cv'],why:'My whole dorm runs on a Notion page I made. I want to work on the thing people build with.'},
+    {at:'DoorDash',title:'Software Engineer Intern',place:'San Francisco, New York or Seattle',needs:['visa','cv','office'],why:'I delivered for DoorDash one summer and kept a list of what the app got wrong. I’d like to fix it.'}]},
+  {pick:'Product',want:'product internships',jobs:[
+    {at:'Pinterest',title:'Product Manager Intern',place:'San Francisco',pay:'$7,500 to $10,000 a month',needs:['visa','cv','move'],why:'I plan everything on Pinterest first. I’d love to help people go from saving an idea to doing it.'},
+    {at:'Cloudflare',title:'Product Manager Intern',place:'Austin, 2027',needs:['start','cv','grad'],why:'My first website stayed up because of Cloudflare. I want to help the next beginner get online.'}]},
+];
+/* Popular agents. Two from the same company never come one after the other. */
+const AGENTS=['openai','claude','gemini','grokbot','dots','openclaw','duet','muse','cursor'],known={};
+let run=0,kind=0,who=0,geo,inView=true,idle=true,waiting=null,held=false,swapping;
+const away=()=>held||document.hidden||!inView,hush=$('.hush');
+/** Pauses or carries on the example while it plays by itself. */
+const hold=on=>{held=on;hush.classList.toggle('held',on);hush.setAttribute('aria-label',on?'Play the example':'Pause the example')};
+/** The introduction is over: the keys work, and nothing moves unless you press something. */
+const settleDown=()=>{clearInterval(swapping);$('.ask').inert=sheet.inert=false;if(document.activeElement===hush)send.focus();hush.hidden=true;hold(false)};
+hush.onclick=()=>hold(!held);
+
+/** Any agent works, so the agent's icon keeps changing. */
+const swap=()=>{
+  who=(who+1)%AGENTS.length;
+  for(const spot of $$('.tile.agent,h1 .agent')){
+    const old=spot.firstElementChild;spot.insertAdjacentHTML('beforeend',icon(AGENTS[who]));const now=spot.lastElementChild;
+    now.style.gridArea=old.style.gridArea='1/1';
+    const how={duration:420,easing:'cubic-bezier(.3,.9,.3,1)',fill:'forwards'};
+    old.animate([{transform:'none'},{transform:'translateY(-150%)'}],how).finished.then(()=>old.remove());
+    now.animate([{transform:'translateY(150%)'},{transform:'none'}],how);
+  }
 };
-/** Plays the demo from one part of the headline. A newer run, or a pause, takes over. */
-const play=async(from=0,once=false)=>{
-  const me=++run;
-  const wait=async ms=>{
-    for(let left=ms;left>0;left-=50){do{await new Promise(r=>setTimeout(r,50));if(me!==run)throw 0}while(paused&&!once||document.hidden)}
+/* The application the patterns and the big name are written with: question|answer. It fills the big name almost exactly, so if you change it, keep it about this long. */
+const APPLICATION=`Full name*|Ada Lovelace
+Preferred name|Ada
+Email*|ada@example.com
+Phone*|(555) 010-1815
+City*|Chicago, IL
+Résumé*|Ada Lovelace.pdf, attached
+Now type your résumé again, by hand*|Done
+Current title*|Product design student
+Why do you want to work here?*|I like tools that take a boring job and make it disappear. Yours did that for me last year, and I still remember the afternoon I got back.
+Are you authorized to work in the US?*|Yes
+Will you now or in the future require sponsorship?*|No
+How did you hear about us?*|Your careers page
+Earliest start date*|June 1
+Tell us about a time you failed.*|I designed a signup with eleven steps. Nobody finished it. I watched five people try, cut it to three, and learned to watch people first.
+Have you worked here before?*|No
+What makes you unique?*|I draw it, build it, then sit next to someone while they use it.
+Describe yourself in three words.*|Curious, careful, quick
+Tell us about a project you are proud of.*|A bus app for my campus. It shows one thing: when to leave. Four hundred people used it in the first week.
+Are you over 18?*|Yes
+Gender|Prefer not to say
+Reference 1*|Charles B., former manager
+May we contact them?*|Yes
+Cover letter*|Dear hiring team, I have answered these same questions forty times this month, in forty slightly different boxes. I would answer them again for this job. I have used your product every day since school started, and I keep a list of the small things I would fix first. Could I show you?
+Why this company?*|See above, but with more feeling
+Where do you see yourself in five years?*|Still making things people use without thinking about them.
+Anything else we should know?|I wrote every word of this once.
+I certify that the above is true.*|Ada Lovelace
+Date*|Just now`.split('\n').map(l=>l.split('|')),LONG=APPLICATION.flat().join(' ').toUpperCase()+' ';
+/** Prints a pattern in letters, where size(x,y) from 0 to 1 says how dark each spot is. `from` is where in the application to start. With `flood`, the darkest spots fill in. */
+const print=(canvas,paper,ink,size,from=0,flood=false)=>{
+  const w=canvas.offsetWidth,h=canvas.offsetHeight,s=Math.min(devicePixelRatio||1,2),c=canvas.getContext('2d'),step=7.8,em=step/.6,tall=em*.86;
+  canvas.width=w*s;canvas.height=h*s;c.scale(s,s);c.fillStyle=paper;c.fillRect(0,0,w,h);c.font=`800 ${em}px "JetBrains Mono",ui-monospace,Menlo,monospace`;
+  for(let y=0,n=from;y<h;y+=tall)for(let x=0,fresh=true;x<w;x+=step){
+    const dark=Math.min(1,size(x/w,y/h)),color=typeof ink==='string'?ink:ink(x/w,y/h);if(dark<.14){fresh=true;continue}
+    if(fresh&&LONG[n%LONG.length]===' ')n++;fresh=false;
+    const full=flood?Math.max(0,Math.min(1,(dark-.45)/.55)):0;
+    if(full){c.globalAlpha=full;c.fillStyle=color;c.fillRect(x,y,step+.5,tall+.5)}
+    c.globalAlpha=full>.5?1-full:Math.min(1,.3+dark*1.1);c.fillStyle=full>.5?paper:color;c.fillText(LONG[n++%LONG.length],x,y+tall-em*.065);
+  }
+};
+const layout=()=>{
+  const w=stage.offsetWidth,h=stage.offsetHeight,small=innerWidth<=960,half=small?42:52,gap=small?16:20;
+  const y=small?232:h*.475,fx=small?w-66:sheet.offsetLeft+sheet.offsetWidth+34,ax=small?66:Math.max(fx+250,w*.645);
+  const put=(el,x,top)=>{el.style.left=x+'px';el.style.top=top+'px'};
+  const wide=small?Math.min(380,w-28):Math.min(350,(ax-fx)*1.2),cx=small?w/2:ax,texts=$('.texts');
+  put(formTile,fx,y);put(agentTile,ax,y);put($('.ask'),cx,y+half+gap);$('.ask').style.width=wide+'px';
+  const room=small?w-76:Math.min(300,ax-fx-10);put(texts,small?16+room/2:Math.max((fx+ax)/2,w*.42+14+room/2),0);texts.style.height=y-half-14+'px';texts.style.width=room+'px';
+  const dir=small?1:-1;
+  cable.setAttribute('d',`M${ax+dir*half} ${y} C${ax+dir*(half+40)} ${y+30} ${fx-dir*(half+40)} ${y-30} ${fx-dir*half} ${y}`);
+  /* The message leaves the right side of the box, goes round the loop, then backs out of it into the agent. It's all one track, which splits under the loop, so the words are the right way up at both ends. */
+  const right=cx+wide/2,mid=y+half+gap+50,r=small?60:Math.min(88,h*.158),jx=small?w*.55:Math.min(w-28,right+Math.max(40,(w-right)*.42)),jy=small?r+38:Math.max(r+16,y-h*.17);
+  const k=r*.5523,loop=`C${jx} ${jy-k} ${jx-r+k} ${jy-r} ${jx-r} ${jy-r} S${jx-2*r} ${jy-k} ${jx-2*r} ${jy} S${jx-r-k} ${jy+r} ${jx-r} ${jy+r}`,bend=` S${jx} ${jy+k} ${jx} ${jy}`,on=`L${jx} ${jy-400}`;
+  const q=Math.min(jx-right+12,90),leave=small?`M${jx} ${mid} L${jx} ${jy}`:`M${right-14} ${mid} L${jx-q} ${mid} C${jx-q*.45} ${mid} ${jx} ${mid-q*.45} ${jx} ${mid-q} L${jx} ${jy}`;
+  const under=jy+r,off=small?`M${ax} ${y-half+10} L${ax} ${y-half} C${ax} ${(y-half+under)/2} ${ax+(jx-r-ax)*.4} ${under} ${jx-r} ${under}`:`M${ax+10} ${y} L${ax+half} ${y} C${(ax+half+jx-r)/2} ${y} ${(ax+half+jx-r)/2} ${under} ${jx-r} ${under}`;
+  const enter=off+` C${jx-r+k} ${under} ${jx} ${jy+k} ${jx} ${jy}`,long=d=>{line.setAttribute('d',d);return line.getTotalLength()};
+  geo={leave:long(leave),enter:long(enter),cable:cable.getTotalLength()};
+  $('#out').setAttribute('d',leave+loop+bend+on);$('#in').setAttribute('d',enter+loop+bend+on);line.setAttribute('d',leave+loop+bend+off);
+  /* The stripes are written in faint letters, with a brighter wave of them along the bottom. */
+  const wave=(quiet,loud,from,wide)=>(x,y)=>{const X=from+x*wide,top=.84+.05*Math.sin(X*19)+.025*Math.sin(X*47);return y>top+.05*Math.sin(x*911+y*577)?loud:quiet};
+  print($('.print.a'),'#1b35ff',wave('#1023b8','#a9b6ff',0,.25),()=>.4);
+  print($('.print.b'),'#ff6a4d',wave('#ff917a','#fff0eb',.25,.17),()=>.4,640);
+};
+/** Puts a message on the path, and says how long it is. */
+const load=parts=>{
+  words.replaceChildren();const copy=document.createElementNS('http://www.w3.org/2000/svg','text');copy.style.visibility='hidden';
+  for(const [says,key] of parts){const span=document.createElementNS('http://www.w3.org/2000/svg','tspan');span.textContent=says;if(key)span.setAttribute('class','key');words.append(span);copy.append(span.cloneNode(true))}
+  /* Letters off the end of a path may measure as nothing, so measure a copy on a straight line. */
+  $('.wire').append(copy);const length=copy.getComputedTextLength();copy.remove();return length;
+};
+/** One of them sends the other a text, and the older ones move up. Without words, it shows them typing. */
+const text=(from,says)=>{
+  const list=$('.texts div');list.querySelector('.dots')?.remove();
+  const p=document.createElement('p');p.className=from;if(says)p.textContent=says;else{p.classList.add('dots');p.innerHTML='<i></i><i></i><i></i>'}
+  if(list.lastChild?.classList.contains(from))p.classList.add('again');list.append(p);
+  while(list.children.length>9)list.firstChild.remove();
+  move(list,[{transform:`translateY(${p.offsetHeight+(p.classList.contains('again')?2:9)}px)`},{transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.9,.25,1)'});
+  move(p,[{opacity:0,scale:.9},{opacity:1,scale:1}],{duration:200,easing:'ease-out'});
+};
+const enable=(button,on)=>{button.setAttribute('aria-disabled',!on);button.classList.toggle('ready',on)};
+const put=(k,value,kept)=>{const c=cell(k);if(!c)return;c.textContent=value;c.classList.remove('asked');c.classList.add('in');c.classList.toggle('kept',!!kept)};
+/** A blank application for this job. */
+const blank=job=>{
+  $('.grid').innerHTML=[['name','Full name'],...job.needs.map(k=>[k,FACTS[k].ask])].map(([k,ask])=>`<div><span>${ask}</span><div class="box" data-k="${k}"></div></div>`).join('')+`<div class="wide"><span>Why ${job.at}?</span><div class="box why" data-k="why"></div></div>`;
+  $('.job').classList.add('none');$('.tab span').textContent='New tab';press.textContent='Submit application';press.classList.remove('sent');enable(press,false);
+};
+const opened=job=>{
+  $('.job').classList.remove('none');$('.job .at').innerHTML=icon(job.at.toLowerCase());$('.job b').textContent=job.title;$('.job small').innerHTML=`${job.at}, ${job.place}${job.pay?`<br><mark>${job.pay}</mark>`:''}`;$('.tab span').textContent=`${job.title} at ${job.at}`;
+};
+/** Shows a row of keys to press, and calls back with the one that was pressed. */
+const keys=(names,on,pressed=-1)=>{
+  const had=picks.contains(document.activeElement);
+  picks.replaceChildren(...names.map((name,i)=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.setAttribute('aria-pressed',i===pressed);b.onclick=()=>on(i);return b}));
+  if(had)picks.children[Math.max(0,pressed)].focus();
+};
+const jobKeys=()=>keys(SETS.map(s=>s.pick),i=>play(i,true),kind);
+/** Carries an answer along the cable from the agent to Form. */
+const carry=async says=>{
+  if(still)return;
+  const chip=document.createElement('div');chip.className='fly';chip.textContent=says;stage.append(chip);
+  const w=chip.offsetWidth/2,h=chip.offsetHeight/2,frames=[];
+  for(let i=0;i<=12;i++){const p=cable.getPointAtLength(geo.cable*i/12);frames.push({transform:`translate(${p.x-w}px,${p.y-h}px) scale(${i%12?1:.5})`,opacity:i%12?1:.2})}
+  agentTile.animate([{scale:1},{scale:1.06},{scale:1}],{duration:260});
+  await chip.animate(frames,{duration:620,easing:'ease-in-out'}).finished;chip.remove();
+  formTile.animate([{scale:1},{scale:1.08},{scale:1}],{duration:280});
+};
+/** Goes through one kind of job. By hand, it waits for you to press things. Otherwise the pointer named You does it. */
+const play=async(which,byHand)=>{
+  const me=++run,ok=()=>{if(me!==run)throw 0};
+  let corrected=false;
+  const wait=async ms=>{ok();if(still)return;for(let left=ms;left>0;){const from=performance.now();await new Promise(r=>setTimeout(r,away()?200:Math.min(left,50)));ok();if(!away())left-=performance.now()-from}};
+  const tell=says=>{if(byHand)$('.stage [role=status]').textContent=says};
+  const bunk=async el=>{el.classList.add('down');await wait(150);el.classList.remove('down');await wait(130)};
+  const point=async el=>{
+    const a=stage.getBoundingClientRect(),b=el.getBoundingClientRect();
+    if(!pointer.classList.contains('on')){pointer.style.transition='none';pointer.style.transform=`translate(${b.left-a.left+b.width*.6+50}px,${a.height+20}px)`;pointer.offsetWidth;pointer.style.transition=''}
+    pointer.style.transform=`translate(${b.left-a.left+b.width*.6}px,${b.top-a.top+b.height*.55}px)`;pointer.classList.add('on');pointer.classList.toggle('left',b.right>a.right-60);await wait(620);await bunk(el);
   };
-  const filled=()=>{for(const box of known)put(box,box.dataset.a);put(why,PLACES[turn][1])};
-  try{for(;;from=0){
-    wipe();light(from);
-    if(from===0){void sheet.offsetWidth;sheet.classList.add('enter');await wait(1100)}
-    if(from<=1){light(1);
-      for(const box of known){box.classList.add('now');await wait(170);put(box,box.dataset.a)}
-      why.classList.add('done','now','caret');
-      for(let i=0;i<PLACES[turn][1].length;i+=3){why.textContent=PLACES[turn][1].slice(0,i+3);await wait(50)}
-      put(why,PLACES[turn][1]);await wait(450);
-    }else filled();
-    if(from<=2){light(2);cv.classList.add('now');await wait(600);put(cv,'Ada Lovelace.pdf');await wait(800)}else put(cv,'Ada Lovelace.pdf');
-    if(from<=3){light(3);press.classList.add('now');await wait(550)}
-    count++;$('b',sent).textContent=count;$('p',sent).textContent=count===1?'application sent. On to the next one.':'applications sent. On to the next one.';
-    sent.classList.add('on');await wait(from<=3?750:0);
-    light(4);await wait(2300);
-    if(once&&paused)return;
-    turn=(turn+1)%PLACES.length;sheet.classList.add('leave');await wait(400);
-  }}catch(stop){if(stop!==0)throw stop}
+  /** Waits for a button to be pressed: by you, or by itself after a while. */
+  const pressed=async(button,after)=>{
+    enable(button,true);const click=new Promise(yes=>waiting={button,yes});
+    await(after?Promise.race([click,after()]):click);waiting=null;ok();enable(button,false);
+  };
+  const type=async parts=>{
+    const says=parts.map(p=>p[0]).join('');box.classList.add('on');
+    for(let i=still?says.length:1;i<=says.length;i++){typed.textContent=says.slice(0,i);await wait(19)}
+    typed.textContent=says;tell(`“${says}” is in the box. Press Send message.`);await wait(200);return says;
+  };
+  /** Sends what you typed: out of the box, round the loop, then back into the agent. An answer you picked sends itself. */
+  const deliver=async(parts,quick)=>{
+    const says=await type(parts);if(quick){send.classList.add('ready');await bunk(send);send.classList.remove('ready')}else await pressed(send,byHand?null:()=>point(send));
+    pointer.classList.remove('on');box.classList.remove('on');
+    if(still){typed.textContent='';return}
+    /* All of it leaves the box at once: off the right side, or over the top on phones, where the loop is above. */
+    const gone=typed.animate([{transform:'none'},{transform:innerWidth>960?`translateX(${box.offsetWidth}px)`:'translateY(-90px)'}],{duration:240,easing:'cubic-bezier(.55,0,.9,.5)',fill:'forwards'});
+    await wait(190);const length=load(parts);stage.classList.add('sending');setTimeout(()=>{typed.textContent='';gone.cancel()},70);
+    const slide=async(path,from,to,ease)=>{
+      const ms=300+Math.abs(to-from)*.8;words.setAttribute('href',path);
+      for(let done=0,last=performance.now();done<ms;){
+        words.setAttribute('startOffset',from+(to-from)*ease(done/ms));
+        const now=await new Promise(requestAnimationFrame);ok();if(!away())done+=Math.min(now-last,50);last=now;
+      }
+    };
+    await slide('#out',-length,geo.leave+4,x=>1-(1-x)**2);await slide('#in',geo.enter+4,-length,x=>x*x);
+    words.replaceChildren();stage.classList.remove('sending');
+  };
+  /** The agent asks you something the form needs, and Form saves what you say. */
+  const askYou=async(job,k)=>{
+    const {ask,pick}=FACTS[k];cell(k).classList.add('asked');text('form',ask);await wait(450);text('agent','I’ll ask');await wait(250);
+    typed.dataset.ask=ask;tell(`${job.at} asks: ${ask} Pick an answer.`);
+    const chosen=await new Promise((yes,no)=>{
+      const choose=i=>{[...picks.children].forEach((b,n)=>b.setAttribute('aria-pressed',n===i));yes(i)};
+      keys(pick,choose);if(!byHand)wait(350).then(()=>point(picks.children[0])).then(()=>choose(0)).catch(no);
+    });ok();
+    [...picks.children].forEach(b=>b.onclick=null);
+    await deliver([[pick[chosen],k]],true);ok();typed.dataset.ask='Message your agent';
+    text('agent',pick[chosen]);await carry(pick[chosen]);ok();
+    let answer=pick[chosen];
+    if(answer==='If it pays well'){
+      const pay=$('.job mark');await wait(350);text('form');await wait(500);pay.classList.add('look');await wait(500);text('form',`It pays ${job.pay}`);
+      await wait(900);answer='Yes';text('agent','That’s good. Say yes');await carry(answer);ok();pay.classList.remove('look');
+    }
+    known[k]=answer;put(k,answer);text('form','Got it, saved');
+  };
+  const correctStart=async()=>{
+    await wait(500);
+    await deliver([['Sorry, actually I can start in September']],true);ok();
+    for(const b of picks.children)b.setAttribute('aria-pressed',b.textContent==='September'?'true':'false');
+    text('agent','I’ll change your start date to September.');await wait(260);ok();
+    await carry('September');ok();
+    known.start='September';put('start','September');cell('start').classList.add('asked');
+    text('form','Updated to September');await wait(550);ok();cell('start').classList.remove('asked');
+  };
+  kind=which;idle=false;waiting=null;$$('.fly').forEach(f=>f.remove());$$('.down').forEach(e=>e.classList.remove('down'));
+  stage.classList.remove('sending');sheet.classList.remove('leave');words.replaceChildren();typed.textContent='';typed.dataset.ask='Message your agent';enable(send,false);
+  if(byHand){pointer.classList.remove('on');settleDown()}
+  try{
+    const set=SETS[which],first=set.jobs[0],again='cv' in known;
+    if(byHand){picks.querySelectorAll('button').length===SETS.length&&picks.children[0].textContent===SETS[0].pick?[...picks.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===which)):jobKeys()}
+    else{keys(SETS.map(s=>s.pick),i=>play(i,true));await wait(500);await point(picks.children[which]);picks.children[which].setAttribute('aria-pressed',true)}
+    blank(first);
+    await deliver([[again?'now find me ':'find me '],[set.want,'job'],...again?[]:[[', '],['résumé attached','cv']]]);
+    for(const job of set.jobs){
+      if(job!==first){
+        sheet.classList.add('leave');await wait(300);blank(job);sheet.classList.remove('leave');
+        move(sheet,[{transform:'translateY(40px) scale(.98)',opacity:0},{transform:'none',opacity:1}],{duration:400,easing:'cubic-bezier(.2,.9,.25,1)'});
+      }
+      if(!still){text('agent');await wait(job===first?900:500)}
+      text('agent',job===first?`Fill out ${job.at}’s application`:`Next is ${job.at}`);await carry(job.at);ok();opened(job);
+      /* What it has goes in right away. Then it asks for the rest. */
+      const old=again||job!==first,had=job.needs.filter(k=>k in known);known.cv=FACTS.cv.is;
+      const have=['name',...job.needs.filter(k=>k in known)],missing=job.needs.filter(k=>!(k in known));
+      text('form',old?missing.length?`I already know ${have.length} of these`:'I know all of this':'On it');await wait(250);
+      for(const k of have){put(k,k==='name'?'Ada Lovelace':known[k],old&&(k==='name'||had.includes(k)));await wait(150)}
+      for(const k of missing){
+        await wait(250);await askYou(job,k);
+        if(!byHand&&!corrected&&set.pick==='Design'&&job===first&&k==='start'&&known.start==='June'){corrected=true;await correctStart()}
+      }
+      if(missing.length)jobKeys();
+      await wait(500);text('form',`They’re asking “Why ${job.at}?”`);await wait(550);text('agent','Writing that now');await wait(300);
+      cell('why').classList.add('in');for(let i=0;i<=job.why.length&&!still;i+=2){cell('why').textContent=job.why.slice(0,i);await wait(22)}
+      put('why',job.why);tell(`${job.at}’s application is filled out.${still?' Press Submit application.':''}`);
+      await pressed(press,still?null:async()=>{await wait(byHand?3200:900);await bunk(press)});
+      press.textContent='Sent';press.classList.add('sent');text('form','Sent');tell(`Sent to ${job.at}.`);await wait(1300);
+    }
+    text('agent','All done. What’s next?');tell('All done. Pick another kind of job.');idle=true;enable(send,true);send.classList.remove('ready');settleDown();
+    if(!byHand)[...picks.children].forEach((b,i)=>move(b,[{transform:'none'},{transform:'translateY(-7px)',offset:.4},{transform:'none'}],{duration:420,delay:200+i*90,easing:'ease-out'}));
+  }catch(stop){if(stop!==0)throw stop}
 };
-/** Without motion, each part of the headline shows how the application looks by then. */
-const show=stage=>{
-  run++;wipe();light(stage);
-  if(stage>=1){for(const box of known)put(box,box.dataset.a);put(why,PLACES[turn][1])}
-  if(stage>=2)put(cv,'Ada Lovelace.pdf');
-  if(stage>=4){$('b',sent).textContent=1;$('p',sent).textContent='application sent. On to the next one.';sent.classList.add('on')}
-};
-const go=stage=>still.matches?show(stage):play(stage,true);
-for(const clause of clauses){
-  const act=()=>{if(clause.dataset.go==='ask'){light('ask');wish.focus();wish.select()}else go(+clause.dataset.go)};
-  clause.onclick=act;clause.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();act()}};
-}
-$('.wish').onsubmit=event=>{event.preventDefault();turn=(turn+1)%PLACES.length;count=0;if(innerWidth<900)$('.demo').scrollIntoView({block:'center'});go(0)};
-pause.onclick=()=>{paused=!paused;pause.textContent=paused?'Play':'Pause';if(!paused)play()};
-pause.hidden=still.matches;
-if(still.matches)show(2);else play();
+send.onclick=()=>{if(waiting?.button===send)waiting.yes();else if(idle)play((kind+1)%SETS.length,true)};
+press.onclick=()=>{if(waiting?.button===press)waiting.yes()};
 
-const answer=value=>{
-  for(const button of $$('.pick button'))button.setAttribute('aria-pressed',String(button.dataset.v===value));
-  for(const box of $$('.asks b'))box.textContent='flip'in box.dataset?(value==='Yes'?'No':'Yes'):value;
+const begin=()=>{
+  $$('.tile.agent,h1 .agent').forEach(spot=>spot.innerHTML=icon(AGENTS[0]));layout();blank(SETS[0].jobs[0]);
+  if(!still){hush.hidden=false;$('.ask').inert=sheet.inert=true;swapping=setInterval(()=>away()||swap(),1900);return play(0,false)}
+  const job=SETS[0].jobs[0];opened(job);put('name','Ada Lovelace');for(const k of job.needs)put(k,known[k]=FACTS[k].is||FACTS[k].pick[0]);put('why',job.why);press.textContent='Sent';press.classList.add('sent');
+  text('agent',`Fill out ${job.at}’s application`);text('form','Sent');keys(SETS.map(s=>s.pick),i=>play(i,true));enable(send,true);send.classList.remove('ready');
 };
-for(const button of $$('.pick button'))button.onclick=()=>answer(button.dataset.v);
-answer('No');
 
-$('#copy').onclick=async()=>{
-  const says=$('#copy span');
-  try{await navigator.clipboard.writeText('Set up Form');says.textContent='Copied'}catch{getSelection().selectAllChildren($('#copy b'));says.textContent='Press ⌘C'}
-  setTimeout(()=>says.textContent='Copy',2500);
+/* ---- The rest of the page ---- */
+
+const OBJ={open:`<span class="obj open w">${icon('figma')}</span>`,know:'<span class="obj know w"><b>Ada Lovelace</b></span>',cv:'<span class="obj cv w"></span>',
+  pen:'<span class="obj pen w"><svg viewBox="0 0 120 40"><path d="M6 26c8-22 16-22 14-4s8 12 14-4 12-10 9 4 9 10 15-2 11-8 9 2 9 8 16-2 14-6 26 0"/></svg></span>',sub:'<span class="obj sub w"><b>Submit</b></span><span class="w">.</span>'};
+const tell=$('.tell'),sentence=$('.words');
+sentence.innerHTML=sentence.textContent.split(' ').map(w=>w[0]==='{'?`<span class="keep"${w==='{sub}'?'':' aria-hidden="true"'}>${OBJ[w.slice(1,-1)]}</span>`:`<span class="w">${w}</span>`).join(' ');
+const lights=$$('.tell .w'),memo=$('.memo'),mind=$('.mind');
+
+/* ---- Form's memory ---- */
+
+/* Each step is one more application: what it had to ask you, and which older answers it didn't need. An example, like the rest. */
+const STEPS=[
+  {at:'Setup',asks:['Ada Lovelace','Résumé.pdf','(555) 010-1815','Chicago, IL','ada@example.com','Starts in June','No visa needed'],skips:[]},
+  {at:'Figma',asks:['Graduates May 2027','Studies design','Prefers New York'],skips:[]},
+  {at:'Stripe',asks:['40 hours a week','Open to Seattle'],skips:['Prefers New York']},
+  {at:'Notion',asks:['Hybrid is fine','Speaks French'],skips:['Prefers New York','Open to Seattle']},
+  {at:'Pinterest',asks:['Free on Fridays'],skips:['Open to Seattle','Speaks French']},
+  {at:'Cloudflare',asks:[],skips:['Prefers New York','Open to Seattle']},
+];
+const FACTS_KEPT=STEPS.flatMap((s,step)=>s.asks.map(says=>({says,step}))),GAP=360/FACTS_KEPT.length;
+let step=-1,pointed=null;
+/* After the last application comes the joke: it never stops remembering, and fills up every gap in the brain. */
+const WILD=STEPS.length,LAST=3600,MANY='Prefers mornings|Can lift 50 pounds|Two weeks’ notice|Has a driver’s license|Fine with weekends|Runs a book club|Typed 80 words a minute once|No noncompete|Knows Figma|Open to Denver|Has a passport|Likes small teams|Learning Python|Led a team of four|Forklift certified|First aid trained|Speaks some Spanish|Wants health insurance|Found you online|Not a morning meeting person|Over 18|Built a bus app|Loves whiteboards|Can start Monday|Has two references|Prefers email|Won a bake-off|Made dean’s list|Hates typing it all again'.toUpperCase().split('|');
+const STREAM=MANY.flatMap((says,who)=>[...says+'  '].map(glyph=>({glyph,who})));
+let since=0;
+/** How far through the wild part it is, from 0 to 1. */
+const gone=()=>still?1:Math.min(1,(performance.now()-since)/LAST);
+const recall=mind.querySelector('.recall'),tally=recall.querySelector('.digits'),note=recall.querySelector('.note'),loop=recall.querySelector('.loop'),trace=loop.querySelector('path'),runner=trace.cloneNode(false);
+runner.classList.add('runner');loop.append(runner);
+const COUNT=1450,DRAW=300;
+const resetRecall=()=>{
+  recall.classList.remove('all','finished');tally.style.cssText='';tally.removeAttribute('aria-hidden');
+  loop.style.cssText='';trace.style.cssText='';runner.style.cssText='';loop.setAttribute('aria-hidden','true');
 };
+const count=()=>{
+  const elapsed=still?COUNT+DRAW:Math.max(0,performance.now()-since),p=Math.min(1,elapsed/COUNT),t=Math.max(0,Math.min(1,(elapsed-COUNT)/DRAW));
+  recall.classList.remove('one');recall.classList.add('all');
+  if(note.textContent!=='things it remembers about you')note.textContent='things it remembers about you';
+  if(t>=1){
+    if(tally.textContent)tally.textContent='';
+    tally.style.transform='scale(.38)';tally.style.opacity=0;tally.style.visibility='hidden';tally.setAttribute('aria-hidden','true');
+    loop.style.opacity=1;trace.style.strokeDasharray='none';trace.style.strokeDashoffset=0;loop.setAttribute('aria-hidden','false');recall.classList.add('finished');
+    return;
+  }
+  recall.classList.remove('finished');
+  const number=Math.round(15*10**(p*p*5.4)).toLocaleString('en-US');if(tally.textContent!==number)tally.textContent=number;
+  const fold=1-(1-Math.min(1,t*1.5))**3,reveal=1-(1-t)**2,half=reveal/2;
+  tally.style.transform=`scale(${1-.62*fold})`;tally.style.opacity=1-fold;tally.style.visibility='visible';tally.removeAttribute('aria-hidden');
+  loop.style.opacity=t?Math.min(1,t*4):0;trace.style.strokeDasharray=`${half*2} 1`;trace.style.strokeDashoffset=half-.5;loop.setAttribute('aria-hidden','true');
+};
+const s=(n,one,many)=>`${n} ${n===1?one:many}`;
+/** The line under the brain: how much Form remembers, or the story of the memory you point at. */
+const story=()=>{
+  if(step===WILD&&!pointed)return count();
+  const f=pointed,uses=f&&STEPS.slice(f.step?f.step:1,step+1).filter(x=>!x.skips.includes(f.says)).length;
+  resetRecall();recall.classList.toggle('one',!!f);
+  tally.textContent=f?f.says:FACTS_KEPT.filter(f=>f.step<=step).length;
+  note.textContent=f?`Used ${s(uses,'time','times')}. You said it once, ${f.step?`for ${STEPS[f.step].at}`:'at setup'}.`:'things it remembers about you';
+};
+
+/* The brain is only text: every line of it is something Form remembers, written along the fold. Each row is one line of the drawing, a bit per letter. The small one is for phones. */
+const FOLDS={104:'00000000000000000000000000 00000000000fffff0000000000 000000001fffffffff00000000 00000003ffff87f3fff8000000 0000003fff8003c007ff000000 000001ff800003c0007fe00000 000007f8000003c00007f80000 00001fc0000783c1e000fe0000 00007e001fff83c3fe00ff8000 0001f801ffff83c3ffc0f1e000 0007e00fffff03e1ffc1e0f000 000fc07fe01f03e007c1e0f800 001f00fe000f03f003c1e07e00 003f03f8000f03f003c1f03f00 007c07e03c1f07e00781f01f80 00f80fc0fe1f07c01f83e007c0 01e007c0fe1f0f81ff03e003e0 03c003e07c1e0f03fe07c1c1e0 07c1c1f0003e0f07fc0f83e0f0 0783e0fc007c1f07f01f83e0f0 0783e07f80f81f07801f03e0f8 0f07e01fc1f03f00001f03e078 0f07c00fc1f03f00001f03e07c 0f07c00383e07e003e0f81f07c 0f0783c003e0f803ff1fc1f03c 0f0783e007c1f01ffe1fc1f03c 0f0783e01fc1e07ffc1f81f03c 0f0781f9ff81c0ff000001f03c 0f0780fffe01e3f8000003f03c 0f07c0fff003ffe000000fe07c 0783fff80007ff800fffffc078 0781ffc0003ff000ffffff00f8 03c07f0007ff0007fffff001f0 03e00000fffe001ff8000007e0 00f80007fff000ffc000001fc0 007e003ff80007fe000001ff00 003fe0ff80003ff0000ffffc00 000ffff80003ff800fffffe000 0000ffe001fffe007ffff80000 000003c03ffff001ff80000000 000001c03fff000ff1ffffff00 000001f01f80003f9fffffff80 000000fc000001fe0000000000 0000007f00001ff87fffffffc0 0000001fe003ffe0ffffffffc0 00000007fffffffe0000000000 00000000ffffe0ff7fffffff00 000000000000007fbffffffc00 000000000000007fc000000000 000000000000003ff1fffe0000 000000000000003ff000000000 000000000000001ff800000000 000000000000001ff800000000 000000000000000ffc00000000 000000000000000ffc00000000',64:'0000000000000000 000003fffff00000 00007ff871ff0000 0003f0007007e000 000f000c71807800 003c0ffc73f87e00 00f07ffc71fc6380 01c1f018701ce1c0 038780187818f1e0 070f0f18f078f070 0e070f38e3f0e038 1c638038e7e1c718 18f1f070e783871c 18f078e1e003870c 38e230e3c073c70e 38e701c70ff3c38e 38e387c61fe3c38e 18e1ff067c00078e 18f3f80ff0083f0c 1c7f003f01fffc1c 0e0c0ff807f80038 07007fc03f0001f0 03e1f001f801ffc0 00ff801fe07ffe00 000707ff03f00000 000387e00f800000 0001e0007cfffff0 0000f80ff0000000 00001fffbeffffe0 000000001f000000 000000001fdffc00 000000000fc00000 000000000fe00000 0000000007e00000'};
+const TOP=new Path2D('M5 41C2 27 13 11 31 5.5C47 .5 68 1.5 80 9.5C92 17.5 98.5 30 96.5 42C95 51 88 54.5 78 55C70 55.5 65 57 60 60.5C54 66 42 69.5 33 67C26 65 22.5 60.5 22 55.5C13 56.5 6 50.5 5 41Z');
+/* Where each memory sits, in the order Form learns them, so the brain fills on every side at once. The fifth is the small round part at the back, the thirteenth is the stem. */
+const SEATS=[[13,28],[50,55],[88,22],[52,8],[80,65],[29,42],[69,32],[33,14],[90,43],[33,61],[72,11],[46,30],[60,72],[72,49],[12,46]];
+const brush=mind.querySelector('canvas').getContext('2d'),seen=FACTS_KEPT.map(()=>({now:0,was:0,since:-1e9}));
+let cells=[],folds=[],cols=0,rows=0,seat=[],drawing=0;
+/** Which memory owns this spot, or -1 outside the brain. */
+const owner=(x,y)=>{
+  let near=0,a=1e9;if(brush.isPointInPath(TOP,x,y)||y<56){SEATS.forEach(([p,q],i)=>{const d=Math.hypot(x-p,(y-q)*1.2);if(i!==4&&i!==12&&d<a){a=d;near=i}});return near}
+  return y>55&&x>66+(y-66)*.2?4:x>51?12:9;
+};
+const plan=n=>{
+  brush.setTransform(1,0,0,1,0,0);
+  const sheet=FOLDS[n].split(' ').map(h=>[...h].map(d=>parseInt(d,16).toString(2).padStart(4,'0')).join(''));cols=n;rows=sheet.length;cells=[];
+  const X=100/cols,Y=80/rows,spot=(c,r)=>[(c+.5)*X,(r+.5)*Y],on=(c,r)=>sheet[r]?.[c]==='1';
+  seat=Array.from({length:cols*rows},(_,i)=>{const c=i%cols,r=i/cols|0,[x,y]=spot(c,r);return on(c,r)||brush.isPointInPath(TOP,x,y)?owner(x,y):-1});
+  folds=seat.map((_,i)=>on(i%cols,i/cols|0));
+  /* A memory reads on from the piece of the fold above it, so it can be followed down as well as across. */
+  let above=[];
+  for(let r=0;r<rows;r++){
+    const here=[];
+    for(let c=0;c<cols;){
+      if(!on(c,r)){c++;continue}
+      const i=seat[r*cols+c],from=c;while(on(c,r)&&seat[r*cols+c]===i)c++;
+      const end=on(c,r)&&c-from>2?c-1:c;
+      const text=FACTS_KEPT[i].says.toUpperCase()+' ',up=above.find(o=>o.i===i&&o.from<c&&o.to>from);let k=c-from>text.length||!up?0:up.k;
+      if(text[k%text.length]===' ')k++;
+      for(let q=from;q<end;q++,k++){const [x,y]=spot(q,r),[a,b]=SEATS[i];cells.push({c:q,r,i,glyph:text[k%text.length],far:Math.hypot(x-a,y-b),n:q*7+r*13})}
+      here.push({i,from,to:c,k});
+    }
+    above=here;
+  }
+};
+const LOOKS=[null,['#94523f'],['#1b35ff'],['#0d1030','#ff6a4d'],['#fff','#1b35ff']],NOISE='/|+=<>*#%:;';
+/** Every spot in the brain, folds and grooves, with memories racing through it until they settle. */
+const race=(w,h)=>{
+  const p=gone(),t=still?1e9:performance.now()-since,far=320*(1-(1-p)**3),old=new Map(cells.map(o=>[o.r*cols+o.c,o.glyph]));
+  brush.globalAlpha=1;
+  for(let i=0;i<seat.length;i++){
+    if(seat[i]<0)continue;
+    const c=i%cols,r=i/cols|0,x=c*w,y=r*h,fold=folds[i],rand=Math.abs(Math.sin(i*12.9898)*43758.5453)%1,starts=(fold?0:350)+Math.hypot(c/cols-.5,(r/rows-.45)*.8)*1500+rand*500;
+    let look=LOOKS[2],glyph=old.get(i)||'';
+    if(t>starts){
+      const n=STREAM.length,o=STREAM[(((c+(r%2?1:-1)*Math.floor(far*(.6+(r*7%5)/6))+r*53)%n)+n)%n];glyph=o.glyph;
+      look=t<starts+110?LOOKS[3]:o.who%9===0?LOOKS[3]:o.who%9===5?LOOKS[4]:fold?LOOKS[2]:LOOKS[1];
+    }else if(!fold)continue;
+    if(look[1]){brush.fillStyle=look[1];brush.fillRect(x,y,w+.4,h+.4)}
+    if(glyph!==' '){brush.fillStyle=look[0];brush.fillText(glyph,x+w/2,y+h/2)}
+  }
+  if(!pointed)count();return p<1;
+};
+const draw=()=>{
+  const box=brush.canvas,wide=box.clientWidth,k=Math.min(3,devicePixelRatio||1);if(!wide)return;
+  const n=wide<480?64:104;if(n!==cols){plan(n);box.style.setProperty('--shape',cols/(rows*1.5))}
+  const w=wide/cols,h=w*1.5,W=Math.round(wide*k),H=Math.round(h*rows*k),t=performance.now();let busy=false;
+  if(box.width!==W||box.height!==H){box.width=W;box.height=H}
+  brush.setTransform(k,0,0,k,0,0);brush.clearRect(0,0,wide,h*rows);brush.font=`800 ${w/.6}px "JetBrains Mono",ui-monospace,Menlo,monospace`;brush.textBaseline='middle';brush.textAlign='center';
+  if(step===WILD&&!pointed){drawing=race(w,h)?requestAnimationFrame(draw):0;return}
+  for(const o of cells){
+    const m=seen[o.i],p=still?1:(t-m.since-o.far*16)/150;if(p<1)busy=true;
+    const look=LOOKS[p<0?m.was:m.now],x=o.c*w,y=o.r*h;
+    if(look&&look[1]){brush.globalAlpha=1;brush.fillStyle=look[1];brush.fillRect(x,y,w+.4,h+.4)}
+    brush.globalAlpha=look?1:.75;brush.fillStyle=look?look[0]:'#c9806b';
+    brush.fillText(p>=0&&p<1?NOISE[(o.n+(t/50|0))%NOISE.length]:look?o.glyph:'·',x+w/2,y+h/2);
+  }
+  drawing=busy?requestAnimationFrame(draw):0;
+};
+/** Works out how each fold should look now, and lets the change spread out from its middle. */
+const think=fast=>{
+  FACTS_KEPT.forEach((f,i)=>{
+    const m=seen[i],to=f.step>step?0:f===pointed?4:f.step===step?3:step&&STEPS[step]?.skips.includes(f.says)?1:2;
+    if(to!==m.now){m.was=m.now;m.now=to;m.since=fast?-1e9:performance.now()}
+  });
+  cancelAnimationFrame(drawing);draw();
+};
+const point=f=>{if(f===pointed)return;pointed=f;story();think(true)};
+const facts=FACTS_KEPT.map((f,i)=>{
+  const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=f.says;b.tabIndex=i?-1:0;b.style.left=SEATS[i][0]-6+'%';b.style.top=SEATS[i][1]/.8-2+'%';li.append(b);
+  b.onfocus=()=>point(f);b.onblur=()=>point(null);
+  /* One stop for the Tab key. The arrow keys go through the rest. */
+  b.onkeydown=e=>{
+    const by={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!by)return;e.preventDefault();
+    const there=facts.filter(o=>o.classList.contains('in')),next=there[(there.indexOf(li)+by+there.length)%there.length].firstChild;
+    facts.forEach(o=>o.firstChild.tabIndex=-1);next.tabIndex=0;next.focus({preventScroll:true});
+  };
+  return li;
+});
+$('.facts').append(...facts);
+const under=e=>{const b=brush.canvas.getBoundingClientRect(),f=FACTS_KEPT[seat[Math.floor((e.clientY-b.top)/b.height*rows)*cols+Math.floor((e.clientX-b.left)/b.width*cols)]];return f&&f.step<=step&&step!==WILD?f:null};
+brush.canvas.onpointermove=e=>{if(e.pointerType==='mouse')point(under(e))};brush.canvas.onpointerleave=e=>{if(e.pointerType==='mouse')point(null)};
+brush.canvas.onclick=e=>point(under(e));
+new ResizeObserver(()=>{cancelAnimationFrame(drawing);draw()}).observe(brush.canvas);document.fonts.ready.then(()=>{cancelAnimationFrame(drawing);draw()});
+const apps=[...STEPS,{at:'Every job after that',asks:[]}].map((x,i)=>{
+  const li=document.createElement('li'),b=document.createElement('button');b.type='button';
+  b.setAttribute('aria-label',i===WILD?x.at:`${x.at}: ${x.asks.length?s(x.asks.length,'question','questions'):'no questions'}`);
+  b.innerHTML=i===WILD?'<svg class="i more-on" viewBox="0 0 24 24"><circle cx="4" cy="12" r="2.6"/><circle cx="12" cy="12" r="2.6"/><circle cx="20" cy="12" r="2.6"/></svg>':i?icon(x.at.toLowerCase()):'<svg class="i"><use href="#mark"/></svg>';
+  b.onclick=()=>{
+    if(memo.classList.contains('flat'))return remember(i);
+    const top=memo.getBoundingClientRect().top+scrollY;scrollTo({top:top+(memo.offsetHeight-innerHeight)*(i+.5)/apps.length});
+  };
+  li.append(b);return li;
+});
+$('.apps').append(...apps);
+/** Shows Form's memory as it was after this many applications. */
+const remember=n=>{
+  if(n===step)return;const first=step<0,was=step;step=n;const {at,asks,skips}=STEPS[n]||{asks:[],skips:[]};
+  if(n===WILD)since=performance.now();
+  facts.forEach((li,i)=>li.classList.toggle('in',FACTS_KEPT[i].step<=n));
+  if(pointed&&pointed.step>n)pointed=null;
+  const stop=facts.find(o=>o.firstChild.tabIndex===0);if(!stop.classList.contains('in')){stop.firstChild.tabIndex=-1;facts[0].firstChild.tabIndex=0}
+  apps.forEach((li,i)=>{li.classList.toggle('past',i<=n);i===n?li.firstChild.setAttribute('aria-current','step'):li.firstChild.removeAttribute('aria-current')});
+  const kept=FACTS_KEPT.filter(f=>f.step<n&&!skips.includes(f.says)).length;
+  $('.apps').style.setProperty('--done',n/WILD);
+  $('.now').innerHTML=n===WILD?'<span>And every job after that?</span> <span>It just keeps learning.</span>':n?`<span>${at} asked ${kept+asks.length} questions.</span> <span>Form knew ${asks.length?`<mark class="knew">${kept}</mark> and asked you <mark>${asks.length}</mark>`:`all <mark class="knew">${kept}</mark>`}.</span>`:`<span>At setup, Form asks you <mark>${asks.length}</mark> things.</span> <span>Just this once.</span>`;
+  $('.learned').innerHTML=asks.map(a=>`<span>${a}</span>`).join('');
+  if(was===WILD)for(const m of seen)m.since=performance.now();
+  story();think(first);
+};
+/** The bar lifts off the page. Its links slide to their new places. */
+const bar=$('.bar'),lift=up=>{
+  if(bar.classList.contains('up')===up)return;
+  const spots=()=>[...bar.children].map(c=>c.getBoundingClientRect().left),from=spots();bar.classList.toggle('up',up);
+  spots().forEach((x,i)=>move(bar.children[i],[{transform:`translateX(${from[i]-x}px)`},{transform:'none'}],{duration:400,easing:'cubic-bezier(.2,.9,.25,1)'}));
+};
+const scroll=()=>{
+  lift(scrollY>40);
+  const flat=still||innerHeight<=620||innerWidth<=340;memo.classList.toggle('flat',flat);
+  if(flat&&step<0)remember(STEPS.length-1);
+  if(still)return lights.forEach(w=>w.classList.add('lit'));
+  const r=tell.getBoundingClientRect(),m=memo.getBoundingClientRect(),done=(innerHeight*.45-r.top)/(r.height-innerHeight*.75);
+  lights.forEach((w,i)=>w.classList.toggle('lit',i<done*lights.length));
+  if(flat)return;
+  remember(Math.max(0,Math.min(WILD,Math.floor(-m.top/(m.height-innerHeight)*apps.length))));
+};
+let due=false;addEventListener('scroll',()=>{if(!due){due=true;requestAnimationFrame(()=>{due=false;scroll()})}},{passive:true});scroll();
+
+const prints=()=>{for(const c of $$('[data-print]')){
+  if(c.dataset.print==='blue')print(c,'#1b35ff','#0d1030',(x,y)=>.45+.5*Math.sin(Math.atan2(y-1.1,x-.5)*24)-Math.hypot(x-.5,y-1.1)*.4);
+  if(c.dataset.print==='coral')print(c,'#ff6a4d','#ffe4dc',(x,y)=>.35+.5*Math.sin(x*7+Math.sin(y*5)*1.2)-y*.35,640);
+  if(c.dataset.print==='end')print(c,'#ff6a4d','#0d1030',(x,y)=>y*1.5-.38+.3*Math.sin(x*9+Math.sin(x*4)*2)*(1-y),0,true);
+}};
+
+/* The account, the code and the CAPTCHA play in that order. */
+const steps=$$('.step'),nap=ms=>new Promise(r=>setTimeout(r,ms));
+const writeIn=async(el,says,ms)=>{el.classList.add('in');for(let i=1;i<=says.length;i++){el.textContent=says.slice(0,i);await nap(ms)}};
+const [account,code,captcha]=steps.map(s=>({el:s,find:q=>s.querySelector(q),all:q=>[...s.querySelectorAll(q)]}));
+const digits=code.all('.code i').map(i=>i.textContent),mouse=captcha.find('.you'),check=captcha.find('.human i');
+const settle=()=>{const a=captcha.find('.shot').getBoundingClientRect(),b=check.getBoundingClientRect();mouse.style.transform=`translate(${b.left-a.left+b.width*.6}px,${b.top-a.top+b.height*.6}px)`};
+const mailed=[code.find('.mail b'),code.find('.mail small')],mail=mailed.map(e=>e.textContent);
+const ACTS=[async()=>{
+  const [email,password]=account.all('.box'),button=account.find('.press');
+  await nap(250);await writeIn(email,'ada@example.com',32);await nap(220);await writeIn(password,'••••••••••••',30);await nap(260);
+  button.classList.add('down');await nap(150);button.classList.add('sent');button.textContent='Account created';button.classList.remove('down');await nap(500);
+},async()=>{
+  await nap(200);code.el.classList.remove('wait');mailed.forEach((e,i)=>e.textContent=mail[i]);move(code.find('.mail'),[{transform:'translateY(-10px)',opacity:0},{transform:'none',opacity:1}],{duration:320,easing:'ease-out'});
+  await nap(550);for(const [i,d] of code.all('.code i').entries()){d.textContent=digits[i];await nap(90)}await nap(400);
+},async()=>{
+  const shot=captcha.find('.shot');mouse.style.transition='none';mouse.style.transform=`translate(${shot.offsetWidth*.6}px,${shot.offsetHeight+20}px)`;mouse.offsetWidth;mouse.style.transition='';
+  mouse.style.opacity=1;settle();await nap(900);check.classList.add('down');await nap(150);captcha.el.classList.remove('wait');check.classList.remove('down');mouse.style.opacity='';
+}];
+if(!still){
+  account.all('.box').forEach(b=>{b.textContent='';b.classList.remove('in')});const b=account.find('.press');b.textContent='Create account';b.classList.remove('sent');
+  code.all('.code i').forEach(d=>d.textContent='');mailed[0].textContent='Waiting for a code';mailed[1].textContent='Checking your email';steps.forEach(s=>s.classList.add('wait'));
+  /* Each one starts when nearly all of it is on screen and the one before it has finished. On phones, one you have scrolled past doesn't hold up the next. */
+  const seen=steps.map(s=>new Promise(yes=>{new IntersectionObserver((all,o)=>{if(all.at(-1).isIntersecting){o.disconnect();yes()}},{threshold:.9}).observe(s.querySelector('.shot'))}));
+  let before=Promise.resolve();
+  steps.forEach((s,i)=>{const mine=before;before=seen[i].then(()=>s.offsetTop===steps[0].offsetTop?mine:null).then(ACTS[i])});
 }
+
+/* The big name at the end. Each piece is column, row and length, in the order you read them: down F, then o, r and m. */
+const NAME='4,0,29 4,1,29 4,2,29 4,3,29 4,4,29 4,5,9 4,6,9 4,7,9 4,8,9 4,9,9 4,10,9 4,11,27 4,12,27 4,13,27 4,14,27 4,15,27 4,16,27 4,17,9 4,18,9 4,19,9 4,20,9 4,21,9 4,22,9 4,23,9 4,24,9 4,25,9 4,26,9 4,27,9 49,7,13 46,8,19 44,9,23 43,10,25 42,11,27 41,12,10 60,12,10 41,13,9 61,13,9 40,14,9 62,14,9 40,15,8 63,15,8 40,16,8 63,16,8 40,17,8 63,17,8 40,18,8 63,18,8 40,19,8 63,19,8 40,20,9 62,20,9 40,21,9 62,21,9 41,22,10 60,22,10 42,23,27 43,24,25 44,25,23 46,26,19 48,27,15 79,7,8 94,7,7 79,8,8 92,8,9 79,9,8 90,9,11 79,10,8 89,10,12 79,11,22 79,12,15 83,13,10 83,14,9 83,15,8 83,16,8 83,17,8 83,18,8 83,19,8 83,20,8 83,21,8 83,22,8 83,23,8 83,24,8 83,25,8 83,26,8 83,27,8 108,7,7 123,7,10 143,7,11 107,8,9 121,8,15 141,8,15 107,9,9 119,9,18 139,9,19 107,10,9 118,10,41 107,11,53 107,12,15 129,12,14 150,12,10 111,13,10 131,13,10 152,13,9 111,14,9 132,14,9 152,14,9 111,15,9 132,15,8 153,15,8 111,16,9 132,16,8 153,16,8 111,17,9 132,17,8 153,17,8 111,18,9 132,18,8 153,18,8 111,19,9 132,19,8 153,19,8 111,20,9 132,20,8 153,20,8 111,21,9 132,21,8 153,21,8 111,22,9 132,22,8 153,22,8 111,23,9 132,23,8 153,23,8 111,24,9 132,24,8 153,24,8 111,25,9 132,25,8 153,25,8 111,26,9 132,26,8 153,26,8 111,27,9 132,27,8 153,27,8';
+/* On a phone the letters would be too small to read, so there it's a shorter application in bigger letters. */
+const NAME_SMALL='0,0,11 0,1,11 0,2,3 0,3,3 15,3,8 27,3,3 32,3,4 37,3,4 42,3,7 50,3,7 0,4,10 14,4,10 27,4,9 37,4,21 0,5,11 13,5,4 22,5,3 29,5,4 39,5,4 47,5,4 55,5,4 0,6,4 13,6,3 22,6,3 29,6,3 39,6,3 47,6,4 55,6,4 0,7,3 13,7,3 22,7,3 29,7,3 39,7,3 47,7,4 55,7,4 0,8,3 13,8,4 21,8,4 29,8,3 39,8,3 47,8,4 55,8,4 0,9,3 14,9,10 29,9,3 39,9,3 47,9,4 55,9,4 0,10,3 15,10,8 29,10,3 39,10,3 47,10,3 55,10,4';
+const SHORT=['Full name*','Now type your résumé again, by hand*','Describe yourself in three words.*','Why this company?*','Anything else we should know?','I certify that the above is true.*'].map(q=>APPLICATION.findIndex(([ask])=>ask===q));
+const name=$('.name'),art=$('.name pre'),tiny=matchMedia('(max-width:600px)');
+{
+  let on=-1;
+  const all=()=>tiny.matches?SHORT:APPLICATION.map((_,i)=>i);
+  /** Lights up one question and its answer. */
+  const show=q=>{on=q;for(const l of art.querySelectorAll('span'))l.classList.toggle('on',+l.dataset.q===q)};
+  const write=()=>{
+    const small=tiny.matches,letters=all().flatMap(i=>APPLICATION[i].flatMap((t,k)=>[...t+' '].map(ch=>({ch,i,k}))));let at=0;
+    art.replaceChildren();name.classList.toggle('tiny',small);
+    for(const [x,y,n] of (small?NAME_SMALL:NAME).split(' ').map(p=>p.split(',').map(Number))){
+      const piece=document.createElement('i');piece.style.cssText=`--x:${x};--y:${y};--n:${n}`;
+      while(letters[at]?.ch===' ')at++;
+      for(const {ch,i,k} of letters.slice(at,at+=n)){
+        let last=piece.lastChild;
+        if(!last||last.dataset.q!=i||last.classList.contains('says')!==!!k){last=document.createElement('span');last.dataset.q=i;last.className=k?'says':'';last.style.transitionDelay=(small?all().indexOf(i)*110:i*32)+'ms';piece.append(last)}
+        last.textContent+=ch;
+      }
+      art.append(piece);
+    }
+    art.append(document.createElement('b'));art.style.setProperty('--cols',small?64:173);art.style.setProperty('--rows',small?11:28);
+  };
+  write();tiny.addEventListener('change',write);
+  const read=e=>{const q=+(e.target.closest('[data-q]')?.dataset.q??-1);if(q!==on)show(q)};
+  art.onpointerover=read;art.onpointerdown=read;art.onpointerleave=()=>show(-1);
+  /* It gets filled in when you reach it. */
+  if(!still){name.classList.add('wait');new IntersectionObserver((all,o)=>{if(all.at(-1).isIntersecting){name.classList.remove('wait');o.disconnect()}},{threshold:.4}).observe(name)}
+}
+
+/* Setting up: one way or the other, in the same place. */
+const ways=$$('.ways button'),sides=[...$('.both').children];
+ways.forEach((b,i)=>b.onclick=()=>{ways.forEach(o=>o.setAttribute('aria-pressed',o===b));sides.forEach((s,n)=>s.inert=n!==i)});
+
+/* The command names the computer and agent. */
+const INSTALLS={
+  macos:{
+    label:'Pick your agent, then run this in Terminal.',
+    command:name=>`curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent ${name}`,
+    markup:name=>`curl -fsSL https://raw.githubusercontent.com/<wbr>liammmcauliffe/form/main/install.sh | sh -s -- --agent <b>${name}</b>`,
+    extension:'~/Form/form extension',
+    needs:'Use <code>~/Form/form</code> for setup, extension, check and uninstall. Requires regular desktop Google Chrome. Passwords stay in macOS Keychain, and Form bundles Node 20+ if it isn’t installed.',
+  },
+  linux:{
+    label:'Pick your agent, then run this in a terminal.',
+    command:name=>`curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent ${name}`,
+    markup:name=>`curl -fsSL https://raw.githubusercontent.com/<wbr>liammmcauliffe/form/main/install.sh | sh -s -- --agent <b>${name}</b>`,
+    extension:'~/Form/form extension',
+    needs:'Use <code>~/Form/form</code> for setup, extension, check and uninstall. Linux preview needs regular desktop Google Chrome, Node 20+ and <code>npm</code> on PATH, and <code>secret-tool</code> with an unlocked Secret Service keyring.',
+  },
+  windows:{
+    label:'Pick your agent, then run these two lines in Windows PowerShell 5.1. The policy bypass applies only to this script.',
+    command:name=>`Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\\form-install.ps1"\npowershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\\form-install.ps1" -Agent ${name}`,
+    markup:name=>`<span>Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/<wbr>liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\\form-install.ps1"</span><span>powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\\form-install.ps1" -Agent <b>${name}</b></span>`,
+    extension:'~/Form/form.cmd extension',
+    needs:'Use <code>~/Form/form.cmd</code> for setup, extension, check and uninstall. Windows preview needs regular desktop Google Chrome and Node 20+ with <code>npm</code> on PATH. Passwords stay protected with Windows DPAPI.',
+  },
+};
+const systems=$$('.systems button'),whose=$$('.whose button'),installLine=$('#install-command'),installCode=$('#install-code');
+let system=/Win/i.test(navigator.platform)?'windows':/Linux/i.test(navigator.platform)&&!/Android/i.test(navigator.userAgent)?'linux':'macos',agent='chatgpt';
+const showInstall=()=>{
+  const spec=INSTALLS[system];
+  installLine.dataset.copy=spec.command(agent);installCode.innerHTML=spec.markup(agent);
+  $('#install-label').textContent=spec.label;$('#extension-command').textContent=spec.extension;$('#os-needs').innerHTML=spec.needs;
+};
+const showSystem=()=>systems.forEach(b=>b.setAttribute('aria-pressed',b.dataset.os===system));
+systems.forEach(b=>b.onclick=()=>{system=b.dataset.os;showSystem();showInstall()});showSystem();
+whose.forEach(b=>b.onclick=()=>{
+  agent=b.dataset.agent;whose.forEach(o=>o.setAttribute('aria-pressed',o===b));showInstall();
+  const word=$('#install-command b');move(word,[{scale:1.12},{scale:1}],{duration:220,easing:'ease-out'});
+});
+showInstall();
+
+const choices=$$('.choices button');
+choices.forEach(b=>b.onclick=()=>choices.forEach(o=>o.setAttribute('aria-pressed',o===b)));
+
+const copy=async(says,label,rest)=>{
+  try{await navigator.clipboard.writeText(says)}catch{prompt('Copy this message:',says);return}
+  label.textContent=$('.copied').textContent='Copied';
+  setTimeout(()=>{label.textContent=rest;$('.copied').textContent=''},2400);
+};
+$$('.copy').forEach(b=>b.onclick=()=>copy(b.dataset.copy,b.querySelector(':scope>span'),'Copy'));
+/* Form works for any kind of job, so the box goes through a few, until you touch it. */
+const KINDS=['product design','nursing','data science','sales','physical therapy','teaching','truck driving','law','social work','electrician','museum','graphic design','barista','accounting'],wanted=$('.end input');
+let kindNow=KINDS[0],mine=still,endSeen=false;
+const own=()=>{if(!mine){mine=true;wanted.value=kindNow}};
+wanted.addEventListener('focus',own);wanted.addEventListener('pointerdown',own);
+new IntersectionObserver(all=>endSeen=all.at(-1).isIntersecting,{threshold:.6}).observe(wanted);
+(async()=>{
+  const rest=async ms=>{do await nap(ms);while(!mine&&(!endSeen||document.hidden))};
+  for(const next of [...KINDS.slice(1),KINDS[0]]){
+    await rest(1500);
+    for(let i=kindNow.length;i>0&&!mine;i--){wanted.value=kindNow.slice(0,i-1);await nap(26)}
+    if(mine)return;kindNow=next;
+    for(let i=1;i<=next.length&&!mine;i++){wanted.value=next.slice(0,i);await nap(48)}
+  }
+})();
+$('.end form').onsubmit=e=>{e.preventDefault();own();copy(`Find me ${wanted.value.trim()||'product design'} jobs and apply to them with Form.`,e.target.querySelector('.go'),'Copy message')};
+
+new IntersectionObserver(all=>inView=all.at(-1).isIntersecting,{threshold:.25}).observe(stage);
+let width=innerWidth;addEventListener('resize',()=>{scroll();layout();settle();if(innerWidth!==width){width=innerWidth;prints()}});
+/* The example starts as soon as its own font is here, or after a second. The patterns are drawn again when theirs arrives. */
+Promise.race([Promise.allSettled(['500 25px "Funnel Sans"','600 25px "Funnel Sans"'].map(f=>document.fonts.load(f))),nap(1000)]).then(()=>{begin();prints();settle()})
+  .then(()=>document.fonts.load('800 13px "JetBrains Mono"')).then(()=>{layout();prints();settle()}).catch(()=>{});
 </script>
 </body>
 </html>

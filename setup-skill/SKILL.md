@@ -14,9 +14,11 @@ You ask the questions once, and Form fills in the answers on every application a
 
 ## 2. Start with the résumé
 
-If there's no résumé, ask for the file: they can attach it or tell you where it is on their Mac. Save it with `save_resume`, using only the file they named. If you can't reach it, ask them to add it on the setup page at the end.
+If there's no résumé, ask for the file: they can attach it or tell you where it is on their computer. Save it with `save_resume`, using only the file they named. If you can't reach it, ask them to add it on the memory page at the end.
 
 Read it, then save what it plainly states with `save_fact` and source `resume`: name, email, phone, city, links, and their current job. Save a GPA or graduation date too, with a key such as `gpa` or `graduation_date`. Leave out anything you'd have to work out.
+
+Then ask once whether they have other documents employers might want, such as a transcript, certificates, reference letters or a portfolio. It's optional. Internships often ask for a transcript, and an unofficial copy is fine. Save each with `save_document`, or tell them to add them all under Documents on the memory page.
 
 ## 3. Ask the rest
 
@@ -41,7 +43,7 @@ If you have no email access, ask them to connect it now. In ChatGPT that's Setti
 
 ## 5. Finish
 
-1. Call `open_setup`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. How Form makes passwords is on that page too. Only the Applicant can change these two.
+1. Call `open_memory`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. How Form makes passwords is on that page too. Only the Applicant can change these two.
 2. If the extension isn't connected, tell them what `form_status` says to do.
 3. Call `get_memory` again. Say in a sentence or two what's saved and what's still missing, and give them a first message to try, such as "Find 3 marketing internships in Chicago and apply to them."
 

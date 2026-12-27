@@ -1,14 +1,17 @@
-/** What setup adds to the Mac, and how uninstall takes it out again. */
+/** What setup adds to the computer, and how uninstall takes it out again. */
 import {
   chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmdirSync, rmSync, statSync,
-  symlinkSync, unlinkSync,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { FormError } from '../../extension/shared/peer.js';
 import { EXTENSION_ID, HOST_NAME } from '../shared/paths.js';
-import { readJson, readText, root, serverFile, SKILLS, stableNode, writeWhole } from './places.js';
-import { addServer, readServer, removeServer } from './settings.js';
+import { AGENTS, agentName, OTHER } from './agents.js';
+import { command, readJson, readText, root, serverFile, SKILLS, stableNode, writeWhole } from './places.js';
+import {
+  chromeMissingMessage, copyText, createDirectoryLink, launchChrome, npmInvocation, readChromeRegistration,
+  removeChromeRegistration, removeFilesystemLink, samePath, wrapperText, writeChromeRegistration,
+} from './platform.js';
 
 /** @typedef {import('./places.js').Places} Places */
 
@@ -17,6 +20,22 @@ function knownFolders(places) {
   const recorded = readJson(places.record)?.root;
   return typeof recorded === 'string' ? [root, recorded] : [root];
 }
+
+/** The agents Form is connected to. Setups from before there was a choice only knew ChatGPT. @param {Places} places @returns {string[]} */
+export function connectedAgents(places) {
+  const record = readJson(places.record);
+  if (!record) return [];
+  return Array.isArray(record.agents)
+    ? [...new Set(record.agents
+        .filter((/** @type {any} */ id) => typeof id === 'string')
+        .map((/** @type {string} */ id) => id === 'codex' ? 'chatgpt' : id)
+        .filter((/** @type {string} */ id) => id === OTHER || Object.hasOwn(AGENTS, id)))]
+    : ['chatgpt'];
+}
+
+/** The skills folders these agents read. @param {Places} places @param {string[]} agents */
+export const skillFolders = (places, agents) =>
+  [...new Set(agents.map((id) => places.skills[id === OTHER ? 'shared' : AGENTS[id].folder]))];
 
 /** @param {string} path @returns {string | null} where the link leads, '' if it isn't a link, null if nothing's there */
 function linkTarget(path) {
@@ -28,119 +47,148 @@ function linkTarget(path) {
   }
 }
 
-/** @param {Places} places @param {string} name */
-function isOurSkill(places, name) {
-  const link = linkTarget(join(places.skills, name));
-  return Boolean(link) && knownFolders(places).some((folder) => link === join(folder, SKILLS[name]));
+/** @param {Places} places @param {string} folder @param {string} name */
+function isOurSkill(places, folder, name) {
+  const link = linkTarget(join(folder, name));
+  return link !== null && link !== ''
+    && knownFolders(places).some((known) => samePath(link, join(known, SKILLS[name]), places.platform));
 }
 
-/** Whether the things called "form" on this Mac were put there by Form. @param {Places} places */
-function ownership(places) {
-  const folders = knownFolders(places);
-  const settings = readText(places.settings);
-  const server = settings === null ? null : readServer(settings);
-  const manifest = readText(places.manifest);
-  return {
-    server: server && folders.some((folder) => server.args.includes(serverFile(folder))),
-    /** The first skill with one of Form's names that isn't Form's. */
-    otherSkill: Object.keys(SKILLS).find((name) => linkTarget(join(places.skills, name)) !== null && !isOurSkill(places, name)),
-    manifest: manifest === null ? null : manifest.includes(EXTENSION_ID),
-  };
+/** @param {Places} places @param {{args: string[]}} server */
+const pointsAtKnownServer = (places, server) => knownFolders(places)
+  .some((folder) => server.args.some((arg) => samePath(arg, serverFile(folder), places.platform)));
+
+/** @param {Places} places @param {string} path */
+function isOurChromeManifest(places, path) {
+  if (samePath(path, places.manifest, places.platform)) {
+    const text = readText(places.manifest);
+    return text === null || text.includes(EXTENSION_ID);
+  }
+  return readText(path)?.includes(EXTENSION_ID) === true;
 }
 
-/** Stops before anything changes if setup would replace something that isn't Form's. @param {Places} places */
-export function refuseConflicts(places) {
-  const ours = ownership(places);
-  if (ours.server === false) {
-    throw new FormError('name_taken', 'ChatGPT already has a different tool called "form". Remove or rename it in ChatGPT under Settings > MCP servers, then run setup again.');
+/**
+ * Stops before anything changes if setup would replace something that isn't Form's.
+ * @param {Places} places
+ * @param {string[]} agents
+ * @param {{readRegistration?: typeof readChromeRegistration}} [operations]
+ */
+export function refuseConflicts(places, agents, { readRegistration = readChromeRegistration } = {}) {
+  for (const id of agents) {
+    if (id === OTHER) continue;
+    const server = AGENTS[id].read(readText(places.settings(id)) ?? '');
+    if (server && !pointsAtKnownServer(places, server)) {
+      throw new FormError('name_taken', `${agentName(id, places.platform)} already has a different tool called "form". Remove or rename it in ${places.settings(id)}, then run setup again.`);
+    }
   }
-  if (ours.otherSkill) {
-    throw new FormError('name_taken', `You already have a different skill called "${ours.otherSkill}". Move it out of ${places.skills}, then run setup again.`);
+  for (const folder of skillFolders(places, agents)) {
+    const other = Object.keys(SKILLS).find((name) => linkTarget(join(folder, name)) !== null && !isOurSkill(places, folder, name));
+    if (other) throw new FormError('name_taken', `You already have a different skill called "${other}". Move it out of ${folder}, then run setup again.`);
   }
-  if (ours.manifest === false) {
+  if (readText(places.manifest)?.includes(EXTENSION_ID) === false) {
     throw new FormError('name_taken', `Another program is using Form's place in Chrome. Move this file somewhere else, then run setup again: ${places.manifest}`);
   }
+  if (places.platform === 'win32') {
+    const registration = readRegistration();
+    if (registration.kind === 'found' && !isOurChromeManifest(places, registration.path)) {
+      throw new FormError('name_taken', `Another program is using Form's place in Chrome. Move this file somewhere else, then run setup again: ${registration.path}`);
+    }
+  }
 }
 
-/** Installs the packages Form needs, if any are missing or out of date. @returns {boolean} whether it had to */
-export function installPackages() {
-  const wanted = readJson(join(root, 'package.json')).dependencies;
-  const locked = readJson(join(root, 'package-lock.json')).packages;
-  const current = Object.keys(wanted).every((name) => {
-    const installed = readJson(join(root, 'node_modules', name, 'package.json'));
-    return installed?.version === locked[`node_modules/${name}`].version;
-  });
-  if (current) return false;
+/** Whether every package Form runs on is there, in the version it was tested with. */
+function packagesMatch() {
+  const { packages } = readJson(join(root, 'package-lock.json'));
+  return Object.entries(packages).every(([path, { version, dev, optional, peer }]) =>
+    path === '' || dev || optional || peer || readJson(join(root, path, 'package.json'))?.version === version);
+}
 
-  const args = ['install', '--no-audit', '--no-fund', '--loglevel=error'];
+/** Starts Form the way an agent does and waits for its first answer, because a package can be there with files missing. */
+function serverStarts() {
+  const hello = {
+    jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'form-setup', version: '1' } },
+  };
+  // It stops by itself once its input ends.
+  const { stdout } = spawnSync(process.execPath, [serverFile(root)], {
+    input: `${JSON.stringify(hello)}\n`, encoding: 'utf8', timeout: 20_000, windowsHide: true,
+  });
+  return /"serverInfo"/.test(stdout ?? '');
+}
+
+/** Installs the packages Form needs, if any are missing, damaged or out of date. @returns {boolean} whether it had to */
+export function installPackages() {
+  if (packagesMatch() && serverStarts()) return false;
+
+  // Unlike "install", "ci" starts from an empty folder, so it also replaces damaged files.
+  const args = ['ci', '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error'];
   // Leaves out testing tools, unless this copy is already used for development.
   if (!existsSync(join(root, 'node_modules/typescript'))) args.push('--omit=dev');
-  const npm = process.env.npm_execpath;
-  const result = npm?.endsWith('.js')
-    ? spawnSync(process.execPath, [npm, ...args], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
-    : spawnSync('npm', args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (result.status !== 0) {
+  const invocation = npmInvocation(args);
+  const result = spawnSync(invocation.command, invocation.args, {
+    cwd: root,
+    stdio: ['ignore', 'ignore', 'inherit'],
+    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+    windowsHide: process.platform === 'win32',
+  });
+  if (result.error || result.status !== 0) {
     throw new FormError('packages_failed', "Form's packages couldn't be downloaded. Check your internet connection, then run setup again.");
+  }
+  if (!serverStarts()) {
+    throw new FormError('packages_failed', "Form's packages were downloaded, but Form still doesn't start. Download Form again, then run setup.");
   }
   return true;
 }
 
-/** @param {string} text */
-const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
-
-/** @param {Places} places @param {string} node */
-const wrapperText = (places, node) => `#!/bin/sh
-# Chrome runs this to start Form's connector. Setup writes it, so don't edit it.
-if [ -z "$FORM_HOME" ]; then FORM_HOME=${quote(places.formFolder)}; fi
-export FORM_HOME
-exec ${quote(node)} ${quote(join(root, 'src/host/main.js'))}
-`;
-
 /** @param {Places} places */
 export const manifestFor = (places) => ({
   name: HOST_NAME,
-  description: 'Connects the Form extension to ChatGPT.',
+  description: 'Connects the Form extension to your agent.',
   path: places.wrapper,
   type: 'stdio',
   allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
 });
 
-/** @param {Places} places */
-export function connectChrome(places) {
+/**
+ * @param {Places} places
+ * @param {{register?: typeof writeChromeRegistration}} [operations]
+ */
+export function connectChrome(places, { register = writeChromeRegistration } = {}) {
   mkdirSync(places.formFolder, { recursive: true, mode: 0o700 });
-  chmodSync(places.formFolder, 0o700);
-  writeWhole(places.wrapper, wrapperText(places, stableNode()), 0o700);
+  if (places.platform !== 'win32') chmodSync(places.formFolder, 0o700);
+  writeWhole(places.wrapper, wrapperText(places, root, stableNode()), 0o700);
   mkdirSync(dirname(places.manifest), { recursive: true });
   writeWhole(places.manifest, `${JSON.stringify(manifestFor(places), null, 2)}\n`, 0o644);
+  if (places.platform === 'win32') register(places.manifest);
 }
 
 /**
- * Changes ChatGPT's settings file, keeping a copy of the old one beside it.
- * @param {Places} places
+ * Changes an agent's settings file, keeping a copy of the old one beside it.
+ * @param {string} settings
  * @param {(text: string) => string} change
  * @returns {string | null} the copy's path, if one was needed
  */
-function changeSettings(places, change) {
+function changeSettings(settings, change) {
   for (;;) {
-    const before = readText(places.settings);
+    const before = readText(settings);
     const after = change(before ?? '');
     if (after === (before ?? '')) return null;
     if (before === null) {
-      mkdirSync(dirname(places.settings), { recursive: true, mode: 0o700 });
-      writeWhole(places.settings, after, 0o600);
+      mkdirSync(dirname(settings), { recursive: true, mode: 0o700 });
+      writeWhole(settings, after, 0o600);
       return null;
     }
-    if (after === '' && !linkTarget(places.settings)) {
+    if (after === '' && !linkTarget(settings)) {
       // Form's entry was all it held.
-      rmSync(places.settings);
+      rmSync(settings);
       return null;
     }
     // The settings file may be a link, for example into a dotfiles folder.
-    const file = realpathSync(places.settings);
-    const copy = `${places.settings}.before-form-${new Date().toISOString().replaceAll(/[:.]/g, '-')}`;
+    const file = realpathSync(settings);
+    const copy = `${settings}.before-form-${new Date().toISOString().replaceAll(/[:.]/g, '-')}`;
     copyFileSync(file, copy);
     chmodSync(copy, 0o600);
-    // ChatGPT may have saved a change in the meantime. If so, start over from that.
+    // The agent may have saved a change in the meantime. If so, start over from that.
     if (readText(file) !== before) {
       rmSync(copy);
       continue;
@@ -150,45 +198,72 @@ function changeSettings(places, change) {
   }
 }
 
-/** @param {Places} places */
-export const connectChatGPT = (places) =>
-  changeSettings(places, (text) => addServer(text, { command: stableNode(), args: [serverFile(root)] }));
+/** What an agent runs to start Form. */
+export const entry = () => ({ command: stableNode(), args: [serverFile(root)] });
 
-/** Links to the skills in this folder, so updating Form updates them too. @param {Places} places */
-export function installSkills(places) {
-  mkdirSync(places.skills, { recursive: true });
-  for (const [name, source] of Object.entries(SKILLS)) {
-    const path = join(places.skills, name);
-    const target = join(root, source);
-    const current = linkTarget(path);
-    if (current === target) continue;
-    if (current !== null) unlinkSync(path);
-    symlinkSync(target, path);
+/** @param {Places} places @param {string} id */
+export const connectAgent = (places, id) => changeSettings(places.settings(id), (text) => AGENTS[id].add(text, entry()));
+
+/** Links to the skills in this folder, so updating Form updates them too. @param {Places} places @param {string[]} agents */
+export function installSkills(places, agents) {
+  for (const folder of skillFolders(places, agents)) {
+    mkdirSync(folder, { recursive: true });
+    for (const [name, source] of Object.entries(SKILLS)) {
+      const path = join(folder, name);
+      const target = join(root, source);
+      const current = linkTarget(path);
+      if (current !== null && samePath(current, target, places.platform)) continue;
+      if (current !== null) removeFilesystemLink(path);
+      createDirectoryLink(target, path, places.platform);
+    }
   }
 }
 
-/** Remembers which folder Form was set up from. @param {Places} places */
-export const saveRecord = (places) => writeWhole(places.record, `${JSON.stringify({ root }, null, 2)}\n`, 0o600);
+/** Remembers which folder Form was set up from, and for which agents. @param {Places} places @param {string[]} agents */
+export const saveRecord = (places, agents) => writeWhole(places.record, `${JSON.stringify({ root, agents }, null, 2)}\n`, 0o600);
 
-/** Takes out everything setup added and nothing else. @param {Places} places */
-export function removeEverything(places) {
+/**
+ * Takes out everything setup added and nothing else.
+ * @param {Places} places
+ * @param {{readRegistration?: typeof readChromeRegistration, removeRegistration?: typeof removeChromeRegistration}} [operations]
+ */
+export function removeEverything(places, {
+  readRegistration = readChromeRegistration, removeRegistration = removeChromeRegistration,
+} = {}) {
   /** @type {string[]} */
   const leftovers = [];
-  let copy = null;
+  /** @type {string[]} */
+  const copies = [];
+  const agents = connectedAgents(places);
 
-  const folders = knownFolders(places);
-  try {
-    copy = changeSettings(places, (text) => {
-      const server = readServer(text);
-      const ours = server && folders.some((folder) => server.args.includes(serverFile(folder)));
-      return ours ? removeServer(text) : text;
-    });
-  } catch (/** @type {any} */ error) {
-    if (!(error instanceof FormError)) throw error;
-    leftovers.push(`${error.message} If "form" is listed in ChatGPT under Settings > MCP servers, remove it there.`);
+  // Looks at every agent, in case the record is missing.
+  for (const [id, agent] of Object.entries(AGENTS)) {
+    try {
+      const copy = changeSettings(places.settings(id), (text) => {
+        const server = agent.read(text);
+        const ours = server && pointsAtKnownServer(places, server);
+        return ours ? agent.remove(text) : text;
+      });
+      if (copy) copies.push(copy);
+    } catch (/** @type {any} */ error) {
+      if (!(error instanceof FormError)) throw error;
+      if (agents.length && !agents.includes(id)) continue;
+      leftovers.push(`${error.message} If "form" is listed in ${places.settings(id)}, remove it there.`);
+    }
   }
+  if (agents.includes(OTHER)) leftovers.push("Remove Form from your agent's list of MCP servers. Setup didn't add it, so it can't take it out.");
 
-  for (const name of Object.keys(SKILLS)) if (isOurSkill(places, name)) unlinkSync(join(places.skills, name));
+  for (const folder of Object.values(places.skills)) {
+    for (const name of Object.keys(SKILLS)) if (isOurSkill(places, folder, name)) removeFilesystemLink(join(folder, name));
+  }
+  if (places.platform === 'win32') {
+    const registration = readRegistration();
+    if (registration.kind === 'found' && isOurChromeManifest(places, registration.path)) {
+      if (!removeRegistration()) leftovers.push("Chrome's Form registration couldn't be removed. Remove it in Registry Editor from HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.form.host.");
+    } else if (registration.kind === 'error') {
+      leftovers.push("Form couldn't check Chrome's registration. Remove Form from HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.form.host if it is there.");
+    }
+  }
   if (readText(places.manifest)?.includes(EXTENSION_ID)) rmSync(places.manifest);
   rmSync(places.wrapper, { force: true });
   rmSync(places.record, { force: true });
@@ -197,5 +272,15 @@ export function removeEverything(places) {
   } catch {
     // Memory is still in there, or the folder was never made.
   }
-  return { copy, leftovers };
+  return { copies, leftovers };
+}
+
+/** Opens Chrome's extensions page and copies the folder to load there. Chrome only lets a person, or an agent using the screen, add it. @param {Places} places */
+export async function openExtensionsPage(places) {
+  const chrome = places.chrome.find((path) => existsSync(path));
+  if (!chrome) throw new FormError('no_chrome', `${chromeMissingMessage(places.platform)} Download it from https://www.google.com/chrome, then run ${command} extension.`);
+  const folder = join(root, 'extension');
+  const copied = copyText(folder, { platform: places.platform });
+  const opened = await launchChrome(chrome, 'chrome://extensions', { platform: places.platform });
+  return { folder, copied, opened };
 }

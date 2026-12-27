@@ -1,5 +1,7 @@
 /** The "needs you" list: every application waiting for the Applicant. */
-import { openSetup } from './commands/setup.js';
+import { drawBrain } from './brain.js';
+import { openMemory } from './commands/memory.js';
+import { CATALOGUE, looksSensitive } from './shared/catalogue.js';
 import { ask } from './shared/ask.js';
 
 /** @typedef {import('../src/store/handoffs.js').Handoff} Handoff */
@@ -23,7 +25,7 @@ const reasonOf = ({ reason, question, note }) => (reason === 'captcha' ? 'Solve 
 function nextStep(handoffs) {
   const has = (/** @type {Handoff['reason']} */ reason) => handoffs.some((handoff) => handoff.reason === reason);
   return [
-    has('question') && 'Answer questions in your agent’s chat.',
+    (has('question') || has('agreement')) && 'Answer questions in your agent’s chat.',
     has('captcha') && 'After you solve a CAPTCHA, tell your agent right away, because it can expire.',
     has('sign_in') && 'Form has filled in each sign-in. Press its button. If your agent has stopped by then, tell it you’re done.',
     has('other') && !has('captcha') && 'Tell your agent when you’re done.',
@@ -76,7 +78,7 @@ function row(handoff) {
         if (error.code !== 'handoff_gone') throw error;
       });
       await refresh();
-      (neighbour?.querySelector('.dismiss') ?? find('#title')).focus();
+      (neighbour?.querySelector('.dismiss') ?? find('#memory')).focus();
     }),
   );
   return item;
@@ -91,7 +93,8 @@ async function refresh() {
   const handoffs = await ask('handoffs.list');
   find('#offline').hidden = true;
   find('#empty').hidden = handoffs.length > 0;
-  find('#list').hidden = find('#next').hidden = handoffs.length === 0;
+  find('#title').hidden = find('#list').hidden = find('#next').hidden = handoffs.length === 0;
+  find('#title').textContent = handoffs.length === 1 ? '1 job needs you' : `${handoffs.length} jobs need you`;
   find('#next').textContent = nextStep(handoffs);
   for (const [id, { item }] of rows) {
     if (handoffs.some((handoff) => handoff.id === id)) continue;
@@ -109,17 +112,38 @@ async function refresh() {
   }
 }
 
-find('#setup').addEventListener('click', () => void openSetup());
+find('#memory').addEventListener('click', () => void openMemory());
+
+/** Draws the brain from what Form remembers. */
+async function showMemory() {
+  const { facts, resume, documents } = await ask('memory.read');
+  const count = facts.length + (resume ? 1 : 0) + documents.length;
+  find('#remembers').textContent = count ? `Form remembers ${count} ${count === 1 ? 'thing' : 'things'} about you.` : 'Send your agent “Set up Form” to start.';
+  drawBrain(/** @type {HTMLCanvasElement} */ (document.querySelector('.brain'))).show(facts.map((/** @type {import('../src/store/facts.js').SavedFact} */ { key, question, value, sensitive }) => {
+    const common = CATALOGUE.find((fact) => fact.key === key);
+    const section = common?.section ?? 'other';
+    return {
+      key,
+      group: section === 'background' || section === 'demographics' ? 'personal' : section,
+      text: sensitive || looksSensitive(question) ? (common?.label ?? question) : value,
+    };
+  }));
+}
+let isDrawn = false;
 
 // Chrome may only just have started the connector, so give it a moment before worrying anyone.
 let failures = 0;
 for (;;) {
   try {
     await refresh();
+    if (!isDrawn) {
+      isDrawn = true;
+      void showMemory().catch(() => (isDrawn = false));
+    }
     failures = 0;
   } catch {
     if (++failures > 1) {
-      for (const part of ['#empty', '#list', '#next']) find(part).hidden = true;
+      for (const part of ['#empty', '#title', '#list', '#next']) find(part).hidden = true;
       find('#offline').hidden = false;
     }
   }

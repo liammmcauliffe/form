@@ -4,25 +4,40 @@
     <meta charset="utf-8">
     <meta name="color-scheme" content="light dark">
     <title>Form</title>
-    <link rel="stylesheet" href="colors.css">
+    <link rel="icon" href="icons/32.png">
+    <link rel="stylesheet" href="look.css">
     <link rel="stylesheet" href="popup.css">
     <script type="module" src="popup.js"></script>
+    <script type="module" src="submitting.js"></script>
   </head>
   <body>
     <header>
-      <h1 id="title" tabindex="-1">Needs you</h1>
-      <button id="setup" type="button">Set up</button>
+      <span class="logo">Form</span>
+      <button id="memory" type="button">Memory</button>
     </header>
 
-    <div id="offline" class="notice" role="alert" hidden>
-      <strong>Form can’t show your list right now</strong>
-      <p>The part of Form that runs on your Mac isn’t responding. Open Terminal, go to the Form folder and run <code>npm run check</code>.</p>
-    </div>
+    <main>
+      <div id="offline" class="notice" role="alert" hidden>
+        <strong>Form can’t show your list right now</strong>
+        <p>The part of Form that runs on your computer isn’t responding. Open a terminal, go to the Form folder and run <code>./form check</code>. On Windows, run <code>~/Form/form.cmd check</code>.</p>
+      </div>
 
-    <p id="empty" hidden>Nothing needs you right now.</p>
+      <div id="empty" hidden>
+        <canvas class="brain" aria-hidden="true"></canvas>
+        <p class="big">Nothing needs you right now.</p>
+        <p class="quiet" id="remembers"></p>
+      </div>
 
-    <ul id="list" aria-labelledby="title" hidden></ul>
-    <p id="next" hidden></p>
-    <p id="problem" role="alert" hidden></p>
+      <h1 id="title" tabindex="-1" hidden></h1>
+      <ul id="list" aria-labelledby="title" hidden></ul>
+      <p id="next" class="quiet" hidden></p>
+      <p id="problem" role="alert" hidden></p>
+    </main>
+
+    <footer>
+      <label for="auto-submit">Submit applications for me</label>
+      <span id="auto-submit-state" class="unseen" role="status"></span>
+      <input id="auto-submit" class="switch" type="checkbox" role="switch" disabled>
+    </footer>
   </body>
 </html>

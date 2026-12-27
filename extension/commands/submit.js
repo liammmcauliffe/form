@@ -62,6 +62,23 @@ async function waitForChange(tab, before, oldTab, limitMs) {
   return false;
 }
 
+/**
+ * What kept a page from moving on: the questions it still wants answered. Nothing, if it did move on.
+ * @param {any} old the form before the press @param {any} now @param {any[]} before @param {any[]} after what the page showed
+ * @returns {string[]}
+ */
+function heldBy(old, now, before, after) {
+  const items = (/** @type {any} */ form) => [...form.fields, ...(form.uploads ?? [])];
+  const ids = new Set(items(now).map(({ id }) => id));
+  const headings = new Set(after.flatMap((frame) => frame.headings));
+  const isSamePage = old.url === now.url && items(old).every(({ id }) => ids.has(id)) && before.every((frame) => frame.headings.every((/** @type {string} */ heading) => headings.has(heading)));
+  if (!isSamePage) return [];
+  const isEmpty = (/** @type {any} */ value) => value === '' || value === null || value === false || (Array.isArray(value) && !value.length);
+  return items(now)
+    .filter((item) => item.error || (item.required && isEmpty('file' in item ? item.file : item.value)))
+    .map(({ label, error }) => `"${label.slice(0, 200)}"${error ? ` (${error.slice(0, 200)})` : ' (required and still empty)'}`);
+}
+
 /** @param {number} tab @param {string} id */
 async function pressButton(tab, id) {
   const form = await readForm(tab);
@@ -70,7 +87,9 @@ async function pressButton(tab, id) {
   if (button.kind === 'submit' || button.kind === 'unknown') {
     return {
       status: 'refused',
-      message: `"${button.label}" may submit the application, so press_button leaves it alone. Use submit_application when everything is filled in.`,
+      message: button.mayBeLast
+        ? `Auto-submit is off, and the page doesn't say whether another step follows "${button.label}", so it may send the application. Fill in everything on this page, then use submit_application, which leaves it for the Applicant.`
+        : `"${button.label}" may submit the application, so press_button leaves it alone. Use submit_application when everything is filled in.`,
       form,
     };
   }
@@ -100,10 +119,15 @@ async function pressButton(tab, id) {
       return { status: 'pressed', form: await readForm(tab) };
     }
   }
+  const now = await readForm(tab);
+  const held = button.kind === 'next' ? heldBy(form, now, before, await look(tab)) : [];
+  if (held.length) {
+    return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.`, form: now };
+  }
   return {
     status: 'pressed',
     ...(!changed && movesOn && { message: 'The page looks the same. Check the form for errors before pressing again.' }),
-    form: await readForm(tab),
+    form: now,
   };
 }
 
@@ -265,10 +289,16 @@ async function submit(tab, maySubmit, isRetry = false) {
     return { status: 'rejected', message: `Form didn't press submit because the application isn't finished. ${list}`, form: withErrors(form, frame, problems) };
   }
 
-  const turnedOff = { status: 'rejected', message: `The page has turned "${button.label}" off. Fill in or fix what it still needs, then submit again.`, form };
+  // Some sites need an answer they never mark as required, and only show it by keeping the button off.
+  const isEmpty = (/** @type {any} */ value) => value === '' || value === null || (Array.isArray(value) && !value.length);
+  const empty = [...form.fields.filter((/** @type {any} */ { value }) => isEmpty(value)), ...(form.uploads ?? []).filter((/** @type {any} */ { file }) => !file)].map(({ label }) => `"${label.slice(0, 200)}"`);
+  const hint = empty.length ? ` Still empty: ${empty.join('; ')}. The site may need one of these without marking it as required.` : '';
+  const turnedOff = { status: 'rejected', message: `The page has turned "${button.label}" off. Fill in or fix what it still needs, then submit again.${hint}`, form };
   if (button.disabled) return turnedOff;
 
-  const ready = { status: 'ready_to_submit', message: 'Auto-submit is off, so the application is filled in and waiting in its tab. Ask the Applicant to check it and submit it.', form };
+  const ready = { status: 'ready_to_submit', message: button.mayBeLast
+    ? `Auto-submit is off, and "${button.label}" may send the application, so Form left it. Ask the Applicant to check the page and press it themselves. If another page follows, read the form and carry on.`
+    : 'Auto-submit is off, so the application is filled in and waiting in its tab. Ask the Applicant to check it and submit it.', form };
   const leaveReady = async () => {
     await updateRecord(tab, { ready: true });
     return ready;

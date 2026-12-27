@@ -52,6 +52,22 @@ $('next').onclick = () => { document.querySelector('h2').textContent = 'My Exper
 choose('United States of America (+1)');
 </script>`;
 
+/** Workday's questions page. It shows an error beside the question and stays where it is. */
+const held = `<!doctype html><meta charset="utf-8"><title>Apply</title>
+<header><a href="#main">Skip to main content</a><button type="button" aria-haspopup="listbox">Settings</button></header>
+<div id="main"><h2>Application Questions</h2><div id="page">
+<div><label for="auth">Are you authorized to work?<abbr>*</abbr></label><select id="auth" aria-required="true"><option value="">Select One</option><option>Yes</option><option>No</option></select><div id="error"></div></div>
+<div><label for="major">Major<abbr>*</abbr></label><input id="major" aria-required="true" value="Computer Science"></div></div>
+<button type="button" id="next">Save and Continue</button></div>
+<script>
+const $ = (id) => document.getElementById(id);
+$('next').onclick = () => setTimeout(() => {
+  if (!$('auth').value) { $('error').innerHTML = '<p role="alert">Error: The field is required and must have a value.</p>'; return; }
+  document.querySelector('h2').textContent = 'Voluntary Disclosures';
+  $('page').innerHTML = '<div><label for="vet">Veteran Status<abbr>*</abbr></label><select id="vet" aria-required="true"><option value="">Select One</option><option>I am not a veteran</option></select></div>';
+}, 300);
+</script>`;
+
 /** Greenhouse marks every box in a group as required, and its button sends the form itself. */
 const greenhouse = `<!doctype html><meta charset="utf-8"><title>Apply</title><main><form>
 <label for="n">First Name</label><input id="n" required>
@@ -103,7 +119,7 @@ document.querySelector('a').onclick = (event) => {
 </script>`;
 const server = createServer((request, response) => {
   response.setHeader('content-type', 'text/html');
-  response.end(request.url === '/greenhouse' ? greenhouse : request.url === '/upload' ? upload : request.url === '/dates' ? dates : /^\/job\/[^/]+$/.test(request.url ?? '') ? job(/** @type {string} */ (request.url)) : workday);
+  response.end(request.url === '/greenhouse' ? greenhouse : request.url === '/upload' ? upload : request.url === '/dates' ? dates : request.url === '/held' ? held : /^\/job\/[^/]+$/.test(request.url ?? '') ? job(/** @type {string} */ (request.url)) : workday);
 });
 let url = '';
 before(async () => {
@@ -150,8 +166,22 @@ test("a list of every step doesn't make each page look like the last", async () 
   assert.equal((await form.call('press_button', { tab: page.tab, button: next.id })).status, 'pressed');
 });
 
+test('a page that refuses to move on says which question it still wants', async () => {
+  const page = await form.call('open_application', { url: `${url}/held` });
+  const next = page.buttons.find((/** @type {any} */ button) => button.label === 'Save and Continue');
+  assert.deepEqual(page.fields.map((/** @type {any} */ { label }) => label), ['Are you authorized to work?', 'Major'], "the site's own Settings menu is not a question");
+  const held = await form.call('press_button', { tab: page.tab, button: next.id });
+  assert.equal(held.status, 'rejected');
+  assert.match(held.message, /"Are you authorized to work\?" \(Error: .*must have a value/);
+  assert.doesNotMatch(held.message, /Major/);
+  await form.call('fill_form', { tab: page.tab, answers: [{ field: field(held.form, 'Are you authorized to work?').id, value: 'Yes' }] });
+  const moved = await form.call('press_button', { tab: page.tab, button: next.id });
+  assert.equal(moved.status, 'pressed', 'the next page has required questions of its own, which is no refusal');
+  assert.equal(field(moved.form, 'Veteran Status').required, true);
+});
+
 test("Workday's upload is one place, and shows the résumé once it has it", async () => {
-  const setup = await form.formPage('setup.html');
+  const setup = await form.formPage('memory.html');
   await setup.locator('input[type=file]').first().setInputFiles({ name: 'Ada_Resume.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 Ada') });
   await setup.getByText('Ada_Resume.pdf').first().waitFor();
   const page = await form.call('open_application', { url: `${url}/upload` });
@@ -163,7 +193,7 @@ test("Workday's upload is one place, and shows the résumé once it has it", asy
 });
 
 test('one box is enough in a group where every box is marked as required', async () => {
-  const setup = await form.formPage('setup.html');
+  const setup = await form.formPage('memory.html');
   await setup.evaluate(() => chrome.runtime.sendMessage({ type: 'form.ask', method: 'settings.save', params: { autoSubmit: true } }));
   const page = await form.call('open_application', { url: `${url}/greenhouse` });
   await answer(page, 'First Name', 'Ada');

@@ -9,7 +9,7 @@
 (() => {
   const form = globalThis.__form;
   if (form.sections.buttons) return;
-  const { clean, visible, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
+  const { clean, visible, inChat, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
 
   const BUTTONS = 'button, input[type=submit], input[type=button], input[type=image], input[type=reset], a[href], a[onclick], [role=button], [onclick][class*=btn i], [onclick][class*=button i]';
   const PAGE_CHROME = 'nav, footer, [role=navigation], [role=contentinfo], [role=search], [id*=cookie i], [class*=cookie i], [id*=onetrust i]';
@@ -19,6 +19,8 @@
   const SUBMITS = /\bsubmit(s|ting)?\b|\bsend (in )?(my |your |the |this )?application\b/i;
   /** Things that sound like submitting or moving on, but aren't. */
   const HARMLESS = /\bskip to (the )?(main|content|navigation)\b|\b(next|previous) (month|year|week|day|slide|image|photo)\b|\b(share|copy|print|save) (this |the )?(job|link|page)\b|\bjob alerts?\b|\b(later|draft)\b|\b(re)?send\b.*\b(code|link)\b|\bresend\b.*\b(verification|activation|confirmation)\b/i;
+  /** Shows an agreement, such as "Read and accept the data privacy statement". */
+  const OPENS_TERMS = /^(please )?(read|view|see)\b.{0,40}\b(privacy|terms|agreement|policy)\b/i;
   /** These may fill in the form or send it, and there's no telling which. */
   const UNCLEAR = /\bapply\b.*\b(with|using|via)\b|\b(retry|try again|resend(?!.*\b(verification|activation|confirmation|code|link)\b))\b/i;
 
@@ -75,7 +77,7 @@
   const questions = () => {
     const controls = [...document.querySelectorAll('input, select, textarea, [role=combobox]:not(input), [contenteditable=true]')].filter((control) => {
       const type = control instanceof HTMLInputElement ? control.type : '';
-      if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME)) return false;
+      if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME) || inChat(control)) return false;
       if (type !== 'file' && !visible(control) && !['radio', 'checkbox'].includes(type)) return false;
       if (['radio', 'checkbox'].includes(type) && !visible(control.parentElement ?? control)) return false;
       return !SEARCHES.test(nameOf(control).replace(/[_-]/g, ' '));
@@ -115,6 +117,29 @@
     });
   };
 
+  const ENDING = /\b(confirmation|confirmed|complete|completed|done|finished|submitted|success|thank(s| you))\b/i;
+
+  /**
+   * Whether the page itself says another step follows this one. Saying nothing isn't enough:
+   * a last page can look like any other.
+   */
+  const hasMoreSteps = () => {
+    if (isLastStep()) return false;
+    // "Page 1 of 2" could be about a document, so it only counts when it's marked as the current one.
+    const counted = [...seenText().matchAll(/(\bcurrent\s+)?\b(step|page|section|part)\s+(\d+)\s*(?:of|\/)\s*(\d+)/gi)]
+      .filter(([, mark, word]) => mark || !/page/i.test(word));
+    const marked = counted.filter(([, mark]) => mark);
+    const steps = marked.length ? marked : counted;
+    if (steps.length && steps.every(([, , , now, total]) => Number(now) < Number(total))) return true;
+    return [...document.querySelectorAll('[aria-current=step]')].some((current) => {
+      const item = current.closest('li') ?? current;
+      const all = [...(item.parentElement?.children ?? [])].filter((other) => other.tagName === item.tagName);
+      // The confirmation after sending is often listed as a step too, but nothing is left to fill in there.
+      while (all.length && ENDING.test(clean(all.at(-1)?.textContent))) all.pop();
+      return visible(item) && all.includes(item) && all.at(-1) !== item;
+    });
+  };
+
   /** Whether a button that says "Continue" may really be the last one. @param {Element} element */
   const mayBeFinal = (element) => {
     const { id, name, formAction } = /** @type {any} */ (element);
@@ -145,6 +170,16 @@
     return false;
   };
 
+  /**
+   * Whether "Accept" only closes a site's terms while an account is being made. There's no
+   * application to send yet, because the page still asks for a password.
+   * @param {Element} element @param {string[]} names
+   */
+  const acceptsTerms = (element, names) =>
+    names.length > 0 && names.every((name) => /^(i )?(accept|agree)$/i.test(name)) && !sendsForm(element) &&
+    Boolean(element.closest('dialog, [role=dialog], [role=alertdialog], [class*=dialog i], [class*=modal i]')) &&
+    [...document.querySelectorAll('input[type=password]')].some(visible);
+
   /** @param {Element} element */
   const describe = (element) => {
     const names = namesOf(element);
@@ -157,6 +192,7 @@
     if (opensList) kind = 'other';
     const isCode = kind === 'finish' && names.every((name) => /^send$/i.test(name)) && sendsCode(element);
     if (isCode) kind = 'other';
+    if (acceptsTerms(element, names) || (kind === 'unknown' && !sendsForm(element) && names.every((name) => OPENS_TERMS.test(name)))) kind = 'other';
     const doubtful = !isCode && sendsForm(element) && kind === 'other' && !/\b(save|cancel|reset|close)\b/i.test(names.join(' '));
     return {
       id: idOf(element),
@@ -165,6 +201,7 @@
       disabled: [element, buttonIn(element)].some((part) => part?.matches(':disabled, [disabled], [aria-disabled=true]')) || undefined,
       sends: sendsForm(element),
       link: goesToPage(element),
+      unproven: (kind === 'next' || kind === 'start') && !goesToPage(element) && !hasMoreSteps(),
     };
   };
 
@@ -173,7 +210,7 @@
 
   form.sections.buttons = () =>
     /** @type {Element[]} */ (buttonsWithin(document, BUTTONS))
-      .filter((element) => visible(element) && !isCovered(element) && !element.parentElement?.closest('button, a[href], [role=button]') && !element.matches('[role=option], [role=combobox], [role=radio], [role=checkbox], [role=switch]'))
+      .filter((element) => visible(element) && !inChat(element) && !isCovered(element) && !element.parentElement?.closest('button, a[href], [role=button]') && !element.matches('[role=option], [role=combobox], [role=radio], [role=checkbox], [role=switch]'))
       .map((element) => ({ element, item: describe(element) }))
       .filter(({ element, item: { kind, label, sends } }) => {
         // The calendar beside a date only offers another way to fill that date.
@@ -308,7 +345,7 @@
     const own = ownerForm(element);
     const asked = questions();
     const beside = own && (!asked.length || asked.some((control) => own.contains(control)));
-    const maybeFinal = kind === 'unknown' && namesOf(element).some((name) => /\b(next|continue|proceed|review)\b/i.test(name));
+    const maybeFinal = ['unknown', 'next', 'start'].includes(kind) && namesOf(element).some((name) => /\b(next|continue|proceed|review)\b/i.test(name));
     return (kind === 'submit' ? 4 : kind === 'finish' || maybeFinal ? 2 : 0) + (sends ? 2 : 0) + (beside ? 1 : 0) - (link ? 8 : 0);
   };
 

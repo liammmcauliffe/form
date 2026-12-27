@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { dirname, join } from 'node:path';
 import { Link } from '../src/mcp/link.js';
 import { markSensitive } from '../src/mcp/sensitive.js';
+import { CATALOGUE } from '../extension/shared/catalogue.js';
 import { startForm } from './harness.js';
 import { startUploads } from './practice/uploads.js';
 
@@ -22,10 +23,16 @@ after(async () => {
 const fact = async (/** @type {string} */ key) =>
   (await form.call('get_memory')).facts.find((/** @type {any} */ saved) => saved.key === key);
 
-const setupPage = async () => {
-  const page = await form.formPage('setup.html');
+const memoryPage = async () => {
+  const page = await form.formPage('memory.html');
   await page.locator('#sections:not([disabled])').waitFor();
   return page;
+};
+
+/** Chooses a question from the list of what Form doesn't know. */
+const add = async (/** @type {import('playwright').Page} */ page, /** @type {string} */ label) => {
+  await page.locator('#unknown details').evaluate((list) => list.setAttribute('open', ''));
+  await page.locator('#unknown').getByRole('button', { name: label, exact: true }).click();
 };
 
 const eventually = async (/** @type {() => Promise<void> | void} */ check) => {
@@ -40,10 +47,14 @@ const eventually = async (/** @type {() => Promise<void> | void} */ check) => {
   }
 };
 
-test('the setup page opens by itself the first time, and says what is needed', async () => {
-  await eventually(() => assert.ok(form.browser.pages().some((page) => page.url().endsWith('/setup.html'))));
-  const page = form.page('setup.html');
-  await eventually(async () => assert.equal(await page.locator('#progress').textContent(), 'Still needed: your résumé and 22 answers'));
+test('the memory page opens by itself the first time, and says how to begin', async () => {
+  await eventually(() => assert.ok(form.browser.pages().some((page) => page.url().endsWith('/memory.html'))));
+  const page = form.page('memory.html');
+  await eventually(async () => assert.equal(await page.locator('#blank').isVisible(), true));
+  assert.equal(await page.locator('#count').innerText(), '0 things it remembers about you');
+  assert.equal(await page.locator('.row:visible').count(), 0);
+  await page.getByText('Doesn’t know yet').click();
+  assert.equal(await page.locator('#unknown').getByRole('button').count(), CATALOGUE.length);
   assert.match((await page.locator('header').textContent()) ?? '', /the company that runs it, such as OpenAI for ChatGPT, can see it too/);
 });
 
@@ -60,34 +71,56 @@ test('the Bot learns what setup still needs', async () => {
   });
 });
 
-test('answers on the setup page save as they are given and reach the Bot', async () => {
-  const page = await setupPage();
-  await page.getByLabel('First name').fill('Ada');
-  await page.getByLabel('Do you need a visa sponsor now?').selectOption('No');
-  await page.getByLabel('Which countries can you legally work in?').fill('Canada');
-  await page.getByLabel('Which countries can you legally work in?').blur();
+test('answers on the memory page save as they are given and reach the Bot', async () => {
+  const page = await memoryPage();
+  await add(page, 'First name');
+  await page.getByLabel('First name', { exact: true }).fill('Ada');
+  await add(page, 'Do you need a visa sponsor now?');
+  await page.getByLabel('Do you need a visa sponsor now?', { exact: true }).selectOption('No');
+  await add(page, 'Which countries can you legally work in?');
+  await page.getByLabel('Which countries can you legally work in?', { exact: true }).fill('Canada');
+  await page.getByLabel('Which countries can you legally work in?', { exact: true }).blur();
   await eventually(async () => assert.equal(await page.locator('.state.on', { hasText: 'Saved' }).count(), 3));
   assert.deepEqual(await fact('first_name'), { key: 'first_name', question: 'What is your legal first name?', value: 'Ada', sensitive: false, source: 'applicant' });
   assert.equal((await fact('sponsorship_now')).value, 'No');
   assert.equal((await fact('work_authorization')).value, 'Canada');
 
   await page.reload();
-  await eventually(async () => assert.equal(await page.getByLabel('First name').inputValue(), 'Ada'));
-  await page.getByLabel('First name').fill('');
+  await eventually(async () => assert.equal(await page.getByLabel('First name', { exact: true }).inputValue(), 'Ada'));
+  await page.getByLabel('First name', { exact: true }).fill('');
   await eventually(async () => assert.equal(await fact('first_name'), undefined));
+  // It stays while they're in it, in case they're about to type something else.
+  assert.equal(await page.getByLabel('First name', { exact: true }).isVisible(), true);
+  await page.getByLabel('First name', { exact: true }).blur();
+  await page.locator('#unknown').getByRole('button', { name: 'First name', exact: true }).waitFor();
   await page.close();
 });
 
-test('“Prefer not to say” can answer every remaining question about the Applicant at once', async () => {
-  const page = await setupPage();
+test('an answer that isn’t one of the choices can be written in', async () => {
+  const page = await memoryPage();
+  await add(page, 'Gender');
   await page.getByLabel('Gender', { exact: true }).selectOption('Something else…');
   await page.getByLabel('Gender: your own answer').fill('Agender');
   await eventually(async () => assert.equal((await fact('gender'))?.value, 'Agender'));
-  await page.getByRole('button', { name: 'Use “Prefer not to say” for the rest' }).click();
-  await eventually(async () => assert.equal((await fact('transgender'))?.value, 'Prefer not to say'));
-  assert.equal((await fact('veteran_status')).value, 'Prefer not to say');
-  assert.equal((await fact('gender')).value, 'Agender');
-  assert.equal(await page.getByRole('button', { name: 'Use “Prefer not to say” for the rest' }).isVisible(), false);
+  await page.close();
+});
+
+test('an answer can be forgotten, brought back, and found by searching', async () => {
+  await form.call('save_fact', { key: 'dream_job', question: 'What is your dream job?', value: 'Lighthouse keeper', source: 'applicant' });
+  const page = await memoryPage();
+  const box = page.getByLabel('What is your dream job?', { exact: true });
+  await page.getByRole('button', { name: 'Forget: What is your dream job?' }).click();
+  await eventually(async () => assert.equal(await fact('dream_job'), undefined));
+  assert.equal(await box.isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Undo');
+  await page.keyboard.press('Enter');
+  await eventually(async () => assert.equal((await fact('dream_job'))?.value, 'Lighthouse keeper'));
+  assert.equal(await box.isVisible(), true);
+
+  await page.getByRole('searchbox').fill('lighthouse');
+  assert.equal(await page.locator('.row:visible').count(), 1);
+  await page.getByRole('searchbox').fill('nothing like this');
+  assert.equal(await page.locator('#nothing').isVisible(), true);
   await page.close();
 });
 
@@ -96,16 +129,16 @@ test('a fact the Bot saves is there after a restart, and the Applicant can chang
   await form.restartBot();
   assert.equal((await fact('driving_licence')).value, 'Yes');
 
-  const page = await setupPage();
-  await page.getByLabel('Do you have a driving licence?').fill('No, not yet');
+  const page = await memoryPage();
+  await page.getByLabel('Do you have a driving licence?', { exact: true }).fill('No, not yet');
   await eventually(async () => assert.equal((await fact('driving_licence')).value, 'No, not yet'));
   await page.close();
 });
 
-test('an answer the Bot words differently still shows on the setup page', async () => {
+test('an answer the Bot words differently still shows on the memory page', async () => {
   await form.call('save_fact', { key: 'sponsorship_future', question: 'Visa support later?', value: 'Yes, an H-1B', source: 'applicant' });
-  const page = await setupPage();
-  assert.equal(await page.getByLabel('Will you need a visa sponsor later?').inputValue(), 'Yes, an H-1B');
+  const page = await memoryPage();
+  assert.equal(await page.getByLabel('Will you need a visa sponsor later?', { exact: true }).inputValue(), 'Yes, an H-1B');
   await page.close();
 });
 
@@ -147,7 +180,8 @@ test('keys can only name a fact', async () => {
 });
 
 test('answers saved at the same moment are all kept', async () => {
-  const page = await setupPage();
+  const page = await memoryPage();
+  await add(page, 'City');
   await Promise.all([
     page.getByLabel('City', { exact: true }).fill('Toronto'),
     ...Array.from({ length: 12 }, (_, index) =>
@@ -159,8 +193,8 @@ test('answers saved at the same moment are all kept', async () => {
   await page.close();
 });
 
-test('the setup page keeps one résumé, and Memory is private to this Mac user', async () => {
-  const page = await setupPage();
+test('the memory page keeps one résumé, and Memory is private to this Mac user', async () => {
+  const page = await memoryPage();
   const file = page.getByLabel('Résumé file');
   await file.setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('x') });
   await page.locator('#resume-state', { hasText: 'Choose a PDF, Word, RTF or plain text file.' }).waitFor();
@@ -186,28 +220,12 @@ test('the setup page keeps one résumé, and Memory is private to this Mac user'
   }
 });
 
-test('the Bot can open the setup page, and it opens only once', async () => {
-  for (const page of form.browser.pages().filter((open) => open.url().endsWith('/setup.html'))) await page.close();
-  assert.equal((await form.call('open_setup')).opened, true);
-  await form.call('open_setup');
+test('the Bot can open the memory page, and it opens only once', async () => {
+  for (const page of form.browser.pages().filter((open) => open.url().endsWith('/memory.html'))) await page.close();
+  assert.equal((await form.call('open_memory')).opened, true);
+  await form.call('open_memory');
   await new Promise((resolve) => setTimeout(resolve, 300));
-  assert.equal(form.browser.pages().filter((page) => page.url().endsWith('/setup.html')).length, 1);
-});
-
-test('the usual answers are saved only when the Applicant asks, and never over their own', async () => {
-  const page = await setupPage();
-  const value = async (/** @type {string} */ key) => (await fact(key))?.value;
-  assert.equal(await value('background_check'), undefined);
-  await page.getByRole('combobox', { name: 'Can you travel or work overtime?' }).selectOption('No');
-  await page.getByRole('button', { name: 'Use the usual answers for the rest' }).click();
-  await eventually(async () => assert.deepEqual(
-    [await value('background_check'), await value('reliable_transportation'), await value('restrictive_employment_agreement'), await value('travel_overtime_availability')],
-    ['Yes', 'Yes', 'No', 'No'],
-  ));
-  // Needing accommodations is personal, so that one is left for them.
-  assert.equal(await value('accommodations_needed'), undefined);
-  assert.equal(await page.locator('#usual').isVisible(), false);
-  await page.close();
+  assert.equal(form.browser.pages().filter((page) => page.url().endsWith('/memory.html')).length, 1);
 });
 
 test('questions that need a Sensitive Fact are marked', async () => {
@@ -248,7 +266,7 @@ test('only Form’s own pages can reach Memory and settings', async () => {
   });
   assert.equal(fromWebsite, 'nothing');
 
-  const page = await setupPage();
+  const page = await memoryPage();
   const askFrom = (/** @type {string} */ method, /** @type {any} */ params) =>
     page.evaluate(([name, input]) => chrome.runtime.sendMessage({ type: 'form.ask', method: name, params: input }), [method, params]);
   assert.deepEqual(await askFrom('settings.read', {}), { result: { autoSubmit: true, passwords: 'random' } });
@@ -267,19 +285,23 @@ test('only Form’s own pages can reach Memory and settings', async () => {
   assert.deepEqual(await link.request('settings.read'), { autoSubmit: false, passwords: 'random' });
   await assert.rejects(link.request('settings.save', { autoSubmit: true }), { code: 'not_allowed' });
   await assert.rejects(link.request('memory.save', { key: 'gender', value: 'x' }), { code: 'not_allowed' });
+  await assert.rejects(link.request('document.save', { name: 'x.pdf', data: 'eA==' }), { code: 'not_allowed' });
+  await assert.rejects(link.request('document.sort', { name: 'x.pdf', kind: 'other' }), { code: 'not_allowed' });
+  await assert.rejects(link.request('document.remove', { name: 'x.pdf' }), { code: 'not_allowed' });
   await assert.rejects(link.request('internal.file.chunk', {}), { code: 'not_allowed' });
 });
 
-test('if the connector stops, the setup page says so, keeps the answer and saves it once it can', async () => {
-  const page = await setupPage();
+test('if the connector stops, the memory page says so, keeps the answer and saves it once it can', async () => {
+  const page = await memoryPage();
+  await add(page, 'Last name');
   const { result } = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'form.ask', method: 'host.ping' }));
   const wrapper = join(dirname(form.formHome), 'host.sh');
   renameSync(wrapper, `${wrapper}.off`);
   process.kill(result.pid);
-  await page.getByLabel('Last name').fill('Lovelace');
+  await page.getByLabel('Last name', { exact: true }).fill('Lovelace');
   await page.getByText('Form can’t save your answers right now').waitFor();
-  assert.match((await page.locator('#offline').textContent()) ?? '', /npm run check/);
-  assert.equal(await page.getByLabel('Last name').inputValue(), 'Lovelace');
+  assert.match((await page.locator('#offline').textContent()) ?? '', /\.\/form check/);
+  assert.equal(await page.getByLabel('Last name', { exact: true }).inputValue(), 'Lovelace');
   assert.equal(await fact('last_name'), undefined);
 
   renameSync(`${wrapper}.off`, wrapper);
@@ -308,6 +330,14 @@ test('the Bot can save the résumé it was given, but nothing that could hold se
     assert.equal(saved.name, 'Ada Lovelace.pdf');
     for (const name of ['keys.txt', '.hidden/cv.pdf', 'link.pdf', 'gone.pdf']) {
       await assert.rejects(form.call('save_resume', { path: path(name) }), { code: 'bad_file' }, name);
+    }
+    assert.equal((await form.call('get_memory')).resume.name, 'Ada Lovelace.pdf');
+
+    // The same goes for any other document.
+    writeFileSync(path('Grades.pdf'), '%PDF-1.7 grades');
+    assert.deepEqual(await form.call('save_document', { path: path('Grades.pdf'), kind: 'transcript' }), { saved: { name: 'Grades.pdf', kind: 'transcript' } });
+    for (const name of ['keys.txt', '.hidden/cv.pdf', 'link.pdf']) {
+      await assert.rejects(form.call('save_document', { path: path(name) }), { code: 'bad_file' }, name);
     }
     assert.equal((await form.call('get_memory')).resume.name, 'Ada Lovelace.pdf');
   } finally {

@@ -1,14 +1,14 @@
-/** Finds the places a page takes files, and puts the résumé in them. */
+/** Finds the places a page takes files, and puts the résumé and other documents in them. */
 (() => {
   const form = globalThis.__form;
   if (form.sections.uploads) return;
-  const { clean, visible, uploadIn, shadowOf, idOf, elementOf, sleep, settle } = form;
+  const { clean, visible, inChat, uploadIn, shadowOf, idOf, elementOf, sleep, settle } = form;
 
   const GENERIC = /^(attach|upload|browse|choose|select|add|drop|drag|or|and|your?|an?|the|new|files?|documents?|here|from|this|device|computer|manually|enter|click|tap|to|up|max(imum)?|sizes?|accepted|types?|required|pdf|docx?|rtf|txt|odt|\W|\d+ ?[km]b)+$/i;
   const REQUIRED_MARK = /[*✱]\s*$/;
   const DROP_WORDS = /\b(drag|drop)\b.*\b(files?|here|resume|résumé|cv|cover letter)\b|\bdrop ?zone\b/i;
   const BUSY_WORDS = /\b(uploading|loading|analy[sz]ing|processing|parsing)\b/i;
-  const FILE_NAME = /^[^/]*[^\s/.,]\.(pdf|docx?|rtf|txt|odt)(\s*\(.*\))?$/i;
+  const FILE_NAME = /^[^/]*(?:[^\s/.,]|[^\s/.,]\.\.)\.(pdf|docx?|rtf|txt|odt)(\s*\(.*\))?$/i;
   const ACCEPT_WAIT_MS = 45_000;
 
   /** Text a person can see inside an element, piece by piece. @param {Element} root */
@@ -126,7 +126,13 @@
   }
 
   /** @param {Element} area */
-  const shownFile = (area) => allTexts(area).find((text) => FILE_NAME.test(text));
+  const shownFiles = (area) => [...new Set(allTexts(area).filter((text) => FILE_NAME.test(text)))];
+
+  /** Whether this is the file's name with its end cut off, such as "Ada_Lovelace_...pdf". @param {string} shown @param {string} name */
+  const isCut = (shown, name) => {
+    const [, start, ending] = /^(.{4,}?)\s*(?:\.\.|…)\.?(\w+)$/.exec(shown) ?? [];
+    return Boolean(start) && name.startsWith(start) && name.toLowerCase().endsWith(`.${ending.toLowerCase()}`);
+  };
 
   /** Uploads whose input the page took away once it had the file. @type {Map<string, {element: Element, areas: Element[], entry: any}>} */
   const accepted = new Map();
@@ -135,12 +141,13 @@
   const stillThere = (areas) => areas.find((area) => area.isConnected);
 
   form.sections.uploads = () => {
-    const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element));
+    const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element) && !inChat(element));
     const around = inputs.filter((element) => !isFileInput(element));
-    const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !around.some((element) => zone.contains(element) || element.contains(zone)))];
+    const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !inChat(zone) && !around.some((element) => zone.contains(element) || element.contains(zone)))];
     const entries = places.map((element) => {
       const area = areaOf(element);
       const label = labelOf(element, area);
+      const files = shownFiles(area);
       return {
         element,
         entry: {
@@ -148,7 +155,9 @@
           label: clean(label.text.replace(REQUIRED_MARK, '')),
           required: isRequired(element, area, label),
           accepts: inputOf(element)?.accept || undefined,
-          file: inputOf(element)?.files?.[0]?.name ?? shownFile(area) ?? null,
+          file: inputOf(element)?.files?.[0]?.name ?? files[0] ?? null,
+          // Workday takes every document in one place.
+          ...(files.length > 1 && { files }),
         },
       };
     });
@@ -209,7 +218,8 @@
     }
   };
 
-  form.attachFile = async (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ type) => {
+  /** @param {string} id @param {string} name @param {string} type @param {boolean} [beside] whether files already there have to stay */
+  form.attachFile = async (id, name, type, beside = false) => {
     const element = elementOf(id);
     if (!element) return undefined;
     const file = new File(parts, name, { type });
@@ -218,10 +228,14 @@
     const input = inputOf(element);
     if (input?.disabled) return { status: 'rejected', message: 'This upload is turned off on the page right now.' };
     if (input && !allows(input.accept, file)) {
-      return { status: 'rejected', message: `This upload only takes ${input.accept}. The résumé is ${name}.` };
+      return { status: 'rejected', message: `This upload only takes ${input.accept}. The file is ${name}.` };
     }
 
     const entry = form.sections.uploads().find((/** @type {any} */ upload) => upload.id === id);
+    // Choosing a file again replaces the last one, unless the page takes several and has already put that one away.
+    if (beside && entry?.file && entry.file !== name && (!input?.multiple || input.files?.length)) {
+      return { status: 'rejected', message: `This upload already holds ${entry.file} and has room for only one file. Look for another upload.` };
+    }
     const area = areaOf(element);
     const areas = [area];
     for (let parent = area.parentElement; parent && parent !== document.body && areas.length < 4; parent = parent.parentElement) areas.push(parent);
@@ -234,7 +248,7 @@
       const place = stillThere(areas);
       const text = place ? allText(place) : '';
       return {
-        shows: text.includes(name),
+        shows: text.includes(name) || Boolean(place && shownFiles(place).some((shown) => isCut(shown, name))),
         busy: BUSY_WORDS.test(text),
         error: place && errorsIn(place).find((message) => !oldErrors.includes(message)),
       };
@@ -265,7 +279,7 @@
       result = (await outcome(4000)) ?? result;
     }
     if (!result) {
-      return { status: 'not_confirmed', message: "The page doesn't show the résumé. Read the form again, and ask the Applicant to attach it if it's still missing." };
+      return { status: 'not_confirmed', message: "The page doesn't show the file. Read the form again, and ask the Applicant to attach it if it's still missing." };
     }
     if (result.status === 'attached') accepted.set(id, { element, areas, entry: { ...entry, file: name } });
     return { status: result.status, message: result.message, file: result.file };
@@ -273,6 +287,6 @@
 
   form.fillers.push({
     matches: (/** @type {Element} */ element) => Boolean(inputOf(element)),
-    fill: async () => ({ status: 'not_understood', message: 'This is an upload. Use attach_resume to add the résumé.' }),
+    fill: async () => ({ status: 'not_understood', message: 'This is an upload. Use attach_resume to add the résumé, attach_cover_letter for a letter you wrote, or attach_document for any other saved document.' }),
   });
 })();

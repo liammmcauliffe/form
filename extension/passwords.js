@@ -1,4 +1,4 @@
-/** The Passwords section of Form's setup page. */
+/** The Passwords section of Form's memory page. */
 import { ask } from './shared/ask.js';
 
 const RETRY_MS = 2000;
@@ -9,6 +9,9 @@ const find = (selector) => /** @type {T} */ (document.querySelector(selector));
 const choices = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('[name=passwords]'));
 const shared = /** @type {HTMLFormElement} */ (find('#shared'));
 const box = /** @type {HTMLInputElement} */ (find('#shared-password'));
+
+/** What this computer calls the place Form keeps passwords. */
+const storeName = () => (/Win/i.test(navigator.platform) ? 'Windows secure storage' : /Linux/i.test(navigator.platform) ? 'your keyring' : 'Keychain');
 
 /** @param {string} selector @param {string} text @param {boolean} [problem] */
 function say(selector, text, problem = false) {
@@ -38,7 +41,7 @@ function showShared(saved) {
 /** @param {Login} login */
 function loginRow(login) {
   const row = document.createElement('li');
-  row.className = 'row login';
+  row.className = 'login';
   const words = document.createElement('div');
   const site = document.createElement('p');
   site.textContent = new URL(login.origin).host;
@@ -52,6 +55,7 @@ function loginRow(login) {
   const button = (/** @type {string} */ text, /** @type {() => void} */ onClick) => {
     const element = document.createElement('button');
     element.type = 'button';
+    element.className = 'soft';
     element.textContent = text;
     element.setAttribute('aria-label', `${text}: ${site.textContent}`);
     element.addEventListener('click', onClick);
@@ -89,6 +93,8 @@ async function load() {
   showChoice(choice);
   showShared(sharedSaved);
   find('#logins').hidden = !logins.length;
+  // A login that stopped working needs to be seen.
+  if (logins.some((/** @type {Login} */ { status }) => status === 'refused')) find('#logins').toggleAttribute('open', true);
   find('#logins ul').replaceChildren(...logins.map(loginRow));
 }
 
@@ -113,7 +119,7 @@ shared.addEventListener('submit', async (event) => {
     await ask('passwords.saveShared', { password: box.value });
     box.value = '';
     showShared(true);
-    say('#shared-state', 'Saved in Keychain');
+    say('#shared-state', `Saved in ${storeName()}`);
   } catch (/** @type {any} */ error) {
     say('#shared-state', error.message, true);
   }
