@@ -1,4 +1,5 @@
 import { applicationCommands } from './applications.js';
+import { emailCommands } from './email.js';
 import { handoffCommands } from './handoffs.js';
 import { loginCommands } from './logins.js';
 import { memoryCommands } from './memory.js';
@@ -12,6 +13,7 @@ import { uploadCommands } from './upload.js';
 export const commands = {
   'extension.ping': () => ({ ok: true }),
   ...applicationCommands,
+  ...emailCommands,
   ...handoffCommands,
   ...loginCommands,
   ...memoryCommands,

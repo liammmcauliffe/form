@@ -16,28 +16,28 @@ Send your agent this message:
 
 > Install Form for me: https://github.com/liammmcauliffe/form
 
-It downloads Form, connects it, and adds it to Chrome or shows you what to press. Then restart your agent and send "Set up Form". It asks for your résumé and a few groups of questions, and saves your answers in Form. You only do this once. To check or change anything, click Form in Chrome's toolbar and choose **Memory**.
+It downloads Form, connects it, and adds it to Chrome or shows you what to press. Then it carries straight on: it asks for your résumé and a few groups of questions, and saves your answers in Form. You only do this once. To check or change anything, click Form in Chrome's toolbar and choose **Memory**.
 
-You need a macOS, Linux (preview), or Windows (preview) computer, regular desktop Google Chrome, and an agent that can run commands on it. Linux and Windows previews also need Node 20+ and `npm` on PATH. Linux needs `secret-tool` with an unlocked Secret Service keyring to save passwords; Windows uses DPAPI for passwords, and macOS uses Keychain.
+You need a macOS, Linux (preview), or Windows (preview) computer, regular desktop Google Chrome, and an agent that can run commands on it. The installer gets Node and anything else Form needs, without admin rights.
 
 ### Install it yourself
 
 If you don't use ChatGPT or Codex, replace `chatgpt` with `claude`, `cursor`, `gemini` or `other` in these commands. Codex uses `chatgpt`.
 
 1. Run the installer for your computer.
-   - **macOS:** Uses Keychain for passwords. If Node 20+ isn't available, the installer puts a copy inside Form's folder. In Terminal:
+   - **macOS:** In Terminal:
 
      ```sh
      curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt
      ```
 
-   - **Linux (preview):** Needs Node 20+ and `npm` on PATH, regular desktop Google Chrome, and `secret-tool` with an unlocked Secret Service keyring. In a terminal:
+   - **Linux (preview):** Saving passwords needs `secret-tool` and an unlocked keyring. The installer adds `secret-tool` on Debian and Ubuntu; elsewhere, install `libsecret`. In a terminal:
 
      ```sh
      curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt
      ```
 
-   - **Windows (preview):** Needs Node 20+ and `npm` on PATH and regular desktop Google Chrome. Passwords use Windows DPAPI. In Windows PowerShell 5.1:
+   - **Windows (preview):** In Windows PowerShell 5.1:
 
      ```powershell
      Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\form-install.ps1"
@@ -53,7 +53,12 @@ Setup leaves your agent's other tools and skills alone, and saves a copy of its 
 
 ## Connect your email
 
-Some sites email a code or a link before they let you in. Connect your email to your agent and it can deal with these for you. In ChatGPT, that's under Apps in its settings. Use the inbox for the address you gave Form. Without it, you'll be asked. Form itself never sees your inbox, and only opens links to sites where it made an account.
+Some sites email a code or a link before they let you in. There are two ways to have these dealt with for you:
+
+- **Gmail in Chrome.** Click Form in Chrome's toolbar, choose **Memory**, and turn on "Get emailed codes from Gmail". Form looks in the Gmail you're already signed in to, and gives your agent only the code or link for that job. There's no password to make. It's off until you turn it on.
+- **Your agent's own email connection.** In ChatGPT, that's under Apps in its settings.
+
+Use the inbox for the address you gave Form. Otherwise, your agent asks you for the code. Form never needs your email password or an app password, and only opens links to sites where it made an account.
 
 ## Your first run
 
@@ -123,7 +128,7 @@ On Windows, run `~/Form/form.cmd uninstall`.
 
 This keeps your answers and saved passwords in case you come back. To delete them too, add `--delete-data`.
 
-Then remove Form at `chrome://extensions`, restart your agent, and delete the `~/Form` folder.
+Then remove Form at `chrome://extensions`, restart your agent, and delete the `~/Form` folder. On Windows, also delete `%LOCALAPPDATA%\Form` if it's there: it holds the Node that Form downloaded.
 
 ## Work on Form
 

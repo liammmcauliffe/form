@@ -16,7 +16,9 @@ Form runs on your computer on macOS, Linux (preview) and Windows (preview). It h
 
 Chrome will say Form can read and change data on all websites, because an application can be on any employer's site. Form only works in tabs it opened, and tabs those pages open.
 
-Form can't read your email. If you connect your inbox to your agent, that's between you and your agent.
+Form doesn't look at your email unless you turn on "Get emailed codes from Gmail" on its memory page. When it's on and a job is waiting for a code, Form checks the unread messages in the Gmail you're signed in to in Chrome. It opens a message only if it's recent and comes from that job's site, the employer or the service running the application, which marks it as read. Your agent gets the code or link, the sender, the subject and the time. Form saves none of it.
+
+If you connect your inbox to your agent, that's between you and your agent.
 
 ## Deleting it
 

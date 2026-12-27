@@ -151,8 +151,12 @@ export function formCommandLabel(root, platform = process.platform) {
  * @param {string} [running]
  * @param {string} [platform]
  */
-export function stableNode(running = realpathSync(process.execPath), platform = process.platform) {
-  if (platform === 'win32') return 'node';
+export function stableNode(running = realpathSync(process.execPath), platform = process.platform, env = process.env) {
+  if (platform === 'win32') {
+    // The copy install.ps1 downloads isn't on PATH, so it needs its whole address.
+    const local = envValue(env, 'LOCALAPPDATA');
+    return local && samePath(running, win32.join(local, 'Form', 'node', 'node.exe'), platform) ? running : 'node';
+  }
   const [, prefix, formula] = running.match(/^(.*)\/Cellar\/([^/]+)\//) ?? [];
   const links = ['/opt/homebrew/bin/node', '/usr/local/bin/node'];
   if (prefix) links.push(`${prefix}/opt/${formula}/bin/node`);

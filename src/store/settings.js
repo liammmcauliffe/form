@@ -8,10 +8,11 @@ import { readJson, writeAtomic } from './files.js';
 /** Every setting, with its value until the Applicant chooses otherwise, and what it accepts. */
 const SETTINGS = {
   autoSubmit: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  readEmail: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   passwords: { initial: 'random', accepts: (/** @type {any} */ value) => value === 'random' || value === 'shared' },
 };
 
-/** @typedef {{autoSubmit: boolean, passwords: 'random' | 'shared'}} Settings */
+/** @typedef {{autoSubmit: boolean, readEmail: boolean, passwords: 'random' | 'shared'}} Settings */
 
 const path = () => join(ensureFormHome(), 'settings.json');
 

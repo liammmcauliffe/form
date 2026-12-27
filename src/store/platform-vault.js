@@ -1,14 +1,18 @@
 /** Passwords in the operating system's own protected store: Keychain, Secret Service, or user-bound DPAPI. */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FormError } from '../../extension/shared/peer.js';
 import { formHome } from '../shared/paths.js';
 import { writeAtomic } from './files.js';
 
 const SECURITY = '/usr/bin/security';
 const NOT_FOUND = 44;
+/** The copy install.sh puts in Form's folder when Linux doesn't have one. */
+const OWN_SECRET_TOOL = fileURLToPath(new URL('../../.tools/usr/bin/secret-tool', import.meta.url));
+const secretTool = () => (existsSync(OWN_SECRET_TOOL) ? OWN_SECRET_TOOL : 'secret-tool');
 const LIMIT_MS = 60_000;
 const PS_PREFIX = 'FORM:';
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -134,7 +138,7 @@ const notFound = (result) =>
 
 /** @param {VaultContext} context @param {string} account */
 async function linuxRead(context, account) {
-  const result = await call(context, 'secret-tool', ['lookup', 'service', context.service(), 'account', account]);
+  const result = await call(context, secretTool(), ['lookup', 'service', context.service(), 'account', account]);
   if (notFound(result)) return null;
   if (result.code !== 0) throw context.problem();
   return result.stdout.toString('utf8');
@@ -142,14 +146,14 @@ async function linuxRead(context, account) {
 
 /** @param {VaultContext} context @param {string} account @param {string} password @param {string} label */
 async function linuxSave(context, account, password, label) {
-  const result = await call(context, 'secret-tool', ['store', '--label', label, 'service', context.service(), 'account', account], password);
+  const result = await call(context, secretTool(), ['store', '--label', label, 'service', context.service(), 'account', account], password);
   if (result.code !== 0) throw context.problem();
   if ((await linuxRead(context, account)) !== password) throw context.problem();
 }
 
 /** @param {VaultContext} context @param {string} account */
 async function linuxRemove(context, account) {
-  const result = await call(context, 'secret-tool', ['clear', 'service', context.service(), 'account', account]);
+  const result = await call(context, secretTool(), ['clear', 'service', context.service(), 'account', account]);
   if (result.code === 0 || notFound(result)) return;
   throw context.problem();
 }

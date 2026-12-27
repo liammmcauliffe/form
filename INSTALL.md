@@ -9,9 +9,9 @@ Form lets you complete job applications in the person's own Google Chrome. You'l
 - You need to run commands on the person's own computer. If you run in the cloud or can't run commands, stop and tell them, and point them to the manual steps in the README.
 - Form supports macOS and previews of Linux and Windows. When installing a preview, tell the person it is a preview until verified.
 - Do each step yourself. Ask the person only when a step says to, or when your app needs their permission.
-- Never use `sudo` or an Administrator prompt, and never ask for a password. Don't change machine-wide or account-wide execution policies.
+- Never use `sudo` or an Administrator prompt, and never ask for a password, including an email or app password. Don't change machine-wide or account-wide execution policies.
 - You need regular desktop Google Chrome (not Chromium). Passwords live in macOS Keychain, Linux Secret Service through `secret-tool` with the keyring unlocked, or Windows DPAPI.
-- Linux and Windows need Node 20 or later and `npm` on PATH. Linux also needs `secret-tool` to save passwords. The rest of Form works without it, so carry on if it's missing, and tell the person. On macOS, the installer puts Node 20 or later inside Form's folder when it's missing. If Node, `npm` or Chrome is missing, tell the person what to install, then stop.
+- The installer gets everything else Form needs by itself, without admin rights: Node when it's missing or older than 20, Form's packages, and on Debian and Ubuntu, `secret-tool` for saving passwords. Don't install these yourself or ask the person to. If it says it couldn't get `secret-tool`, carry on and tell them; everything else works without it.
 
 ## 1. Check for Chrome
 
@@ -37,7 +37,7 @@ Pick the name that matches you:
 
 Codex uses `chatgpt`.
 
-The installer puts Form in `~/Form`, adds it to your list of MCP servers and links its skills. It keeps a copy of any settings file it changes. macOS bundles a copy of Node inside Form's folder if Node 20+ is missing. Linux and Windows don't download Node; they need Node 20+ and `npm` on PATH.
+The installer puts Form in `~/Form`, adds it to your list of MCP servers and links its skills. It keeps a copy of any settings file it changes. If Node 20+ is missing, it downloads a copy for Form alone: inside Form's folder on macOS and Linux, or in `%LOCALAPPDATA%\Form\node` on Windows.
 
 **macOS:** In Terminal, run this with that name in place of `NAME`:
 
@@ -45,13 +45,13 @@ The installer puts Form in `~/Form`, adds it to your list of MCP servers and lin
 curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent NAME
 ```
 
-**Linux (preview):** Confirm Node 20+, `npm`, `secret-tool`, an unlocked Secret Service keyring and regular desktop Google Chrome. Then in a terminal, run the same command with that name in place of `NAME`:
+**Linux (preview):** In a terminal, run the same command with that name in place of `NAME`:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent NAME
 ```
 
-**Windows (preview):** Confirm Node 20+, `npm` on PATH and regular desktop Google Chrome. In Windows PowerShell 5.1, download `install.ps1` to a temporary file and run it with that name in place of `NAME`:
+**Windows (preview):** In Windows PowerShell 5.1, download `install.ps1` to a temporary file and run it with that name in place of `NAME`:
 
 ```
 Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\form-install.ps1"
@@ -104,15 +104,25 @@ On Windows (preview):
 
 Fix anything marked ✗ using the line under it, then check again. Carry on when it says everything is working.
 
-## 5. Hand over
+## 5. Set up Form now
 
-If Form's tools are already available, verify the connection with `form_status`, check that any pending edits have saved, then start **Set up Form** now if the person still needs onboarding. Skip the restart in that case.
+Carry straight on in this conversation. Don't ask the person to restart your app or to send another message.
 
-Otherwise, you won't see Form's tools until your app restarts. Don't restart it yourself, because that would end this conversation. Finish with one short message that says:
+1. Read `~/Form/setup-skill/SKILL.md` and follow it now, unless their answers are already saved.
+2. If your app hasn't loaded Form's tools yet, use them as commands. They do the same thing:
 
-- Form is installed.
-- Quit this app and open it again, then send **Set up Form**.
-- You'll then ask for their résumé and a few multiple-choice questions, once.
+   ```
+   ~/Form/form tools
+   ~/Form/form tools save_fact
+   ~/Form/form call form_status
+   ~/Form/form call save_fact - <<'JSON'
+   {"key": "city", "question": "Which city do you live in?", "value": "Chicago", "source": "resume"}
+   JSON
+   ```
+
+   `tools` lists them, and `tools NAME` explains one and its input. `-` reads the input from stdin, and `@file.json` reads it from a file. On Windows (preview), use `~/Form/form.cmd`, and put the input in a UTF-8 file. Delete that file afterwards.
+
+3. The commands can apply for jobs too, using `~/Form/skill/SKILL.md`. Mention once, at the end, that Form's tools load by themselves the next time the person opens your app.
 
 ## Updating
 

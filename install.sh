@@ -12,30 +12,40 @@ new_enough() {
   [ "$major" -ge 20 ]
 }
 
+# Prints the folder of a Node that Form can use. npm has to be beside it or on PATH.
 find_node() {
-  for node in "$folder/.node/bin/node" "$(command -v node || true)" /opt/homebrew/bin/node /usr/local/bin/node; do
-    if [ -n "$node" ] && [ -x "$node" ] && new_enough "$node"; then dirname "$node"; return; fi
+  if [ "$platform" = mac ]; then others="/opt/homebrew/bin/node /usr/local/bin/node"; else others=""; fi
+  for node in "$folder/.node/bin/node" "$(command -v node || true)" $others; do
+    if [ -n "$node" ] && [ -x "$node" ] && new_enough "$node"; then
+      bin=$(dirname "$node")
+      if [ -x "$bin/npm" ] || command -v npm >/dev/null 2>&1; then echo "$bin"; return; fi
+    fi
   done
 }
 
-# Puts a copy of Node inside Form's folder, for a Mac that doesn't have one.
-download_node() {
-  site="https://nodejs.org/dist/latest-v24.x"
-  case "$(uname -m)" in arm64) chip=arm64 ;; *) chip=x64 ;; esac
-  curl -fsSL "$site/SHASUMS256.txt" -o "$temp/sums" || fail "Node couldn't be downloaded. Check your internet connection, then try again."
-  file=$(awk -v end="-darwin-$chip.tar.gz" 'substr($2, length($2) - length(end) + 1) == end { print $2 }' "$temp/sums")
-  [ -n "$file" ] || fail "Node couldn't be found for this Mac. Install it from https://nodejs.org, then try again."
-  curl -fsSL "$site/$file" -o "$temp/$file" || fail "Node couldn't be downloaded. Check your internet connection, then try again."
-  (cd "$temp" && grep " $file\$" sums | shasum -a 256 -c - >/dev/null) || fail "The Node download was damaged. Try again."
-  mkdir -p "$folder/.node"
-  tar -xzf "$temp/$file" -C "$folder/.node" --strip-components 1
+check_sum() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum -c -; else shasum -a 256 -c -; fi
 }
 
-require_linux_node() {
-  node_path=$(command -v node || true)
-  [ -n "$node_path" ] || fail "Form needs Node 20 or later on your PATH. Install it from https://nodejs.org, then try again."
-  new_enough "$node_path" || fail "Form needs Node 20 or later on your PATH. Install it from https://nodejs.org, then try again."
-  command -v npm >/dev/null 2>&1 || fail "Form needs npm on your PATH. Install Node.js 20 or later from https://nodejs.org, then try again."
+# Puts a copy of Node inside Form's folder, for a computer that doesn't have one.
+download_node() {
+  # Tests point this at a local folder.
+  site="${FORM_NODE_SITE:-https://nodejs.org/dist/latest-v24.x}"
+  if [ "$platform" = mac ]; then system=darwin; else system=linux; fi
+  case "$(uname -m)" in
+    arm64|aarch64) chip=arm64 ;;
+    x86_64|amd64) chip=x64 ;;
+    *) fail "Node couldn't be found for this computer. Install Node 20 or later, then try again." ;;
+  esac
+  curl -fsSL "$site/SHASUMS256.txt" -o "$temp/sums" || fail "Node couldn't be downloaded. Check your internet connection, then try again."
+  file=$(sed -n "s/^[0-9a-f]*  \(node-v[0-9.]*-$system-$chip\.tar\.gz\)\$/\1/p" "$temp/sums")
+  [ -n "$file" ] || fail "Node couldn't be found for this computer. Install it from https://nodejs.org, then try again."
+  curl -fsSL "$site/$file" -o "$temp/$file" || fail "Node couldn't be downloaded. Check your internet connection, then try again."
+  (cd "$temp" && grep " $file\$" sums | check_sum >/dev/null) || fail "The Node download was damaged. Try again."
+  rm -rf "$folder/.node"
+  mkdir -p "$folder/.node"
+  tar -xzf "$temp/$file" -C "$folder/.node" --strip-components 1
+  new_enough "$folder/.node/bin/node" || fail "The Node that Form downloaded doesn't run on this computer. Install Node 20 or later, then try again."
 }
 
 require_linux_chrome() {
@@ -49,10 +59,30 @@ require_linux_chrome() {
   fail "Form needs Google Chrome. Install it from https://www.google.com/chrome, then try again."
 }
 
-warn_linux_secret_tool() {
-  if ! command -v secret-tool >/dev/null 2>&1; then
-    echo "! secret-tool wasn't found. It's recommended for saving passwords on Linux. Install libsecret-tools with your package manager if you can; Form still works without it." >&2
+# secret-tool saves passwords in the system keyring. With no arguments it only prints how to use it.
+secret_tool_runs() {
+  "$1" >/dev/null 2>&1 && return 0
+  [ $? -eq 2 ]
+}
+
+# Puts secret-tool inside Form's folder. Unpacking the system's own package there needs no admin rights.
+get_secret_tool() {
+  if command -v secret-tool >/dev/null 2>&1; then return 0; fi
+  tool="$folder/.tools/usr/bin/secret-tool"
+  if [ -x "$tool" ] && secret_tool_runs "$tool"; then return 0; fi
+  if command -v apt-get >/dev/null 2>&1 && command -v dpkg-deb >/dev/null 2>&1; then
+    mkdir -p "$temp/tools"
+    if (cd "$temp/tools" && apt-get download libsecret-tools >/dev/null 2>&1); then
+      mkdir -p "$folder/.tools"
+      for package in "$temp/tools"/libsecret-tools_*.deb; do dpkg-deb -x "$package" "$folder/.tools" 2>/dev/null || true; done
+    fi
+    if [ -x "$tool" ] && secret_tool_runs "$tool"; then
+      echo "✓ Downloaded secret-tool, which saves passwords in your keyring"
+      return 0
+    fi
+    rm -rf "$folder/.tools"
   fi
+  echo "! Form couldn't get secret-tool, so it can't save passwords yet. Everything else works. To add it, install libsecret-tools (libsecret on Fedora and Arch) with your package manager." >&2
 }
 
 guard_folder() {
@@ -106,26 +136,19 @@ main() {
   # Tests point this at a local file.
   archive="${FORM_ARCHIVE:-https://github.com/liammmcauliffe/form/archive/refs/heads/main.tar.gz}"
 
-  if [ "$platform" = linux ]; then
-    require_linux_node
-    require_linux_chrome
-    warn_linux_secret_tool
-  fi
+  if [ "$platform" = linux ]; then require_linux_chrome; fi
 
   guard_folder
   download_form
 
-  if [ "$platform" = mac ]; then
-    bin=$(find_node || true)
-    if [ -z "$bin" ]; then
-      download_node
-      bin="$folder/.node/bin"
-      echo "✓ Downloaded Node, which Form runs on"
-    fi
-    PATH="$bin:$PATH" node "$folder/bin/form.js" setup "$@" </dev/null
-  else
-    node "$folder/bin/form.js" setup "$@" </dev/null
+  bin=$(find_node || true)
+  if [ -z "$bin" ]; then
+    download_node
+    bin="$folder/.node/bin"
+    echo "✓ Downloaded Node, which Form runs on"
   fi
+  if [ "$platform" = linux ]; then get_secret_tool; fi
+  PATH="$bin:$PATH" node "$folder/bin/form.js" setup "$@" </dev/null
 }
 
 # Last, so a download that stops halfway never runs half the script.

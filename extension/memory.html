@@ -98,6 +98,18 @@
             </div>
           </section>
 
+          <section aria-labelledby="email-title">
+            <h2 id="email-title">Emailed codes</h2>
+            <div class="setting">
+              <div>
+                <label for="read-email">Get emailed codes from Gmail</label>
+                <p class="hint" id="read-email-hint">Some employers email a code before they accept an application. Form finds it in the Gmail you’re signed in to in this Chrome. Your agent sees only that code or link, with its sender and subject.</p>
+                <span class="state" id="read-email-state" role="status"></span>
+              </div>
+              <input id="read-email" class="switch" type="checkbox" role="switch" aria-describedby="read-email-hint" disabled>
+            </div>
+          </section>
+
           <section aria-labelledby="passwords-title" id="passwords">
             <h2 id="passwords-title">Passwords</h2>
             <p class="hint">Some employers need an account before you can apply. Form makes one and keeps the password in your computer’s secure password store: Keychain on macOS, Secret Service through <code>secret-tool</code> on Linux with the keyring unlocked, or Windows DPAPI. Your agent never sees it.</p>

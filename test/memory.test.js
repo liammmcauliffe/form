@@ -269,8 +269,8 @@ test('only Form’s own pages can reach Memory and settings', async () => {
   const page = await memoryPage();
   const askFrom = (/** @type {string} */ method, /** @type {any} */ params) =>
     page.evaluate(([name, input]) => chrome.runtime.sendMessage({ type: 'form.ask', method: name, params: input }), [method, params]);
-  assert.deepEqual(await askFrom('settings.read', {}), { result: { autoSubmit: true, passwords: 'random' } });
-  assert.deepEqual(await askFrom('settings.save', { autoSubmit: false }), { result: { autoSubmit: false, passwords: 'random' } });
+  assert.deepEqual(await askFrom('settings.read', {}), { result: { autoSubmit: true, passwords: 'random', readEmail: false } });
+  assert.deepEqual(await askFrom('settings.save', { autoSubmit: false }), { result: { autoSubmit: false, passwords: 'random', readEmail: false } });
   assert.equal((await askFrom('settings.save', { autoSubmit: 'yes' })).error.code, 'bad_setting');
   const settings = join(form.formHome, 'settings.json');
   const kept = readFileSync(settings);
@@ -282,7 +282,7 @@ test('only Form’s own pages can reach Memory and settings', async () => {
 
   process.env.FORM_HOME = form.formHome;
   const link = new Link();
-  assert.deepEqual(await link.request('settings.read'), { autoSubmit: false, passwords: 'random' });
+  assert.deepEqual(await link.request('settings.read'), { autoSubmit: false, passwords: 'random', readEmail: false });
   await assert.rejects(link.request('settings.save', { autoSubmit: true }), { code: 'not_allowed' });
   await assert.rejects(link.request('memory.save', { key: 'gender', value: 'x' }), { code: 'not_allowed' });
   await assert.rejects(link.request('document.save', { name: 'x.pdf', data: 'eA==' }), { code: 'not_allowed' });

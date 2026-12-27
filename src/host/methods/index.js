@@ -9,6 +9,7 @@
  * @typedef {Record<string, (params: any, context: HostContext) => any>} HostMethods
  */
 
+import { emailMethods } from './email.js';
 import { handoffMethods } from './handoffs.js';
 import { loginMethods } from './logins.js';
 import { memoryMethods } from './memory.js';
@@ -22,6 +23,7 @@ const core = {
 /** @type {HostMethods} */
 export const hostMethods = {
   ...core,
+  ...emailMethods,
   ...handoffMethods,
   ...loginMethods,
   ...memoryMethods,

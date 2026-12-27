@@ -66,19 +66,52 @@ try {
     $index += 1
   }
 
-  $nodeCommand = Get-Command node -ErrorAction SilentlyContinue
-  if ($null -eq $nodeCommand) {
-    Fail 'Form needs Node 20 or later on your PATH. Install it from https://nodejs.org, then try again.'
-  }
-  $nodeMajorText = & node -p "process.versions.node.split('.')[0]" 2>$null
-  $nodeMajor = 0
-  if ($LASTEXITCODE -ne 0 -or -not [int]::TryParse(([string]$nodeMajorText).Trim(), [ref]$nodeMajor) -or $nodeMajor -lt 20) {
-    Fail 'Form needs Node 20 or later on your PATH. Install it from https://nodejs.org, then try again.'
+  function Test-Node {
+    if ($null -eq (Get-Command node -ErrorAction SilentlyContinue)) { return $false }
+    if ($null -eq (Get-Command npm -ErrorAction SilentlyContinue)) { return $false }
+    $major = 0
+    $text = & node -p "process.versions.node.split('.')[0]" 2>$null
+    return ($LASTEXITCODE -eq 0 -and [int]::TryParse(([string]$text).Trim(), [ref]$major) -and $major -ge 20)
   }
 
-  $npmCommand = Get-Command npm -ErrorAction SilentlyContinue
-  if ($null -eq $npmCommand) {
-    Fail 'Form needs npm on your PATH. Install Node.js 20 or later from https://nodejs.org, then try again.'
+  # Puts a copy of Node in the person's own app folder. It's outside Form's folder so that
+  # Chrome can keep running it while an update replaces Form.
+  function Install-Node([string]$Folder, [string]$Temp) {
+    # Tests point this at a local server.
+    $site = $env:FORM_NODE_SITE
+    if ([string]::IsNullOrWhiteSpace($site)) { $site = 'https://nodejs.org/dist/latest-v24.x' }
+    $chip = 'x64'
+    if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') { $chip = 'arm64' }
+    $nodeZip = Join-Path $Temp 'node.zip'
+    $sums = Join-Path $Temp 'node-sums.txt'
+    $previousProgress = $ProgressPreference
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+      $ProgressPreference = 'SilentlyContinue'
+      Invoke-WebRequest -UseBasicParsing -Uri "$site/SHASUMS256.txt" -OutFile $sums -ErrorAction Stop
+      $line = Get-Content -LiteralPath $sums | Where-Object { $_ -match "^[0-9a-f]{64}  node-v[0-9.]+-win-$chip\.zip$" } | Select-Object -First 1
+      if ($null -eq $line) { throw 'missing' }
+      $expected, $name = $line -split '\s+', 2
+      Invoke-WebRequest -UseBasicParsing -Uri "$site/$name" -OutFile $nodeZip -ErrorAction Stop
+    } catch {
+      Fail "Node couldn't be downloaded. Check your internet connection, then try again."
+    } finally {
+      $ProgressPreference = $previousProgress
+    }
+    if ((Get-FileHash -LiteralPath $nodeZip -Algorithm SHA256).Hash -ne $expected) { Fail 'The Node download was damaged. Try again.' }
+    $parent = Split-Path -Parent $Folder
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    $unpacked = Join-Path $parent ('.node-' + [Guid]::NewGuid().ToString('N'))
+    try {
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      [System.IO.Compression.ZipFile]::ExtractToDirectory($nodeZip, $unpacked)
+      if (Test-Path -LiteralPath $Folder) { Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction Stop }
+      Move-Item -LiteralPath (Join-Path $unpacked ($name -replace '\.zip$', '')) -Destination $Folder -ErrorAction Stop
+    } catch {
+      Fail "Node couldn't be saved in $Folder. Close Chrome, then try again."
+    } finally {
+      if (Test-Path -LiteralPath $unpacked) { Remove-Item -LiteralPath $unpacked -Recurse -Force -ErrorAction SilentlyContinue }
+    }
   }
 
   function Find-Chrome {
@@ -154,6 +187,17 @@ try {
   $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('form-install-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
   $zipPath = Join-Path $tempRoot 'form.zip'
+
+  if (-not (Test-Node)) {
+    $nodeFolder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Form\node'
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { $nodeFolder = Join-Path $env:LOCALAPPDATA 'Form\node' }
+    $env:PATH = $nodeFolder + [IO.Path]::PathSeparator + $env:PATH
+    if (-not (Test-Node)) {
+      Install-Node $nodeFolder $tempRoot
+      if (-not (Test-Node)) { Fail "The Node that Form downloaded doesn't run on this computer. Install Node 20 or later from https://nodejs.org, then try again." }
+      Write-Host '[ok] Downloaded Node, which Form runs on'
+    }
+  }
 
   $localArchive = $null
   if ($archive -match '^file://') {

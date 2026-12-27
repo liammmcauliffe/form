@@ -1,0 +1,90 @@
+/** Picks the one emailed code or link a job is waiting for, so the Bot never sees other mail. */
+
+/** @typedef {{id: string, from: string, name: string, subject: string, text: string, at: number}} Message */
+
+/** An older message is for an earlier try. */
+const FRESH_MS = 20 * 60_000;
+
+/** Sites that run applications for many employers, and the addresses they send from. */
+const SERVICES = [
+  'greenhouse.io', 'greenhouse-mail.io', 'myworkday.com', 'myworkdayjobs.com', 'myworkdaysite.com', 'workday.com',
+  'ashbyhq.com', 'lever.co', 'smartrecruiters.com', 'icims.com', 'successfactors.com', 'successfactors.eu', 'sapsf.com',
+  'sapsf.eu', 'taleo.net', 'oraclecloud.com', 'adp.com', 'workable.com', 'workablemail.com', 'bamboohr.com', 'jobvite.com',
+  'avature.net', 'eightfold.ai', 'ultipro.com', 'ukg.com', 'phenompeople.com', 'rippling.com', 'paylocity.com', 'dayforcehcm.com',
+];
+
+const ENTITIES = /** @type {Record<string, string>} */ ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' });
+
+/** @param {string} text */
+const plain = (text) => text
+  .replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (whole, decimal, hex, name) => {
+    if (name) return ENTITIES[name.toLowerCase()] ?? whole;
+    const point = decimal ? Number(decimal) : parseInt(hex, 16);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+  })
+  .replace(/\s+/g, ' ').trim();
+
+/** Reads Gmail's list of unread messages. @param {string} feed @returns {Message[]} */
+export function readFeed(feed) {
+  return [...feed.matchAll(/<entry>([^]*?)<\/entry>/g)].map(([, entry]) => {
+    const part = (/** @type {string} */ name) => plain(new RegExp(`<${name}(?:\\s[^>]*)?>([^]*?)</${name}>`).exec(entry)?.[1] ?? '');
+    const address = plain(/<link\b[^>]*\bhref="([^"]*)"/.exec(entry)?.[1] ?? '');
+    return {
+      id: /[?&]message_id=([0-9a-f]+)/i.exec(address)?.[1] ?? '',
+      from: part('email').toLowerCase(),
+      name: part('name'),
+      subject: part('title'),
+      text: part('summary'),
+      at: Date.parse(part('issued') || part('modified')),
+    };
+  }).filter(({ id, from, at }) => id && from && !Number.isNaN(at));
+}
+
+/** The part of an address somebody registers: "jobs.acme.co.uk" gives "acme.co.uk". @param {string} host */
+export function siteOf(host) {
+  const parts = host.toLowerCase().split('.');
+  const isPaired = parts.length > 2 && parts.at(-1)?.length === 2 && /^(?:co|com|org|net|ac|gov|edu)$/.test(parts.at(-2) ?? '');
+  return parts.slice(isPaired ? -3 : -2).join('.');
+}
+
+/**
+ * Whether a message could come from the site a job is on. A job on an applications service can
+ * also get mail from the employer named in its address, such as "/acme/jobs/1" and acme.com.
+ * @param {Message} message @param {string} page
+ */
+export function isFromSite({ from }, page) {
+  if (!URL.canParse(page)) return false;
+  const { hostname, pathname } = new URL(page);
+  const sender = siteOf(from.split('@').at(-1) ?? '');
+  const site = siteOf(hostname);
+  if (sender === site || SERVICES.includes(sender)) return true;
+  if (!SERVICES.includes(site)) return false;
+  const employer = sender.split('.')[0].replaceAll('-', '');
+  const names = [...hostname.split('.').slice(0, -2), ...pathname.split('/')].map((name) => name.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  return employer.length > 2 && names.includes(employer);
+}
+
+/** @param {Message[]} messages @param {string} page @param {number} [now] newest first */
+export const messagesFor = (messages, page, now = Date.now()) => messages
+  .filter((message) => now - message.at < FRESH_MS && isFromSite(message, page))
+  .sort((a, b) => b.at - a.at);
+
+const WORD = '(?:code|pin|passcode|one-time password)';
+const looksLikeCode = (/** @type {string} */ text) => /\d/.test(text) || /^[A-Z]+$/.test(text) || /[a-z][A-Z]|[A-Z].*[A-Z]/.test(text);
+
+/** Finds the code in a message's words. @param {string} text */
+export function findCode(text) {
+  const tidy = text.replace(/\s+/g, ' ');
+  const after = [...tidy.matchAll(new RegExp(`\\b${WORD}\\b[^:]{0,120}?(?::|\\bis\\b)\\s*([A-Za-z0-9]{4,12})\\b`, 'gi'))];
+  const before = [...tidy.matchAll(new RegExp(`\\b([A-Za-z0-9]{4,12}) is your\\b.{0,40}\\b${WORD}\\b`, 'gi'))];
+  const near = [...tidy.matchAll(new RegExp(`\\b${WORD}\\b.{0,120}?\\b(\\d{4,8})\\b`, 'gi'))];
+  return [...after, ...before, ...near].map((match) => match[1]).find(looksLikeCode);
+}
+
+/** Gmail can send a link by way of Google first. @param {string} link */
+export function realLink(link) {
+  if (!URL.canParse(link)) return '';
+  const url = new URL(link);
+  const inside = url.hostname === 'www.google.com' && url.pathname === '/url' ? url.searchParams.get('q') : null;
+  return inside ?? link;
+}

@@ -11,7 +11,7 @@ import { checkNode } from '../src/install/check.js';
 import { findPlaces, root } from '../src/install/places.js';
 import {
   checkEnvironment, chromeLocations, clipboardCommands, commandInvocation, copyText, createDirectoryLink,
-  formCommandLabel, formWrapperPath, launchChromeCommand, nativeManifestPath, nodeOnPath, npmInvocation,
+  formCommandLabel, formWrapperPath, launchChromeCommand, nativeManifestPath, nodeOnPath, npmInvocation, stableNode,
   readChromeRegistration, removeChromeRegistration, removeFilesystemLink, samePath, wrapperText,
   windowsRegistryKey, writeChromeRegistration,
 } from '../src/install/platform.js';
@@ -448,4 +448,11 @@ test('non-Mac platforms support Codex without requiring the ChatGPT app', () => 
   assert.equal(agentName('chatgpt', 'win32'), 'Codex');
   assert.equal(agentRestart('chatgpt', 'win32'), 'Restart Codex.');
   assert.equal(agentNamed('codex'), 'chatgpt');
+});
+
+test("Windows uses Node from PATH, or the whole address of the copy Form downloaded", () => {
+  const env = { LOCALAPPDATA: 'C:\\Users\\Ada\\AppData\\Local' };
+  const own = 'C:\\Users\\Ada\\AppData\\Local\\Form\\node\\node.exe';
+  assert.equal(stableNode(own, 'win32', env), own);
+  assert.equal(stableNode('C:\\Program Files\\nodejs\\node.exe', 'win32', env), 'node');
 });

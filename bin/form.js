@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Form's setup commands: setup, extension, check and uninstall. */
+/** Form's setup commands: setup, extension, check, uninstall, tools and call. */
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -26,6 +26,8 @@ const help = `Form lets your agent complete job applications in your own Chrome.
   ${localForm} extension            Open the page where you add Form to Chrome
   ${localForm} check                Find out what isn't working and how to fix it
   ${localForm} uninstall            Remove Form, but keep your answers
+  ${localForm} tools [NAME]         List what your agent can do with Form, or explain one
+  ${localForm} call NAME [JSON]     Use one of those tools, before your agent has loaded them
 
 Agents: ${Object.entries(AGENTS).map(([id]) => `${id} (${agentName(id, places.platform)})`).join(', ')}, or ${OTHER}.
 You can name more than one: --agent claude --agent cursor. Codex also accepts --agent codex.
@@ -88,11 +90,18 @@ Two steps left.
 
    ${formCommand} extension
 
-2. ${restarts.join('\n   ')}
-
-Then send your agent this message, and it will ask you what Form needs to know:
+2. Send your agent this message, and it will ask you what Form needs to know:
 
    Set up Form
+
+   If it doesn't know about Form yet: ${restarts.join('\n   ')}
+
+Agents: nothing needs restarting to carry on. Do step 1, then follow this file now:
+
+   ${join(root, 'setup-skill/SKILL.md')}
+
+Use Form's tools with ${formCommand} call NAME JSON until your app has loaded them.
+To see them, run ${formCommand} tools.
 
 Everything Form remembers is on its memory page, where you can change it. The page
 opens when you add the extension. To open it again, click Form in Chrome's toolbar
@@ -100,6 +109,14 @@ and choose Memory. If you don't see Form, look under the puzzle-piece icon.
 
 Keep this folder where it is. If you move it, run setup again from its new place.
 If something isn't working, run ${formCommand} check.`);
+}
+
+/** @param {string} [name] @param {string} [input] */
+async function call(name, input) {
+  const { callTool } = await import('../src/mcp/call.js');
+  const { text, isError } = await callTool(name, input);
+  // The connection to Chrome stays open, so this has to end by itself.
+  process.stdout.write(`${text}\n`, () => process.exit(isError ? 1 : 0));
 }
 
 async function extension() {
@@ -171,6 +188,8 @@ try {
   else if (command === 'setup') install(values.agent ?? []);
   else if (command === 'extension') await extension();
   else if (command === 'check') await check();
+  else if (command === 'tools') say((await import('../src/mcp/call.js')).describeTools(positionals[1]));
+  else if (command === 'call') await call(positionals[1], positionals[2]);
   else if (command === 'uninstall') await uninstall({ deleteData: values['delete-data'] ?? false, yes: values.yes ?? false });
   else throw new FormError('unknown_command', `Form has no "${command}" command.\n\n${help}`);
 } catch (/** @type {any} */ error) {

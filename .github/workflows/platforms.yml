@@ -98,6 +98,25 @@ jobs:
           grep -F "✓ Claude Code can start Form." "$RUNNER_TEMP/check.txt"
           "$HOME/Form/form" uninstall
 
+      - name: Install on Linux without Node or secret-tool
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          rm -rf "$HOME/Form"
+          sudo apt-get remove -y libsecret-tools
+          # Everything on the system's own PATH except Node.
+          mkdir "$RUNNER_TEMP/bin"
+          for tool in /usr/bin/* /bin/*; do ln -sf "$tool" "$RUNNER_TEMP/bin/"; done
+          rm -f "$RUNNER_TEMP/bin/node" "$RUNNER_TEMP/bin/npm" "$RUNNER_TEMP/bin/npx"
+          export PATH="$RUNNER_TEMP/bin"
+          if command -v node || command -v secret-tool; then exit 1; fi
+          FORM_ARCHIVE="$RUNNER_TEMP/form.tar.gz" sh install.sh --agent claude | tee "$RUNNER_TEMP/bare.txt"
+          grep -F "✓ Downloaded Node" "$RUNNER_TEMP/bare.txt"
+          grep -F "✓ Downloaded secret-tool" "$RUNNER_TEMP/bare.txt"
+          "$HOME/Form/form" check | tee "$RUNNER_TEMP/check.txt" || true
+          grep -F "✓ Form's connector starts." "$RUNNER_TEMP/check.txt"
+          grep -F "✓ Claude Code can start Form." "$RUNNER_TEMP/check.txt"
+          "$HOME/Form/form" tools | grep -F "check_email"
+
       - name: Install, check and uninstall on Windows
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: powershell
@@ -116,4 +135,23 @@ jobs:
             if (-not $said.Contains($line)) { Write-Host "Missing: $line"; exit 1 }
           }
           & "$HOME\Form\form.cmd" uninstall
+          exit $LASTEXITCODE
+
+      - name: Install on Windows without Node
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: powershell
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $env:FORM_ARCHIVE = "$env:RUNNER_TEMP\form.zip"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          if (Get-Command node -ErrorAction SilentlyContinue) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Agent claude
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Form\node\node.exe")) { exit 1 }
+          $said = (& "$HOME\Form\form.cmd" check) -join "`n"
+          $said
+          foreach ($line in "Form's connector starts.", 'Claude Code can start Form.') {
+            if (-not $said.Contains($line)) { Write-Host "Missing: $line"; exit 1 }
+          }
+          & "$HOME\Form\form.cmd" tools check_email
           exit $LASTEXITCODE

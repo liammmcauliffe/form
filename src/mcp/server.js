@@ -2,8 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { Link } from './link.js';
-import { shorten } from './replies.js';
-import { markSensitive } from './sensitive.js';
+import { runTool } from './run-tool.js';
 import { tools } from './tools/index.js';
 
 const server = new McpServer({ name: 'form', version: '0.9.0' });
@@ -44,13 +43,8 @@ for (const tool of tools) {
       annotations: { readOnlyHint: tool.readOnly ?? false },
     },
     async (/** @type {any} */ input) => {
-      try {
-        const result = shorten(markSensitive(await tool.run(input, link, confirmAgreement())));
-        return { content: [{ type: 'text', text: JSON.stringify(result) }] };
-      } catch (/** @type {any} */ error) {
-        const text = JSON.stringify({ error: error.code ?? 'internal', message: error.message });
-        return { isError: true, content: [{ type: 'text', text }] };
-      }
+      const { text, isError } = await runTool(tool, input, link, confirmAgreement());
+      return { ...(isError ? { isError } : {}), content: [{ type: 'text', text }] };
     },
   );
 }

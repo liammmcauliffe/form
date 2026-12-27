@@ -11,6 +11,8 @@ When asked to update the software or sync it with GitHub, follow [UPDATE.md](UPD
 
 You ask the questions once, and Form fills in the answers on every application after that. Aim for a few short messages, not a questionnaire.
 
+If your app hasn't loaded Form's tools, such as right after installing, don't ask for a restart. Run them as commands instead: `~/Form/form tools` lists them, `~/Form/form tools NAME` explains one, and `~/Form/form call NAME -` runs one with its JSON input on stdin. On Windows, use `~/Form/form.cmd` and `@file.json` in place of `-`.
+
 ## 1. See what's there
 
 1. Call `form_status`. If disconnected, run the installed Form check command and repair the connector with setup when needed. Follow the local `INSTALL.md` steps 3 and 4 yourself if you have screen controls. On chrome://extensions, enable an existing Form or turn on Developer mode and use Load unpacked on Form's extension folder if missing. Keep Memory open to retry pending edits. Don't reload it with unsaved changes. If a step needs the Applicant, ask only for that step. Verify the connection again and continue saving answers. If Chrome is still unavailable, save through the memory tools and retry the connection at the end.
@@ -43,9 +45,13 @@ Never ask for a password, a bank detail or a government ID number.
 
 ## 4. Check you can read their email
 
-Many employers email a code partway through an application, and it won't go through without it. You get those codes yourself, so check now that you can: search the Applicant's inbox for any recent message, with the email connector you have. Don't read out what you find.
+Many employers email a code partway through an application, and it won't go through without it. You get those codes yourself, so check now that you can.
 
-If you have no email access, ask them to connect it now. In ChatGPT that's Settings, then Apps, then Gmail. It has to be the inbox for the address saved in Form. Search again once they've connected it. If they'd rather not, carry on, and tell them that applications needing a code will wait for them.
+1. If you already have an email connector, search the Applicant's inbox for any recent message. It has to be the inbox for the address saved in Form. Don't read out what you find.
+2. Otherwise, if that address is a Gmail inbox, Form can find the codes in the Gmail they're signed in to in Chrome. Call `check_email` without a tab. If it says `turned_off`, call `open_memory` and ask them to turn on **Get emailed codes from Gmail**. If it says `not_signed_in`, ask them to sign in at mail.google.com in that Chrome. Then check again.
+3. If neither works, carry on. Tell them you'll ask for a code when a job needs one.
+
+Never ask for an email password or an app password, and never set up an email connection that needs one.
 
 ## 5. Finish
 

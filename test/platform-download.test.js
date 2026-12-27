@@ -2,13 +2,14 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
   statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -59,7 +60,7 @@ function findExecutable(name) {
 function makeTools(sandbox) {
   const tools = join(sandbox, 'system tools');
   mkdirSync(tools, { recursive: true });
-  for (const name of ['cp', 'dirname', 'grep', 'gzip', 'ls', 'mkdir', 'mktemp', 'rm', 'sed', 'tar']) {
+  for (const name of ['cat', 'cp', 'curl', 'dirname', 'grep', 'gzip', 'ls', 'mkdir', 'mktemp', 'rm', 'sed', 'tar']) {
     const command = findExecutable(name);
     assert.ok(command, `the test needs ${name}`);
     symlinkSync(command, join(tools, name));
@@ -133,7 +134,7 @@ test('Linux install downloads, updates, and forwards setup flags from a local ar
   const first = runInstaller(env, ['--agent', 'claude']);
   assert.equal(first.status, 0, first.text);
   assert.ok(first.text.includes(`Downloaded Form to ${join(home, 'Form')}`), first.text);
-  assert.match(first.text, /secret-tool[^]*recommended/i);
+  assert.match(first.text, /install libsecret-tools/i);
   assert.deepEqual(readArgs(log), [join(home, 'Form', 'bin/form.js'), 'setup', '--agent', 'claude']);
   assert.equal(existsSync(join(home, 'Form', '.node')), false);
   assert.notEqual(statSync(join(home, 'Form', 'form')).mode & 0o111, 0);
@@ -145,28 +146,85 @@ test('Linux install downloads, updates, and forwards setup flags from a local ar
   assert.deepEqual(readArgs(log), [join(home, 'Form', 'bin/form.js'), 'setup', '--agent', 'cursor']);
 });
 
-test('Linux install requires Node 20, npm, and Chrome before writing to the home folder', { skip: noShell }, () => {
-  /** @type {{ label: string, options: EnvironmentOptions, message: RegExp }[]} */
-  const cases = [
-    { label: 'missing node', options: { nodeMajor: null }, message: /Node 20/ },
-    { label: 'old node', options: { nodeMajor: '19' }, message: /Node 20/ },
-    { label: 'missing npm', options: { npm: false }, message: /npm/ },
-    { label: 'missing Chrome', options: { chrome: false }, message: /Google Chrome/ },
-  ];
+test('Linux install stops without Chrome before writing to the home folder', {
   // The installer also looks in Chrome's usual folders, which a test can't hide on a computer that has it.
-  const hasChrome = ['/opt/google/chrome/google-chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/snap/bin/google-chrome'].some((path) => existsSync(path));
-  for (const example of cases) {
-    if (example.options.chrome === false && hasChrome) continue;
+  skip: noShell || ['/opt/google/chrome/google-chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/snap/bin/google-chrome'].some((path) => existsSync(path)),
+}, () => {
+  const sandbox = workspace();
+  const home = join(sandbox, 'home');
+  mkdirSync(home);
+  const runtime = makeEnvironment(sandbox, { chrome: false });
+  const result = runInstaller({ PATH: runtime.PATH, HOME: home, FORM_ARCHIVE: packArchive(sandbox) }, []);
+  assert.notEqual(result.status, 0);
+  assert.match(result.text, /Google Chrome/);
+  assert.equal(existsSync(join(home, 'Form')), false);
+});
+
+/** A local copy of nodejs.org's downloads, with a fake Node inside. @param {string} sandbox */
+function nodeSite(sandbox) {
+  const name = 'node-v24.9.0-linux-x64';
+  const packed = join(sandbox, 'node pack', name, 'bin');
+  mkdirSync(packed, { recursive: true });
+  executable(packed, 'node', `if [ "\${1:-}" = "-p" ]; then echo 24; exit 0; fi
+printf 'own node\\n' > "\${FORM_TEST_LOG}"`);
+  executable(packed, 'npm', 'exit 0');
+  const site = join(sandbox, 'site');
+  mkdirSync(site);
+  const file = join(site, `${name}.tar.gz`);
+  assert.equal(spawnSync('tar', ['-czf', file, name], { cwd: join(sandbox, 'node pack') }).status, 0);
+  const sum = createHash('sha256').update(readFileSync(file)).digest('hex');
+  write(join(site, 'SHASUMS256.txt'), `${'0'.repeat(64)}  node-v24.9.0-linux-arm64.tar.gz\n${sum}  ${name}.tar.gz\n`);
+  return { site, file, url: pathToFileURL(site).href };
+}
+
+test('Linux install downloads Node when it is missing, too old or has no npm, and checks the download', { skip: noShell }, () => {
+  /** @type {[string, EnvironmentOptions][]} */
+  const cases = [['missing', { nodeMajor: null }], ['old', { nodeMajor: '18' }], ['no npm', { npm: false }]];
+  for (const [label, options] of cases) {
     const sandbox = workspace();
-    const home = join(sandbox, 'home');
+    const home = join(sandbox, 'home with spaces');
     mkdirSync(home);
-    const runtime = makeEnvironment(sandbox, example.options);
-    const archive = packArchive(sandbox);
-    const result = runInstaller({ PATH: runtime.PATH, HOME: home, FORM_ARCHIVE: archive, FORM_TEST_LOG: join(sandbox, 'node.log') }, ['--agent', 'claude']);
-    assert.notEqual(result.status, 0, example.label);
-    assert.match(result.text, example.message, example.label);
-    assert.equal(existsSync(join(home, 'Form')), false, example.label);
+    const runtime = makeEnvironment(sandbox, options);
+    const sums = findExecutable('sha256sum') ?? findExecutable('shasum');
+    assert.ok(sums);
+    // A script, because shasum is Perl and finds its own files from where it is.
+    executable(runtime.fakes, sums.endsWith('shasum') ? 'shasum' : 'sha256sum', `PATH=/usr/bin:/bin exec "${sums}" "$@"`);
+    const { file, url } = nodeSite(sandbox);
+    const log = join(sandbox, 'node.log');
+    const env = { PATH: runtime.PATH, HOME: home, FORM_ARCHIVE: packArchive(sandbox), FORM_NODE_SITE: url, FORM_TEST_LOG: log };
+    const good = runInstaller(env, []);
+    assert.equal(good.status, 0, `${label}: ${good.text}`);
+    assert.match(good.text, /Downloaded Node/);
+    assert.equal(readFileSync(log, 'utf8'), 'own node\n', label);
+    assert.doesNotMatch(runInstaller(env, []).text, /Downloaded Node/, 'an update keeps it');
+
+    rmSync(join(home, 'Form'), { recursive: true });
+    write(file, 'damaged');
+    const bad = runInstaller(env, []);
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.text, /Node download was damaged/);
+    assert.equal(existsSync(join(home, 'Form/.node')), false);
   }
+});
+
+test('Linux install unpacks secret-tool into its own folder without admin rights', { skip: noShell }, () => {
+  const sandbox = workspace();
+  const home = join(sandbox, 'home');
+  mkdirSync(home);
+  const runtime = makeEnvironment(sandbox);
+  executable(runtime.fakes, 'apt-get', '[ "$1 $2" = "download libsecret-tools" ] && : > libsecret-tools_1_amd64.deb');
+  executable(runtime.fakes, 'dpkg-deb', `mkdir -p "$3/usr/bin"
+printf '#!/bin/sh\\nexit \${FORM_TEST_TOOL_EXIT:-2}\\n' > "$3/usr/bin/secret-tool"
+/bin/chmod 755 "$3/usr/bin/secret-tool"`);
+  const env = { PATH: runtime.PATH, HOME: home, FORM_ARCHIVE: packArchive(sandbox), FORM_TEST_LOG: join(sandbox, 'node.log') };
+  const broken = runInstaller({ ...env, FORM_TEST_TOOL_EXIT: '127' }, []);
+  assert.equal(broken.status, 0, broken.text);
+  assert.match(broken.text, /couldn't get secret-tool/);
+  assert.equal(existsSync(join(home, 'Form/.tools')), false);
+  const good = runInstaller(env, []);
+  assert.match(good.text, /✓ Downloaded secret-tool/);
+  assert.ok(existsSync(join(home, 'Form/.tools/usr/bin/secret-tool')));
+  assert.doesNotMatch(readFileSync(join(root, 'install.sh'), 'utf8').replace(/"Run this again without sudo\."/, ''), /\bsudo\b|pkexec/);
 });
 
 test('Linux install protects other folders, Git copies, and damaged archives during updates', { skip: noShell }, () => {
@@ -267,6 +325,8 @@ test('Windows installer keeps PowerShell 5.1 trust boundaries and the batch laun
   assert.match(cmd, /^@echo off\r?\n/);
   assert.match(cmd, /where node/);
   assert.match(cmd, /LSS 20/);
+  assert.ok(cmd.includes('%LOCALAPPDATA%\\Form\\node\\node.exe'));
+  assert.ok(ps.includes('Get-FileHash -LiteralPath $nodeZip -Algorithm SHA256'));
   assert.ok(cmd.includes('node "%~dp0bin\\form.js" %*'));
   assert.ok(cmd.includes('exit /b %ERRORLEVEL%'));
 });
