@@ -145,6 +145,9 @@ export function inTab(tab, work) {
   return run;
 }
 
+/** Page engine functions that only look. */
+const READS = new Set(['settle', 'read', 'present', 'lookForLogin']);
+
 /**
  * Calls a page engine function in every frame, or in one.
  * Frames Form can't enter are left out.
@@ -152,18 +155,20 @@ export function inTab(tab, work) {
  * `frame` is a frame's number, or the id Chrome gave the document in it. A document's
  * id stops working as soon as the frame goes anywhere else.
  *
- * @param {number} tab @param {string} name @param {any[]} [args] @param {number | string} [frame]
+ * @param {number} tab @param {string} name @param {any[]} [args] @param {number | string} [frame] @param {number} [retries]
  * @returns {Promise<{frame: number, document: string, result: any}[]>}
  */
-export async function callPage(tab, name, args = [], frame) {
+export async function callPage(tab, name, args = [], frame, retries = 5) {
   const target =
     frame === undefined ? { tabId: tab, allFrames: true }
     : typeof frame === 'string' ? { tabId: tab, documentIds: [frame] }
     : { tabId: tab, frameIds: [frame] };
   let results;
+  let started = false;
   try {
     await wake(tab).catch(() => {});
     await inTime(awake(tab, chrome.scripting.executeScript({ target, files: ENGINE, injectImmediately: true })), ANSWER_MS);
+    started = true;
     const running = chrome.scripting.executeScript({
       target,
       injectImmediately: true,
@@ -182,6 +187,11 @@ export async function callPage(tab, name, args = [], frame) {
     if (error instanceof FormError) throw error;
     if (/showing error page/i.test(error.message)) {
       throw new FormError('page_unavailable', "The site couldn't be reached. Its address may be wrong or no longer in use, or the site may be down.");
+    }
+    // The page went somewhere else meanwhile. Only what can't have changed anything is tried again.
+    if (/^Frame with ID \d+ was removed/i.test(error.message) && !frame && retries > 0 && (!started || READS.has(name))) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return callPage(tab, name, args, frame, retries - 1);
     }
     throw new FormError('page_unavailable', `Form can't work with this page: ${error.message}`);
   }
