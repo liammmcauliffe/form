@@ -1,6 +1,4 @@
-<img src="extension/icons/scribe.svg" width="72" alt="">
-
-# Form
+<img src=".github/header.svg" width="100%" alt="Form. Ask your agent for a job. Form does the rest.">
 
 Tell your agent what kind of jobs you want. Form opens each application in your own Chrome, fills it out, attaches your résumé and sends it. You hear from your agent only when something needs you.
 
