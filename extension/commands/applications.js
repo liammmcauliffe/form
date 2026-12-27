@@ -1,3 +1,4 @@
+import { employerOf } from '../shared/employers.js';
 import { callPage, inTab } from '../shared/page.js';
 import { noteApplication } from '../shared/submission.js';
 import { clearHandoff, followHandoff } from './handoffs.js';
@@ -48,7 +49,9 @@ async function snapshot(tab) {
   }
   const form = await noteApplication({ tab, url, title, fields: [], ...sections });
   if (form.submitted === true) await clearHandoff(tab);
-  return form;
+  // For the host, which says whether a login is saved.
+  const employer = form.login?.length ? await employerOf(tab) : undefined;
+  return employer ? { ...form, loginEmployer: employer } : form;
 }
 
 /** Waits for every frame to load and stop changing. @param {number} tab */

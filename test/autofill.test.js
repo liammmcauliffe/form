@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { answerKnown, plain } from '../src/mcp/known-questions.js';
+import { answerKnown, plain, likelyAnswer } from '../src/mcp/known-questions.js';
 import { field, startForm } from './harness.js';
 
 const YES_NO = ['Yes', 'No'];
@@ -267,6 +267,25 @@ test('Workday degree labels, graduation dates, profile and work authorization', 
   assert.equal(answer('Authorized to work in US?:', YES_NO, { others: [] }), 'Yes');
   assert.equal(answer('Are you legally authorized to work in the United States for our Company?', YES_NO), 'Yes');
   assert.equal(answer('Do you have a LinkedIn Account that would help us understand your experience?', undefined, { facts }), facts.linkedin);
+});
+
+test('never having worked for one named employer follows from a full work history', () => {
+  const about = (/** @type {string} */ label, /** @type {any} */ changes = {}) => {
+    const page = { fact: (/** @type {string} */ key) => (key === 'unlisted_employers' ? 'No' : undefined), labels: [], employers: [], workedAt: ['Lozier Corporation', 'S&T Bank'], ...changes };
+    const question = { type: 'choice', id: 'q', label, options: YES_NO, value: '' };
+    return [answerKnown(question, page)?.value, likelyAnswer(question, page)?.value];
+  };
+  for (const label of ['Have you ever worked for Motion Industries?', 'Were you previously employed by Acme, Inc.?', 'Have you previously worked at CDPHP before?'])
+    assert.deepEqual(about(label), ['No', undefined], label);
+  // Only likely: the question reaches past one name.
+  for (const label of ['Have you ever worked for Acme or its subsidiaries?', 'Have you ever worked for any of our companies?', 'Have you previously been employed by this organization?'])
+    assert.deepEqual(about(label), [undefined, 'No'], label);
+  // Close to a saved job, or not about one employer.
+  for (const label of ['Have you ever worked for Lozier Store Fixtures?', 'Have you ever worked for S & T Bancorp?', 'Have you ever worked at heights?', 'Have you ever worked for a competitor?', 'Have you ever worked for Acme/Beta?', 'Have you ever worked for LC?'])
+    assert.equal(about(label)[0], undefined, label);
+  assert.deepEqual(about('Have you ever worked for Acme?', { workedAt: [] }), [undefined, undefined]);
+  assert.deepEqual(about('Have you ever worked for Acme?', { fact: () => undefined }), [undefined, undefined]);
+  assert.deepEqual(about('Have you ever worked for Acme?', { fact: () => 'Acme, in 2019' }), [undefined, undefined]);
 });
 
 test('previous employment needs a matching record and skills use exact choices', () => {

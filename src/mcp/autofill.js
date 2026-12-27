@@ -1,7 +1,7 @@
 /** Fills in what Form can answer from Memory, and learns from what the Bot fills in. */
 import { listFacts } from '../store/facts.js';
 import { learnMatch, recallMatch } from '../store/matches.js';
-import { answerKnown, isBlank, localPhone, optionsOf, plain } from './known-questions.js';
+import { answerKnown, isBlank, likelyAnswer, localPhone, optionsOf, plain } from './known-questions.js';
 import { needsDecision } from './sensitive.js';
 
 /** An answer can bring up more questions, so look again, but not forever. */
@@ -116,6 +116,10 @@ export async function autofill(tab, link) {
     const prefix = 'work_' + (match[1] || match[2]) + '_';
     return fact(prefix + 'current') === 'No' && fact(prefix + 'company') === item.value ? [{ name: item.value, key }] : [];
   });
+  const workedAt = [...facts].flatMap(([key, { value }]) =>
+    /^(?:(?:work|work_experience|employment)_\d+_(?:company|employer)|employer_\d+|current_company)$/.test(key) ? [value] : []);
+  // One current job alone isn't a work history.
+  const hasHistory = Boolean(fact('work_1_company'));
   let form = /** @type {any} */ (await link.request('form.read', { tab }));
   const tried = new Set();
   const betterChoices = new Map();
@@ -142,7 +146,7 @@ export async function autofill(tab, link) {
   for (let round = 0; round < ROUNDS && !form.submitted && Array.isArray(form.fields); round++) {
     const isOnly = usedOnce(form.fields);
     const page = {
-      fact, employers,
+      fact, employers, workedAt: hasHistory ? workedAt : [],
       labels: form.fields.map((/** @type {any} */ { label }) => plain(label)),
       currentJob: form.fields.some((/** @type {any} */ field) =>
         field.type === 'checkbox' && field.value === true && isOnly(field) && plain(field.label) === 'i currently work here'),
@@ -236,7 +240,13 @@ export async function autofill(tab, link) {
   }
   const fields = (form.fields ?? []).filter((/** @type {any} */ { id }) => !filled.has(id));
   for (const field of fields) {
-    if (!field.required || !isBlank(field.value) || results.some((item) => item.field === field.id)) continue;
+    if (!isBlank(field.value) || results.some((item) => item.field === field.id)) continue;
+    const likely = needsDecision(field) ? undefined : likelyAnswer(field, { fact, labels: [], workedAt: hasHistory ? workedAt : [] });
+    if (likely) {
+      results.push({ field: field.id, question: field.label, status: 'unanswered', suggested: likely.value, message: likely.reason });
+      continue;
+    }
+    if (!field.required) continue;
     results.push({ field: field.id, question: field.label, status: 'unanswered',
       message: needsDecision(field) ? 'This requires the Applicant’s decision.' : 'Required field left blank. Check the question and available choices.' });
   }

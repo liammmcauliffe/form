@@ -2,6 +2,7 @@
  * Handoffs: applications that wait for the Applicant. The host keeps them; this
  * file ties each one to its tab and shows how many are open on the toolbar button.
  */
+import { employerOf } from '../shared/employers.js';
 import { loginSite } from '../shared/login-site.js';
 import { fromFormPage } from '../shared/form-pages.js';
 import { askHost } from '../shared/host.js';
@@ -124,9 +125,10 @@ async function captchaSolved({ tab, check }) {
 async function signInDone({ tab, check, url }) {
   if (!check) return null;
   const answer = inTab(tab, () => loginProgress(tab, check)).then(async ({ done, signedIn, created }) => {
-    const origin = loginSite(url);
+    const employer = await employerOf(tab);
+    const origin = loginSite(url, employer);
     const now = (await requireTab(tab)).url;
-    if ((signedIn || created) && now && origin && loginSite(now) === origin) await askHost('login.worked', { origin, signedIn });
+    if ((signedIn || created) && now && origin && loginSite(now, employer) === origin) await askHost('login.worked', { origin, signedIn });
     return done;
   }).catch(() => null);
   const tooLong = new Promise((resolve) => setTimeout(resolve, PAGE_ANSWERS_WITHIN_MS, null));

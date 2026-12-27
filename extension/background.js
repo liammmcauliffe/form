@@ -5,9 +5,11 @@ import { refreshBadge, watchHandoffs } from './commands/handoffs.js';
 import { watchMemory } from './commands/memory.js';
 import { answerFormPages } from './shared/form-pages.js';
 import { startHostConnection } from './shared/host.js';
+import { watchEmployers } from './shared/employers.js';
 import { watchTabs } from './shared/tabs.js';
 
 watchTabs();
+watchEmployers();
 watchMemory();
 watchHandoffs();
 answerFormPages();

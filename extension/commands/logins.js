@@ -2,6 +2,7 @@
  * Signing in, for the host. The host picks the login; this makes sure the password
  * only reaches the page it was picked for, then works out what the site made of it.
  */
+import { employerOf } from '../shared/employers.js';
 import { loginSite } from '../shared/login-site.js';
 import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
@@ -21,12 +22,13 @@ function originOf(url) {
 const frameIn = (tab, frame) => chrome.webNavigation.getFrame({ tabId: tab, frameId: frame }).catch(() => null);
 
 /** @typedef {{frame: number, document: string, id: string}} Spot */
-/** @typedef {Spot & {origin: string | null, url: string, kind: 'create' | 'existing', asksPassword: boolean, rules: string, limit?: number, refused: boolean, filled: boolean, layer?: string, missing: {id: string, label: string}[]}} LoginForm */
+/** @typedef {Spot & {origin: string | null, url: string, kind: 'create' | 'existing', asksPassword: boolean, employer?: string, rules: string, limit?: number, refused: boolean, filled: boolean, layer?: string, missing: {id: string, label: string}[]}} LoginForm */
 
 /** What every frame shows. @param {number} tab */
 async function look(tab) {
   const frames = await callPage(tab, 'lookForLogin');
   const { url } = await requireTab(tab);
+  const employer = await employerOf(tab);
   /** @type {LoginForm[]} */
   const logins = [];
   for (const { frame, document, result } of frames) {
@@ -35,7 +37,7 @@ async function look(tab) {
     if (place?.documentId !== document) continue;
     for (const login of result.logins) {
       const missing = login.missing.map((/** @type {any} */ field) => ({ ...field, id: `${frame}-${field.id}` }));
-      logins.push({ ...login, missing, frame, document, url: place.url, origin: originOf(place.url) });
+      logins.push({ ...login, missing, frame, document, url: place.url, origin: originOf(place.url), employer });
     }
   }
   return {
@@ -228,7 +230,7 @@ export const loginCommands = {
         const page = await frameIn(tab, 0);
         const frame = await frameIn(tab, login.frame);
         const isThere = originOf(page?.url) === origin && originOf(frame?.url) === origin && frame?.documentId === login.document &&
-          frame?.url && loginSite(frame.url) === loginSite(login.url);
+          frame?.url && loginSite(frame.url, await employerOf(tab)) === loginSite(login.url, login.employer);
         if (!origin || !isThere) throw changed();
         const reply = await callPage(tab, name, [login.id, ...args], login.document).catch((error) => {
           // The error could quote what was sent.

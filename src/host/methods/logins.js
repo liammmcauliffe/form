@@ -123,7 +123,7 @@ async function signIn({ tab, mode }, extension) {
   }
   if (target.missing.length) return fieldsNeeded(target.missing);
 
-  const site = loginSite(target.url);
+  const site = loginSite(target.url, target.employer);
   if (!site) return needsApplicant('This shared login page does not identify the employer. Sign in on the page so Form does not reuse another employer’s login.');
   return takeTurns(site, async () => {
     const chosen = await chooseLogin(site, target, mode);
@@ -135,7 +135,7 @@ async function signIn({ tab, mode }, extension) {
     let reloaded = false;
 
     for (let step = 0; step < 5; step++) {
-      if (loginSite(target.url) !== site) break;
+      if (loginSite(target.url, target.employer) !== site) break;
       keepFromBot(password);
       /** @type {any} */
       let outcome;

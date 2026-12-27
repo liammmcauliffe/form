@@ -32,7 +32,8 @@ function hideAll(value) {
 function addSaved(result) {
   for (const form of [result, result?.form]) {
     if (!Array.isArray(form?.login) || !URL.canParse(form.url)) continue;
-    const site = loginSite(form.url);
+    const site = loginSite(form.url, form.loginEmployer);
+    delete form.loginEmployer;
     const login = site ? findLogin(site) : undefined;
     const saved = Boolean(login?.worked || login?.status === 'created');
     for (const item of form.login) if (item.kind !== 'code') item.saved = saved;

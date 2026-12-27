@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loginSite } from '../extension/shared/login-site.js';
+import { employerAfter, loginSite } from '../extension/shared/login-site.js';
 import { randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -474,12 +474,25 @@ test('rules about repeated characters are not taken for a length limit', () => {
   assert.equal(readRules('Must be shorter than 16 characters.').length, 15);
 });
 
+test("the employer in a job page's address is kept only until the tab goes elsewhere", () => {
+  const one = employerAfter(undefined, 'https://recruiting.ultipro.com/ONE1000ONE/JobBoard/1/OpportunityDetail');
+  assert.equal(one, 'ONE1000ONE');
+  assert.equal(employerAfter(one, 'https://signin-us.ukg.net/u/login?state=opaque'), one);
+  assert.equal(employerAfter(one, 'https://recruiting2.ultipro.com/TWO2000TWO/JobBoard/2'), 'TWO2000TWO');
+  assert.equal(employerAfter(undefined, 'https://acme.rec.pro.ukg.net/THR3000THR/JobBoard/3'), 'THR3000THR');
+  for (const elsewhere of ['https://example.com/', 'https://ultipro.com.example.com/ONE1000ONE/JobBoard', 'http://recruiting.ultipro.com/ONE1000ONE/JobBoard', 'https://recruiting.ultipro.com/', 'about:blank'])
+    assert.equal(employerAfter(one, elsewhere), undefined, elsewhere);
+});
+
 test('shared recruiting sites keep unrelated employers separate', () => {
   const sap = 'https://career4.successfactors.com/career?company=';
   assert.notEqual(loginSite(sap + 'one'), loginSite(sap + 'two'));
   assert.equal(loginSite(sap + 'one&token=token'), loginSite(sap + 'one'));
   assert.equal(loginSite(sap + 'one&company=two'), null);
   assert.equal(loginSite('https://signin-us.ultipro.com/Login'), null);
+  assert.equal(loginSite('https://signin-us.ultipro.com/Login', 'ONE1000ONE'), 'https://signin-us.ultipro.com?employer=ONE1000ONE');
+  assert.equal(loginSite('https://example.com/', 'ONE1000ONE'), 'https://example.com');
+  assert.equal(loginSite('https://signin-us.ultipro.com/?tenantId=a&tenantId=b', 'ONE1000ONE'), null);
   assert.equal(loginSite('https://signin-us.ukg.net/u/signup?state=opaque'), null);
   assert.notEqual(loginSite('https://signin-us.ukg.net/?tenantId=one'), loginSite('https://signin-us.ukg.net/?tenantId=two'));
   assert.notEqual(loginSite('https://signin-us.ultipro.com/?tenantId=one'), loginSite('https://signin-us.ultipro.com/?tenantId=two'));

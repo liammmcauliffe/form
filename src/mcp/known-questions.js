@@ -9,7 +9,7 @@ import { needsDecision, onlyAcknowledges } from './sensitive.js';
 /**
  * @typedef {{id: string, label: string, type: string, required?: boolean, value: any, options?: string[], optionsTotal?: number, description?: string}} Field
  * @typedef {{value: any, fact?: string}} Answer
- * @typedef {{fact: (key: string) => string | undefined, labels: string[], currentJob?: boolean, employers?: {name:string, key:string}[]}} Page
+ * @typedef {{fact: (key: string) => string | undefined, labels: string[], currentJob?: boolean, employers?: {name:string, key:string}[], workedAt?: string[]}} Page
  */
 
 /** @param {string} text */
@@ -201,6 +201,47 @@ const QUESTIONS = [
   [/^(what is your )?disability status$|^do you have a disability$/, 'disability_status'],
 ];
 
+const PREVIOUS = /^(?:(?:were you previously|have you previously been) employed (?:at|by|with)|have you (?:ever|previously) (?:worked (?:for|at)|been employed (?:at|by|with))) (.+?)(?: before| previously| in the past)?$/;
+/** Words that say nothing about which employer it is. */
+const COMMON = new Set('and the of for inc incorporated llc llp ltd limited corp corporation co company companies group holdings services service solutions systems international global national usa us america american united states university college bank health care technologies technology partners'.split(' '));
+const namedWords = (/** @type {string} */ name) => plain(name).split(' ').filter((word) => word.length > 1 && !COMMON.has(word));
+
+/**
+ * Whether the saved work history rules out ever working for the employer in a question. That
+ * needs saved jobs, "No" to having worked anywhere the résumé leaves out, and no saved name that
+ * shares a word with it. "group" is for questions that reach past one named employer, such as
+ * its subsidiaries, where the answer is only likely.
+ * @param {string} label @param {string} asked what the question names, in plain words @param {Page} page
+ * @returns {'named' | 'group' | undefined}
+ */
+function neverWorkedAt(label, asked, page) {
+  if (page.fact('unlisted_employers') !== 'No' || !page.workedAt?.length) return undefined;
+  if (/\b(?:agency|agencies|contractors?|consultants?|temporary|temp|vendor|government|competitors?|clients?|customers?)\b/.test(asked)) return undefined;
+  const words = namedWords(asked);
+  const isClose = page.workedAt.some((name) => {
+    const other = namedWords(name);
+    const [a, b] = [plain(name).replaceAll(' ', ''), asked.replaceAll(' ', '')];
+    const initials = (/** @type {string} */ text) => plain(text).split(' ').map((word) => word[0]).join('');
+    // "S&T Bank" has no word of its own, so any part in common counts.
+    if (!other.length && plain(name).split(' ').some((word) => asked.split(' ').includes(word))) return true;
+    return initials(name) === b || initials(asked) === a || a.includes(b) || b.includes(a) || other.some((word) => words.includes(word));
+  });
+  if (isClose) return undefined;
+  if (/\b(?:or|and|any|our|its|this|these|the|us|you|subsidiar(?:y|ies)|affiliates?|affiliated|divisions?|brands?)\b/.test(asked)) return 'group';
+  // Only a name is written with a capital: "worked at heights" isn't about an employer.
+  const written = /\b(?:for|at|by|with)\s+(\S.*)$/i.exec(label)?.[1] ?? '';
+  if (!words.length || !/^[\p{Lu}\d]/u.test(written) || /[\/;(]|,(?!\s*(?:inc|llc|llp|ltd|corp|co)\b)/i.test(written)) return undefined;
+  return 'named';
+}
+
+/** An answer that's likely but not certain, for the Bot to check. @param {Field} field @param {Page} page */
+export function likelyAnswer(field, page) {
+  const asked = PREVIOUS.exec(plain(field.label))?.[1];
+  const no = only(optionsOf(field) ?? [], (option) => option === 'no');
+  if (!asked || !no || neverWorkedAt(field.label, asked, page) !== 'group') return undefined;
+  return { value: no, reason: 'No saved job matches, and the Applicant has no others. Check that none of them belongs to this employer’s group.' };
+}
+
 /** @param {any} value */
 export const isBlank = (value) => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && !value.length);
 
@@ -253,12 +294,14 @@ export function answerKnown(field, page) {
       if (picked) return { value: picked, fact: saved ? key : 'graduation_date' };
     }
   }
-  // An exact saved employer proves a positive answer. Missing entries cannot prove a negative.
-  const previous = /^(?:(?:were you previously|have you previously been) employed (?:at|by|with)|have you (?:ever|previously) (?:worked (?:for|at)|been employed (?:at|by|with))) (.+?)(?: before)?$/.exec(label);
+  // An exact saved employer proves a positive answer. A negative needs every employer to be known.
+  const previous = PREVIOUS.exec(label);
   if (previous && options && ['yes_no','choice'].includes(field.type)) {
     const employer = page.employers?.find(({ name }) => plain(name) === previous[1]);
     const yes = only(options, (option) => option === 'yes');
     if (employer && yes) return { value: yes, fact: employer.key };
+    const no = only(options, (option) => option === 'no');
+    if (no && neverWorkedAt(field.label, previous[1], page) === 'named') return { value: no, fact: 'unlisted_employers' };
   }
   if (label === 'skills' && field.type === 'multi_choice' && options && !field.optionsTotal) {
     const skills = page.fact('skills')?.split(/[,;\n]/).map(plain).filter(Boolean) ?? [];
