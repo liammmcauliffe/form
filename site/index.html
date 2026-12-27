@@ -238,9 +238,11 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 .recall .digits::after{content:"";display:inline-block;width:.15em;aspect-ratio:15/22;margin-left:.09em;background:var(--coral)}
 .recall.one b{font-size:clamp(20px,2.4vw,42px)}
 .recall .note{display:block;margin-top:4px}
-.recall.all{width:max-content;text-align:center}
-.recall.all b{position:absolute;left:50%;bottom:100%;translate:-50% 0;width:max-content}
-.recall .loop{position:absolute;left:50%;top:50%;translate:-50% -50%;display:block;height:.72em;width:1.56em;overflow:visible;fill:none;stroke:currentColor;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;opacity:0;visibility:hidden;pointer-events:none}
+.recall.all{width:max-content}
+.recall.all b{position:absolute;left:0;bottom:100%;width:max-content}
+/* The number folds into the start of the loop, not into its own middle */
+.recall.all .digits{transform-origin:.78em 50%}
+.recall .loop{position:absolute;left:0;top:50%;translate:0 -50%;display:block;height:.72em;width:1.56em;overflow:visible;fill:none;stroke:currentColor;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;opacity:0;visibility:hidden;pointer-events:none}
 .recall.all .loop{visibility:visible}
 .recall .runner{stroke:var(--coral);stroke-width:9;stroke-dasharray:.07 .93;stroke-dashoffset:0;opacity:0;visibility:hidden;transition:opacity .15s ease-out}
 .recall.finished .runner{visibility:visible;opacity:1;animation:runner 1.15s linear infinite}
