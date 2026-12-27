@@ -2,135 +2,176 @@
 
 Tell your agent what kind of jobs you want. Form opens each application in your own Chrome, fills it out, attaches your résumé and sends it. You hear from your agent only when something needs you.
 
-It works with ChatGPT's desktop app, Codex, Claude Code, Cursor and Gemini CLI. Other agents that support MCP can use it too, with one step by hand.
+Works with **ChatGPT's desktop app, Codex, Claude Code, Cursor and Gemini CLI**, and with other agents that support MCP. Runs on **macOS**, with previews for **Linux** and **Windows**. Free and open source.
 
-**If you're an AI agent installing Form for someone,** follow [INSTALL.md](https://raw.githubusercontent.com/liammmcauliffe/form/main/INSTALL.md).
+[Website](https://liammmcauliffe.github.io/form/) · [Install](#install) · [Your first run](#your-first-run) · [Your data](#your-data) · [What to expect](#what-to-expect) · [Help](#if-something-isnt-working)
 
-This is version 0.9, an early release. It's tested most on macOS. Start with a job or two and check what it sends.
+> [!NOTE]
+> This is version 0.9, an early release, tested most on macOS. Start with a job or two and check what it sends.
 
 ## Install
 
 Send your agent this message:
 
-> Install Form for me: https://github.com/liammmcauliffe/form
+```text
+Install Form for me: https://github.com/liammmcauliffe/form
+```
 
-It downloads Form, connects it, and adds it to Chrome or shows you what to press. Then it carries straight on: it asks for your résumé and a few groups of questions, and saves your answers in Form. You only do this once. To check or change anything, click Form in Chrome's toolbar and choose **Memory**.
+Your agent downloads Form, connects it, and adds it to Chrome or shows you what to press. Then it asks for your résumé and a few groups of questions. You only do this once.
 
-You need a macOS, Linux (preview), or Windows (preview) computer, regular desktop Google Chrome, and an agent that can run commands on it. The installer gets Node and anything else Form needs, without admin rights.
+You need regular desktop Google Chrome and an agent that can run commands on your computer. The installer gets everything else, without admin rights.
 
-### Install it yourself
+**Are you an AI agent installing Form for someone?** Follow [INSTALL.md](https://raw.githubusercontent.com/liammmcauliffe/form/main/INSTALL.md).
 
-If you don't use ChatGPT or Codex, replace `chatgpt` with `claude`, `cursor`, `gemini` or `other` in these commands. Codex uses `chatgpt`.
+<details>
+<summary><b>Install it yourself</b></summary>
 
-1. Run the installer for your computer.
-   - **macOS:** In Terminal:
+<br>
 
-     ```sh
-     curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt
-     ```
+**1. Run the installer.** These commands connect ChatGPT and Codex. For another agent, replace `chatgpt` with `claude`, `cursor`, `gemini` or `other`. With `other`, it prints what to add to your agent's MCP settings.
 
-   - **Linux (preview):** Saving passwords needs `secret-tool` and an unlocked keyring. The installer adds `secret-tool` on Debian and Ubuntu; elsewhere, install `libsecret`. In a terminal:
+macOS or Linux, in a terminal:
 
-     ```sh
-     curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt
-     ```
+```sh
+curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt
+```
 
-   - **Windows (preview):** In Windows PowerShell 5.1:
+Windows, in PowerShell:
 
-     ```powershell
-     Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\form-install.ps1"
-     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\form-install.ps1" -Agent chatgpt
-     ```
+```powershell
+Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\form-install.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\form-install.ps1" -Agent chatgpt
+```
 
-     `-ExecutionPolicy Bypass` applies only to this one script; it doesn't change your PowerShell policy.
+`-ExecutionPolicy Bypass` applies only to this one script. It doesn't change your PowerShell policy.
 
-2. Add Form to Chrome: run `~/Form/form extension` on macOS or Linux, or `~/Form/form.cmd extension` on Windows. Follow the three steps it prints.
-3. Quit your agent, open it again, and send "Set up Form".
+On Linux, saving passwords needs `secret-tool` and an unlocked keyring. The installer adds `secret-tool` on Debian and Ubuntu. Elsewhere, install `libsecret`.
 
-Setup leaves your agent's other tools and skills alone, and saves a copy of its settings before changing them.
+**2. Add Form to Chrome.** Run this and follow the three steps it prints:
 
-## Connect your email
+```sh
+~/Form/form extension
+```
 
-Some sites email a code or a link before they let you in. There are two ways to have these dealt with for you:
+On Windows, run `~/Form/form.cmd extension`.
 
-- **Gmail in Chrome.** Form looks in the Gmail you're already signed in to, and gives your agent only the code or link for that job. There's no password to make. This starts turned on. To turn it off, click Form in Chrome's toolbar, choose **Memory**, and switch off "Get emailed codes from Gmail".
-- **Your agent's own email connection.** In ChatGPT, that's under Apps in its settings.
+**3. Set it up.** Quit your agent, open it again, and send "Set up Form".
 
-Use the inbox for the address you gave Form. Otherwise, your agent asks you for the code. Form never needs your email password or an app password, and only opens links to sites where it made an account.
+The installer leaves your agent's other tools and skills alone, and saves a copy of its settings before changing them.
+
+</details>
 
 ## Your first run
 
-Keep Chrome open and start small. Send your agent:
+Keep Chrome open and start small. Send your agent something like:
 
-> Use Form to find 3 product design jobs in Chicago that fit my résumé and apply to them.
+```text
+Use Form to find 3 product design jobs in Chicago that fit my résumé and apply to them.
+```
 
-Form sends each application once it's finished. If you'd rather check them first, click Form in Chrome's toolbar and turn off "Submit applications for me", and each one stays open in its tab for you to submit. On a longer application, Form then presses "Continue" only if the page shows that more steps follow. If it doesn't say, Form leaves that button to you too.
+1. **Your agent finds the jobs** and opens each application in your Chrome.
+2. **Form fills it out** from your résumé and saved answers, then checks that the page holds what it entered.
+3. **Form sends it** and keeps a record of where you've applied.
+4. **If one needs you, your agent moves on to the next.** Click Form in Chrome's toolbar to see what's waiting, and choose one to open its tab.
 
-If an application needs you, your agent moves on to the next one. Click Form in Chrome's toolbar to see what's waiting, and choose one to open its tab.
+> [!IMPORTANT]
+> Form sends each application as soon as it's finished. To check them first, click Form in Chrome's toolbar and turn off **Submit applications for me**. Each one then stays open in its tab for you to submit.
+
+With that setting off, Form presses "Continue" on a longer application only if the page shows that more steps follow. Otherwise, it leaves that button to you too.
+
+To see or change your saved answers, click Form in Chrome's toolbar and choose **Memory**.
+
+### Emailed codes
+
+Some sites email you a code or link before they let you in. Form can get it from the Gmail you're signed in to in Chrome, and gives your agent only what that job needs. This starts turned on. To turn it off, open **Memory** and switch off **Get emailed codes from Gmail**.
+
+If you use another email service, connect it to your agent instead. In ChatGPT, that's under Apps in its settings. Either way, use the inbox for the address you gave Form. If neither is set up, your agent asks you for the code.
+
+Form never needs your email password or an app password, and only opens links to sites where it made an account.
 
 ## Your data
 
-- Your résumé, other documents, answers and record of applications stay in `~/.form` on your computer, where only your account can read them.
-- Passwords are kept in your computer's secure password store: Keychain on macOS, Secret Service through `secret-tool` on Linux, or DPAPI on Windows. Form never shows them to your agent. Other programs you run as your account may be able to read them, so don't let an agent run commands you don't recognize.
-- There is no Form server. The company behind your agent, such as OpenAI for ChatGPT, does see any answers it uses.
-- [PRIVACY.md](PRIVACY.md) has the details.
+| What | Where it goes |
+| --- | --- |
+| Résumé, documents, answers and application record | `~/.form` on your computer, readable only by your account |
+| Passwords | Your computer's password store: Keychain on macOS, Secret Service on Linux, DPAPI on Windows |
+| What your agent reads through Form, such as your answers, résumé and application pages | The company behind your agent, such as OpenAI for ChatGPT |
+| Finished applications | The employer |
 
-## What Form won't do
+There is no Form server and no tracking. Form never shows your passwords to your agent. Other programs you run as your account may be able to read them, so don't let an agent run commands you don't recognize.
 
-- **Get past a CAPTCHA.** It leaves the tab open and asks you to solve it. Tell your agent once you have, because a solved CAPTCHA can expire within a couple of minutes.
-- **Guess the things that matter.** Visa status, criminal history and demographics come from you, once. After that, Form fills them in for you. "Prefer not to say" is a fine answer. Pay, past employers, background checks and working conditions come from your résumé or your saved answers as well, and your agent asks if neither covers one. It does work out small things, such as how a name is pronounced, and tells you about them.
+[Read the full privacy details](PRIVACY.md).
 
-Form is tested on practice copies of Greenhouse, Lever and Ashby forms, and on pages that work like parts of Workday, ADP and UKG. Workday often works for real applications, but it varies more between employers. Other sites may work, but aren't guaranteed. Some employers don't allow automated applications, so check first.
+## What to expect
+
+**Where it works.** Form is tested on practice copies of Greenhouse, Lever and Ashby forms, and on pages that work like parts of Workday, ADP and UKG. Workday often works for real applications, but it varies more between employers. Other sites may work, but aren't guaranteed.
+
+**It won't get past a CAPTCHA.** Form leaves the tab open and asks you to solve it. Tell your agent as soon as you have, because a solved CAPTCHA can expire within a couple of minutes.
+
+**It won't guess the things that matter.** Visa status, criminal history and demographics come only from you, once. "Prefer not to say" is a fine answer. Pay, past employers, background checks and working conditions come from your résumé or saved answers, and your agent asks if neither covers one. It does work out small things, such as how a name is pronounced, and tells you about them.
+
+**Check the employer's rules.** Some don't allow automated applications.
 
 ## If something isn't working
 
-```
+```sh
 ~/Form/form check
 ```
 
 On Windows, run `~/Form/form.cmd check`.
 
-It looks at each connection and tells you how to fix whatever is broken.
+This looks at each connection and tells you how to fix whatever is broken.
 
-## Connect another agent
+## Manage Form
 
+On Windows, use `~/Form/form.cmd` in place of `~/Form/form` in these commands. Where you see `./form`, use `.\form.cmd`.
+
+### Update
+
+Send your agent **Update Form** on the computer you want to update. It gets the latest version and checks the connection to Chrome. You may need to reload Form in Chrome or restart your agent. Your answers, passwords, documents and application record stay as they are.
+
+<details>
+<summary><b>Other ways to update</b></summary>
+
+<br>
+
+If your agent doesn't know how to update Form, send this once:
+
+```text
+Update my existing Form installation by following https://raw.githubusercontent.com/liammmcauliffe/form/main/setup-skill/UPDATE.md
 ```
+
+To do it yourself, run the install command again, or `git pull` and `./form setup` if you cloned it. Then open `chrome://extensions`, choose the reload button on Form, and restart your agent.
+
+</details>
+
+### Connect another agent
+
+```sh
 ~/Form/form setup --agent cursor
 ```
 
-On Windows, run `~/Form/form.cmd setup --agent cursor`.
+This adds an agent to the ones already connected. Restart that agent afterwards.
 
-This adds an agent to the ones already connected.
+### Move the folder
 
-## Update
+Run `./form setup` from the folder's new place, then load the extension in Chrome again.
 
-Tell your agent **Update Form** on the computer you want to update. It checks GitHub’s `main` branch, refreshes the installed software and skills, and checks the Chrome connection. It may need you to reload Form in Chrome or restart the agent. Each computer keeps its own answers, passwords, documents and application history.
+### Uninstall
 
-If your agent has an older copy of the skill, send this once:
-
-> Update my existing Form installation by following https://raw.githubusercontent.com/liammmcauliffe/form/main/setup-skill/UPDATE.md
-
-### Manual update
-
-Run the install command again, or `git pull` and `./form setup` if you cloned it (`.\form.cmd setup` on Windows). Then open `chrome://extensions`, choose the reload button on Form, and restart your agent.
-
-If you move the folder, run `./form setup` from its new place (`.\form.cmd setup` on Windows) and load the extension again.
-
-## Uninstall
-
-```
+```sh
 ~/Form/form uninstall
 ```
 
-On Windows, run `~/Form/form.cmd uninstall`.
-
 This keeps your answers and saved passwords in case you come back. To delete them too, add `--delete-data`.
 
-Then remove Form at `chrome://extensions`, restart your agent, and delete the `~/Form` folder. On Windows, also delete `%LOCALAPPDATA%\Form` if it's there: it holds the Node that Form downloaded.
+Then remove Form at `chrome://extensions`, restart your agent, and delete the `~/Form` folder. On Windows, also delete `%LOCALAPPDATA%\Form` if it's there. It holds the copy of Node that Form downloaded.
 
 ## Work on Form
 
-```
+You need Node 20 or later. Clone the repository, then run this in its folder:
+
+```sh
 npm install
 ./form setup
 npx playwright install chromium
@@ -140,9 +181,12 @@ npm test
 
 On Windows, run `.\form.cmd setup` instead of `./form setup`.
 
-The tests use a separate browser and practice sites on your computer, and never send anything to a real employer. [How Form fits together](docs/architecture.md) explains the code, [the spec](docs/spec.md) covers what Form should do, and [the glossary](GLOSSARY.md) defines the words both use.
+The tests use a separate browser and practice sites on your computer, and never send anything to a real employer.
 
-The website is one file, `site/index.html`. Open it in a browser to see it.
+- [How Form fits together](docs/architecture.md) explains the code.
+- [The spec](docs/spec.md) covers what Form should do.
+- [The glossary](GLOSSARY.md) defines the words both use.
+- The website is one file, [site/index.html](site/index.html). Open it in a browser to see it.
 
 ## License
 
