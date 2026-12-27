@@ -44,7 +44,7 @@
           <div class="resume" id="resume">
             <div>
               <p class="name" id="resume-name">No résumé yet</p>
-              <p class="hint" id="resume-detail">PDF, Word, RTF or plain text, up to 10 MB. You can also drop it here.</p>
+              <p class="hint" id="resume-detail">PDF, Word, RTF or plain text, up to 10 MB. You can also drop it here. Don’t have one? Ask your agent to make one with you.</p>
               <span class="state" id="resume-state"></span>
             </div>
             <button id="resume-choose" class="soft" type="button" aria-describedby="resume-name resume-detail">Choose file</button>
@@ -95,6 +95,18 @@
                 <span class="state" id="auto-submit-state" role="status"></span>
               </div>
               <input id="auto-submit" class="switch" type="checkbox" role="switch" aria-describedby="auto-submit-hint" disabled>
+            </div>
+          </section>
+
+          <section aria-labelledby="letters-title">
+            <h2 id="letters-title">Cover letters</h2>
+            <div class="setting">
+              <div>
+                <label for="cover-letters">Write one even when it’s optional</label>
+                <p class="hint" id="cover-letters-hint">Your agent writes a new letter for each job from your résumé and what you’ve told Form. With this off, it writes one only when an employer asks for it.</p>
+                <span class="state" id="cover-letters-state" role="status"></span>
+              </div>
+              <input id="cover-letters" class="switch" type="checkbox" role="switch" aria-describedby="cover-letters-hint" disabled>
             </div>
           </section>
 

@@ -93,7 +93,7 @@ Form never needs your email password or an app password, and only opens links to
 
 | What | Where it goes |
 | --- | --- |
-| Résumé, documents, answers and application record | `~/.form` on your computer, readable only by your account |
+| Résumé, documents, answers, application record and copies of what was sent | `~/.form` on your computer, readable only by your account |
 | Passwords | Your computer's password store: Keychain on macOS, Secret Service on Linux, DPAPI on Windows |
 | What your agent reads through Form, such as your answers, résumé and application pages | The company behind your agent, such as OpenAI for ChatGPT |
 | Finished applications | The employer |

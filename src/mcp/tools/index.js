@@ -1,6 +1,7 @@
 import { applicationTools } from './applications.js';
 import { emailTools } from './email.js';
 import { handoffTools } from './handoffs.js';
+import { jobTools } from './jobs.js';
 import { loginTools } from './logins.js';
 import { memoryTools } from './memory.js';
 import { statusTools } from './status.js';
@@ -24,5 +25,5 @@ import { tabTools } from './tabs.js';
 
 /** @type {Tool[]} */
 export const tools = [
-  ...statusTools, ...memoryTools, ...applicationTools, ...loginTools, ...emailTools, ...submitTools, ...handoffTools, ...tabTools,
+  ...statusTools, ...memoryTools, ...jobTools, ...applicationTools, ...loginTools, ...emailTools, ...submitTools, ...handoffTools, ...tabTools,
 ];

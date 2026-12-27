@@ -23,12 +23,12 @@ export function postingKey(address) {
 }
 
 /** @param {string} value */
-const company = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/ (inc|llc|ltd|corp|corporation|incorporated)$/, '');
+export const companyName = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/ (inc|llc|ltd|corp|corporation|incorporated)$/, '');
 
 /** @param {{url: string, employer?: string, resumePending?: boolean, notSent?: boolean}} input @param {string} log */
 export function priorApplication({ url, employer, resumePending, notSent }, log) {
   const key = postingKey(url);
-  const name = company(employer ?? '');
+  const name = companyName(employer ?? '');
   let repeatedEmployer = false;
   let pending = false;
   for (const line of log.split('\n')) {
@@ -45,7 +45,7 @@ export function priorApplication({ url, employer, resumePending, notSent }, log)
       }
       return 'duplicate_job';
     }
-    if (name && name === company(place) && !/^failed$/i.test(outcome)) repeatedEmployer = true;
+    if (name && name === companyName(place) && !/^failed$/i.test(outcome)) repeatedEmployer = true;
   }
   return repeatedEmployer && !pending ? 'repeat_employer' : undefined;
 }

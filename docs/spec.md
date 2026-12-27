@@ -33,7 +33,8 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 3. The Bot follows the setup Skill: it asks for the résumé and the common questions, including every **Sensitive Fact**, and saves them in Form. There is no setup form to fill in. Form's memory page, inside the Extension, shows everything saved, and the Applicant can change or remove any of it there. "Prefer not to say" is a valid answer.
 4. The Bot checks that it can read the Applicant's inbox, since some employers email a code partway through.
 5. The Applicant chooses how logins work: a random password for each site (recommended) or one password of their own for every site. They type it into the memory page, never into chat.
-6. Auto-submit starts on. The Applicant can turn it off to check each application first. Only Form's own pages can change it: the memory page and the toolbar popup, and if Form can't read the choice, it doesn't submit.
+6. Optional cover letters start on: the Bot writes one wherever a form has a place for it. With the choice off, it writes one only when an employer asks. The Applicant changes this on the memory page.
+7. Auto-submit starts on. The Applicant can turn it off to check each application first. Only Form's own pages can change it: the memory page and the toolbar popup, and if Form can't read the choice, it doesn't submit.
 
 ## A run
 
@@ -43,6 +44,8 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 4. Auto-submit on: Form submits and confirms that the site accepted it. Auto-submit off: the tab stays open, filled in, for the Applicant to submit.
 5. The Bot logs the outcome: submitted, ready to submit, waiting on the Applicant, or failed.
 6. The Bot finishes with a summary of all the jobs.
+
+Before each one is sent, the Bot checks everything it wrote against the résumé and Saved Facts, and Form keeps a copy of the posting, the letter and the written answers. When an interview comes up, the Bot uses them to help the Applicant prepare. If the Bot can search the inbox itself, it looks for invitations at the start and end of a run and offers. Form's own Gmail access finds only codes.
 
 A **Handoff** never stops the run. The tab stays open, Form saves the Handoff, the Bot messages the Applicant, and it moves on to the next job.
 
@@ -55,6 +58,7 @@ A **Handoff** never stops the run. The tab stays open, Form saves the Handoff, t
 
 - **Never guess a Sensitive Fact.** It comes only from the Applicant, once. After that Form fills it in like any other. The same goes for past employers, connections, pay, background checks, drug tests and working conditions: the résumé or a Saved Fact answers them, or the Bot asks. The Bot does work out small things that can be looked up, and lists them in its summary. Free-text answers use only the résumé and **Saved Facts**.
 - **Never ask twice.** Memory stores facts, not question wording. A Match remembers which fact answered an exact question, only so Form can fill it in faster. A reworded question uses the same fact. A fact Memory doesn't have is asked once, then saved.
+- **Never repeat a claim the Applicant has taken back.** It's a Saved Fact whose key starts with `never_claim_`, and it beats the résumé.
 - **Never apply twice** to the same job.
 - **Emailed links** open only on a site where Form made a login. The Bot reads the email, or Form finds the link in Gmail unless the Applicant has turned that off.
 - **Never bypass a CAPTCHA** or bot check. It becomes a Handoff. Workday's covered account buttons aren't one: Form presses them for the Applicant, and hands over only if the site doesn't respond. When signing in, it loads the page again and tries once more first.

@@ -13,6 +13,7 @@ import { chromium } from 'playwright';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { readServer } from '../src/install/settings.js';
+import { SKILLS } from '../src/install/places.js';
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const bundledCodex = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex';
@@ -81,7 +82,7 @@ function snapshot() {
 function copyOfForm(name) {
   const folder = join(home, '..', name);
   mkdirSync(folder);
-  for (const part of ['bin', 'form', 'install.sh', 'src', 'extension', 'skill', 'setup-skill', 'package.json', 'package-lock.json']) {
+  for (const part of ['bin', 'form', 'install.sh', 'src', 'extension', ...Object.values(SKILLS), 'package.json', 'package-lock.json']) {
     cpSync(join(root, part), join(folder, part), { recursive: true });
   }
   symlinkSync(realpathSync(join(root, 'node_modules')), join(folder, 'node_modules'));
@@ -124,7 +125,7 @@ test('setup connects Chrome and ChatGPT and explains the last steps', () => {
   assert.equal(mode(`.codex/${copies()[0]}`), 0o600);
 
   assert.match(read('.agents/skills/form/SKILL.md'), /^---\nname: form\n/);
-  assert.match(read('.agents/skills/form-setup/SKILL.md'), /^---\nname: form-setup\n/);
+  for (const name of Object.keys(SKILLS)) assert.ok(read(`.agents/skills/${name}/SKILL.md`).startsWith(`---\nname: ${name}\n`), name);
   assert.equal(read('.agents/skills/mine/SKILL.md'), 'my skill');
 
   assert.ok(text.includes(`"${join(root, 'form')}" extension`));
@@ -285,6 +286,15 @@ test('check names each problem and how to fix it', () => {
     assert.match(text, message);
     assert.equal(text.match(/✗/g)?.length, 2, `${name}: ${text}`);
   }
+});
+
+test('updating from a version with fewer skills adds the new ones', () => {
+  assert.equal(form(['setup']).status, 0);
+  for (const name of ['form-job-search', 'form-interview-prep']) rmSync(at(`.agents/skills/${name}`));
+  assert.match(form(['check']).text, /Your agent doesn't have the Form Skills/);
+  assert.equal(form(['setup']).status, 0);
+  assert.match(read('.agents/skills/form-job-search/SKILL.md'), /^---\nname: form-job-search\n/);
+  assert.match(form(['check']).text, /The Form Skills are installed and up to date/);
 });
 
 test('moving the folder is noticed, and running setup again repairs it', () => {
@@ -472,7 +482,7 @@ test('an agent setup cannot edit gets the details to add by hand', () => {
   assert.equal(other.status, 0, other.text);
   const shown = JSON.parse(other.text.match(/\{\n {2}"mcpServers"[^]*?\n\}/)?.[0] ?? '');
   assert.deepEqual(shown.mcpServers.form.args, [join(root, 'src/mcp/server.js')]);
-  assert.ok(other.text.includes(join(root, 'setup-skill/SKILL.md')));
+  for (const folder of Object.values(SKILLS)) assert.ok(other.text.includes(join(root, folder, 'SKILL.md')), folder);
   form(['uninstall']);
 
   const before = snapshot();

@@ -20,9 +20,13 @@ If your app hasn't loaded Form's tools, such as right after installing, don't as
 
 ## 2. Start with the résumé
 
-If there's no résumé, ask for the file: they can attach it or tell you where it is on their computer. Save it with `save_resume`, using only the file they named. If you can't reach it, ask them to add it on the memory page at the end.
+If there's no résumé, say: "Add your résumé, or tell me if you don't have one and I'll make one with you." They can attach the file or tell you where it is on their computer. If they don't have one, follow the `form-resume` skill to make it, then come back here. If your agent hasn't loaded that skill, read `resume-skill/SKILL.md` in Form's folder, beside this skill's own folder. Skip any question below that it already answered.
+
+If they have one, take the file. Save it with `save_resume`, using only the file they named. If you can't reach it, ask them to add it on the memory page at the end.
 
 Read it, then save what it plainly states with `save_fact` and source `resume`: name, email, phone, city, links, and their current job. Save a GPA or graduation date too, with a key such as `gpa` or `graduation_date`. Leave out anything you'd have to work out.
+
+If they gave you a résumé you didn't make, follow "Review" in the `form-resume` skill: one short list of at most five weak spots, with a fix for each. Send it along with the first group of questions, and carry on whether or not they want changes. Do this only the first time a résumé is added.
 
 Then ask once whether they have other documents employers might want, such as a transcript, certificates, reference letters or a portfolio. It's optional. Internships often ask for a transcript, and an unofficial copy is fine. Save each with `save_document`, or tell them to add them all under Documents on the memory page.
 
@@ -55,7 +59,7 @@ Never ask for an email password or an app password, and never set up an email co
 
 ## 5. Finish
 
-1. Call `open_memory`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. How Form makes passwords is on that page too. Only the Applicant can change these two.
+1. Call `open_memory`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. The same page sets how Form makes passwords, and whether you write a cover letter where it's optional, which starts turned on. Only the Applicant can change these.
 2. If the extension isn't connected, tell them what `form_status` says to do.
 3. Call `get_memory` again. Say in a sentence or two what's saved and what's still missing, and give them a first message to try, such as "Find 3 marketing internships in Chicago and apply to them."
 

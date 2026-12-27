@@ -17,13 +17,15 @@ Form's tools open job applications in the Applicant's Chrome, read every questio
 2. Call `get_memory`. If the résumé, name, email or phone is missing, or most of the common facts are, follow the `form-setup` skill first. If only a few are missing, ask for them once, in one message, and start. Set aside only the jobs that turn out to need one.
 3. Read the résumé at the path `get_memory` gives you. Before autofill, use `save_fact` with source `resume` for missing facts the résumé states explicitly. Use `school`, `degree`, `field_of_study`, `gpa`, `graduation_date` and comma-separated `skills` for an unambiguous profile. Keep degree names separate from majors. Use `work_1_company`, `work_1_title`, `work_1_start_date`, `work_1_end_date`, `work_1_current` (Yes or No) and `work_1_description` for the first job, then `work_2_…` in résumé order. Use YYYY-MM for month and year. Never mix different jobs or degrees, overwrite Applicant answers, infer missing dates, or assume the résumé lists every employer. If saved records conflict, leave them alone and check the relevant questions individually.
 4. Read the Application Log (below), then call `list_handoffs`. Finish any Handoff that's ready before starting new jobs.
+5. Look for interview invitations, as described in "Interviews" below.
 
 ## Find the jobs
 
-- Use the résumé and whatever the Applicant asked for: area, department, level, pay, remote or on-site. If they didn't say, use the résumé and their saved facts. Don't stop to ask.
-- Find each job on the employer's own career site. That's often a page on `greenhouse.io`, `lever.co` or `ashbyhq.com`. Don't apply through job boards such as LinkedIn or Indeed; follow the job to the employer's site.
-- Between equally good matches, start with the ones that need no account. Sites on `myworkdayjobs.com` need one for every employer.
-- Check that the job is still open and that the Applicant meets its firm requirements, including where they can legally work.
+Follow the `form-job-search` skill to find and rank them. If your agent hasn't loaded it, read `job-search-skill/SKILL.md` in Form's folder, beside this skill's own folder. Skip it when the Applicant gives you the jobs.
+
+Whatever the search turns up:
+
+- Apply on the employer's own career site, never through a job board such as LinkedIn or Indeed.
 - Leave out any job already in the Application Log, whatever its outcome, even if its address is different. The same employer, title and location is the same job.
 - If you can't find enough good matches, apply to the ones you found and say so. Don't pad the list with poor fits.
 
@@ -43,7 +45,8 @@ For a fixed list, process every remaining job, without adding replacements. For 
    On SAP SuccessFactors (including career41), use a listed Resume / CV upload directly. If absent, expand My Documents or the résumé section if collapsed. If no résumé upload appears, use the résumé-specific Add or Upload control, choose the local file option if offered, then call `read_form` again. Use the new upload id with `attach_resume`. Confirm the filename in the résumé slot before moving on. Never substitute a cover letter or unrelated attachment slot. If the site refuses it, report the exact message and keep the tab open.
 4. **Check every result.** Only `filled` and `attached` mean the page has it. For `no_match`, choose from the real options it lists, or look with `search_options`. New questions can appear after an answer, so go by the latest form you were given.
 5. **Move on** through longer applications with `press_button`. If a button is marked `mayBeLast`, the page doesn't say whether another step follows, so check every answer first. With Auto-submit off, or if they asked you not to submit this one, leave it for the Applicant. `rejected` means the page wouldn't move on because of the questions it names: fix those and press again. Never ask the Applicant to press `Next` or `Save and Continue` while a question has an error or a required one is empty. If a page shows a login again partway, the site timed out: call `sign_in` with `existing` and carry on. Most answers are still there, but check them. If `submit_application` says there's no submit button, this isn't the last page. If a form ever shows `submitted`, the application has been sent: log it as `submitted` and move on.
-6. **Submit** with `submit_application` when every required answer is right, then record the outcome.
+6. **Check what you wrote** against "Check every claim" below, then keep a copy with `save_job`: the posting, the letter and the answers you wrote. Do it once, before you submit or set the job aside. Postings often disappear before the interview. If saving fails, carry on and submit.
+7. **Submit** with `submit_application` when every required answer is right, then record the outcome.
 
 | `submit_application` says | What to do | Log it as |
 |---|---|---|
@@ -67,6 +70,16 @@ If a field or button won't work after two tries, or a page stays empty, set the 
 - **Written answers are your job, never the Applicant's.** "In your own words", "Tell us about yourself" and "Why us?" all mean you write it for them and carry on. Don't leave one blank, hand it back or ask them for a draft. If the résumé and saved facts don't cover something the question asks for, write about the closest thing they do cover. The exception is a question that asks for no AI: see below.
 - **Free-text answers** use only the résumé and saved facts. Write them for that job, in the Applicant's voice. Never invent experience, numbers, dates or reasons.
 - **Make them good.** Answer the question in the first sentence. Build each answer around one real thing the Applicant did: what it was, the hard part, what they decided and what came of it. Then tie it to one particular thing this company makes or this job does, taken from the posting or its site. Use plain words, contractions and first person, in 60 to 120 words unless the form says otherwise. Leave out praise for the company and lines that would fit any applicant, such as "I'm passionate about" or "fast-paced environment". Don't use the same story twice in one application.
+- **Check every claim** in what you wrote, including the cover letter, before it's sent. For each number, date, title, tool, result and reason, find the résumé line or saved fact behind it. Cut or fix what has none. Then look for claims that grew:
+  - Using a tool became building it or setting it up. "Helped" became "led". "Learning" or "basic" went missing.
+  - Two separate facts were joined into a cause, such as a result credited to the wrong project or employer.
+  - The posting's requirement came back as the Applicant's experience.
+  - The letter, an answer and the résumé give different dates, numbers or titles.
+  - Something a `never_claim_…` fact rules out, in any wording.
+
+  Do this yourself. Don't ask the Applicant to approve it.
+- **Remember what's not true.** When the Applicant says something about them is wrong or overstated, such as "I didn't lead that, I helped", save it with `save_fact` and source `applicant`, with a key of its own that starts with `never_claim_`, such as `never_claim_led_robotics_team`. Put what not to say and what's true instead in the value: "Never say I led the robotics team. I was a member who built the arm." It beats the résumé, saved stories and older answers. Correct any saved fact that says otherwise. If the résumé itself says it, tell them once, because employers will read it there too.
+- **Save new stories as they come.** Whenever the Applicant tells you something about their work or projects that the résumé doesn't have, save it straight away with `save_fact` as `story_…`, in their words, or add it to the story it belongs to. Keep the whole story when you add to it, because saving replaces what was there. Save only what they told you, never your own polished version.
 - **Collect stories once.** If the saved facts hold no details about the Applicant's projects beyond the résumé, ask at the end of a run, in one message, for two or three: what they built, what went wrong, what they'd be proud to show. A few rough lines each is plenty. Save each with `save_fact`, such as `story_guild_system`, in their words, and use them from then on. Never hold up a job for this.
 - **When a question asks for no AI,** such as "please share your own thoughts rather than using AI-generated answers", or asks the Applicant to confirm they wrote it themselves, don't write it, and don't enter a saved answer you wrote. Finish the rest of the form, set the job aside, and make it quick for the Applicant: send the question with two or three short prompts about their own experience that they can answer by talking or typing roughly. Then use their sentences. You may fix spelling and grammar, cut, and reorder, but add no ideas or sentences of your own. If the form bans AI help altogether, enter exactly what they send. If the request covers the whole form, or it isn't clear, treat every written answer this way. Don't make them draft anything on other forms.
 - **Interview history.** Read `interview_history`. If the Applicant says they have never interviewed anywhere, answer No to prior interview questions for any employer until newer information changes that. An application, a scheduled interview and a completed interview are different events.
@@ -89,7 +102,7 @@ If a field or button won't work after two tries, or a page stays empty, set the 
   >    D. Something else
 - **When a required answer isn't known,** and only the Applicant could know it, such as their work rights, history, pay or a legal or personal question, set the job aside and ask. Leave an optional question blank unless the résumé or saved facts answer it. For "Why this job?", connect what's true of the Applicant, such as their degree, projects and experience, to what the job involves. Don't invent a personal story, a lifelong passion or a favorite team.
 - **Other documents:** `get_memory` lists the ones the Applicant has saved, with a kind for each: transcript, cover letter, certificate, reference, writing sample, portfolio or other. When an application asks for one, attach the one that fits with `attach_document`, without asking. Go by what the employer asks for, the kind and the file's name: an "Undergraduate Transcript" upload doesn't take a graduate one, and a certificate goes only where that certificate, or certificates in general, are asked for. Attach only what's asked for, and leave optional uploads for things the Applicant doesn't have blank. An unofficial transcript is fine unless it says otherwise. If the school has to send an official one, set the job aside and say so. If a transcript or another document the Applicant surely has is required and isn't saved, set the job aside, ask for the file once, save it with `save_document`, then finish every job that was waiting for it.
-- **Cover letters are your job too.** If a saved one names this employer, attach it with `attach_document`. Otherwise, when the form requires one or the posting asks for one, write it for that job by the rules for free-text answers, save it as a PDF in an ordinary folder such as Downloads, and attach it with `attach_cover_letter`. Then submit as usual. Don't ask the Applicant to attach or approve it. If there's a text box for it instead, put it there. Skip it when it's optional and the posting doesn't ask. If one upload takes every document, attach the résumé first, then the letter, and check that `files` lists both.
+- **Cover letters are your job too.** If a saved one names this employer, attach it with `attach_document`. Otherwise, write one when the form requires it or the posting asks for it. Write one for an optional upload or text box too when `form_status` says `coverLetters` is true. If it's false, leave an optional one blank. Follow the `form-cover-letter` skill to write it for that job, then attach it with `attach_cover_letter`. If your agent hasn't loaded that skill, read `cover-letter-skill/SKILL.md` in Form's folder, beside this skill's own folder. Then submit as usual. Don't ask the Applicant to attach or approve it. If there's a text box for it instead, put it there. If the form has no place for a letter, don't add one elsewhere. If an optional one won't upload after two tries, submit without it and say so in the summary.
 - **Number boxes:** when a box takes an amount, send only the digits, such as `70720`, never "$70,720 ($34/hr)". If a result says the page turned your answer into another number, send just the digits again. Don't leave that to the Applicant.
 - **Files the Applicant doesn't have:** Form can attach the résumé, the saved documents and a cover letter you write. Check the posting before you open a job. If a saved fact says to avoid jobs that need a portfolio, writing sample or other file, skip those and find another. If the need only shows up partway, log the job as `failed` with the reason, close its tab and move on, without asking.
 - **Acknowledgments: answer Yes, without asking.** When a required question only asks the Applicant to confirm they understand how hiring works, such as "I understand that any offer may be conditioned on screening, a background check or a medical exam", choose Yes, "I understand" or whatever confirms it. If it also has them agree to the check itself, answer from the saved `background_check` or `drug_test` fact. If it states a fact about them, such as "I have no convictions", answer from saved facts too.
@@ -138,6 +151,14 @@ Sites email a code or a link to check an address. **This is your job, not the Ap
 
 If nothing arrives in about two minutes, look for a button that sends it again, such as `Resend Account Verification`, and press it once. If you have no access to their email, or it still doesn't arrive, set the job aside and ask the Applicant for the code, or to open the link.
 
+## Interviews
+
+When someone has an interview or wants to prepare for one, follow the `form-interview-prep` skill. If your agent hasn't loaded it, read `interview-prep-skill/SKILL.md` in Form's folder, beside this skill's own folder.
+
+If you can search the Applicant's inbox yourself, such as with a Gmail connector, look at the start and end of each run for interview invitations from employers in the Application Log. Search by employer name and words such as "interview", "schedule", "phone screen" and "next steps", since the last run. `check_email` can't do this: it only finds codes. Don't mention other mail, and don't set up access for this.
+
+If you find one, tell the Applicant and ask once: "Acme wants to interview you for Product Designer on Thursday. Want to prepare for it?" Don't stop the run to wait for an answer. Add "interview invitation" and its date to the job's Note in the log, so you don't ask again about the same one. Never accept, decline, book a time or reply unless they ask you to.
+
 ## The Application Log
 
 Keep one file, `~/.form/applications.md`. It's shared by every chat, so read it before each run and update it after every job, not at the end.
@@ -162,7 +183,7 @@ At the end of a run, call `list_tabs`. Close what's left of finished jobs, and a
 
 ## At the end
 
-Send a short summary: how many were submitted, then each job that's ready to submit, waiting on the Applicant or failed, with what to do about it. Give the numbers as they are, even if they fall short of what was asked.
+Send a short summary: how many were submitted, then each job that's ready to submit, waiting on the Applicant or failed, with what to do about it. Give the numbers as they are, even if they fall short of what was asked. Mention any interview invitation first.
 
 ## Safety
 

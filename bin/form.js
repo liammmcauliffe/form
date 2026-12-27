@@ -9,7 +9,7 @@ import { FormError } from '../extension/shared/peer.js';
 import { AGENTS, agentName, agentNamed, agentRestart, OTHER } from '../src/install/agents.js';
 import { checkExtension, checkNode, runChecks } from '../src/install/check.js';
 import { dataDescription, deleteData } from '../src/install/data.js';
-import { command as formCommand, findPlaces, root } from '../src/install/places.js';
+import { command as formCommand, findPlaces, root, SKILLS } from '../src/install/places.js';
 import { isSupportedPlatform } from '../src/install/platform.js';
 import {
   connectAgent, connectChrome, connectedAgents, entry, installPackages, installSkills, openExtensionsPage, refuseConflicts,
@@ -77,9 +77,8 @@ function install(asked) {
   if (agents.includes(OTHER)) {
     say(`\nAdd Form to your agent's MCP servers yourself. Most agents take this:\n\n${JSON.stringify({ mcpServers: { form: entry() } }, null, 2)}
 
-If your agent doesn't read skills from ${places.skills.shared}, have it read these two files:
-  ${join(root, 'setup-skill/SKILL.md')}
-  ${join(root, 'skill/SKILL.md')}`);
+If your agent doesn't read skills from ${places.skills.shared}, have it read these files:
+${Object.values(SKILLS).map((folder) => `  ${join(root, folder, 'SKILL.md')}`).join('\n')}`);
   }
 
   const restarts = agents.map((id) => (id === OTHER ? 'Restart your agent.' : agentRestart(id, places.platform)));

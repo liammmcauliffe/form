@@ -9,10 +9,11 @@ import { readJson, writeAtomic } from './files.js';
 const SETTINGS = {
   autoSubmit: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   readEmail: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  coverLetters: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   passwords: { initial: 'random', accepts: (/** @type {any} */ value) => value === 'random' || value === 'shared' },
 };
 
-/** @typedef {{autoSubmit: boolean, readEmail: boolean, passwords: 'random' | 'shared'}} Settings */
+/** @typedef {{autoSubmit: boolean, readEmail: boolean, coverLetters: boolean, passwords: 'random' | 'shared'}} Settings */
 
 const path = () => join(ensureFormHome(), 'settings.json');
 

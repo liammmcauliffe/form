@@ -4,12 +4,12 @@ Form runs on your computer on macOS, Linux (preview) and Windows (preview). It h
 
 ## What Form saves
 
-- **In `~/.form`:** your résumé, any other documents you add, such as a transcript, your answers, the list of sites where you have a login (without passwords), jobs waiting on you, and the record of your applications. Only your computer account can read this folder.
+- **In `~/.form`:** your résumé, any other documents you add, such as a transcript, your answers, the list of sites where you have a login (without passwords), jobs waiting on you, the record of your applications, and a copy of each job's posting, cover letter and written answers, so your agent can help you prepare for an interview. Only your computer account can read this folder.
 - **In your computer's secure password store:** the passwords Form makes, or the one you chose. This is macOS Keychain, Linux Secret Service through `secret-tool` with the keyring unlocked, or Windows DPAPI.
 
 ## Who else sees your information
 
-- **The company behind your agent**, such as OpenAI for ChatGPT, sees what your agent reads through Form. That includes your saved answers, your résumé and the application pages. It doesn't include your passwords. Form tells your agent the names and types of your other documents, such as a transcript, but doesn't show it what's inside. Your agent writes any cover letter itself, and Form attaches it without keeping a copy.
+- **The company behind your agent**, such as OpenAI for ChatGPT, sees what your agent reads through Form. That includes your saved answers, your résumé and the application pages. It doesn't include your passwords. Form tells your agent the names and types of your other documents, such as a transcript, but doesn't show it what's inside. Your agent writes any cover letter itself, and Form keeps the text with the record of that job.
 - **Employers** see what's in the applications you send them.
 
 ## What Form can reach in Chrome

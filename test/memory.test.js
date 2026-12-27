@@ -269,12 +269,20 @@ test('only Form’s own pages can reach Memory and settings', async () => {
   const page = await memoryPage();
   const askFrom = (/** @type {string} */ method, /** @type {any} */ params) =>
     page.evaluate(([name, input]) => chrome.runtime.sendMessage({ type: 'form.ask', method: name, params: input }), [method, params]);
-  assert.deepEqual(await askFrom('settings.read', {}), { result: { autoSubmit: true, passwords: 'random', readEmail: true } });
-  assert.deepEqual(await askFrom('settings.save', { autoSubmit: false }), { result: { autoSubmit: false, passwords: 'random', readEmail: true } });
+  assert.deepEqual(await askFrom('settings.read', {}), { result: { autoSubmit: true, coverLetters: true, passwords: 'random', readEmail: true } });
+  assert.deepEqual(await askFrom('settings.save', { autoSubmit: false }), { result: { autoSubmit: false, coverLetters: true, passwords: 'random', readEmail: true } });
   assert.equal((await askFrom('settings.save', { autoSubmit: 'yes' })).error.code, 'bad_setting');
+  const letters = page.locator('#cover-letters:not([disabled])');
+  assert.equal(await letters.isChecked(), true);
+  await letters.uncheck();
+  await page.locator('#cover-letters-state', { hasText: 'Saved' }).waitFor();
+  assert.equal((await form.call('form_status')).coverLetters, false);
+  await letters.check();
+  await page.locator('#cover-letters:not([disabled])').waitFor();
+  assert.equal((await form.call('form_status')).coverLetters, true);
   const settings = join(form.formHome, 'settings.json');
   const kept = readFileSync(settings);
-  assert.deepEqual(JSON.parse(String(kept)), { autoSubmit: false }, 'only what was chosen is saved');
+  assert.deepEqual(JSON.parse(String(kept)), { autoSubmit: false, coverLetters: true }, 'only what was chosen is saved');
   writeFileSync(settings, '{"autoSubmit": fal');
   const damaged = await form.call('form_status');
   assert.equal(damaged.autoSubmit, false, 'a damaged file never means "send"');
@@ -285,7 +293,7 @@ test('only Form’s own pages can reach Memory and settings', async () => {
 
   process.env.FORM_HOME = form.formHome;
   const link = new Link();
-  assert.deepEqual(await link.request('settings.read'), { autoSubmit: false, passwords: 'random', readEmail: true });
+  assert.deepEqual(await link.request('settings.read'), { autoSubmit: false, coverLetters: true, passwords: 'random', readEmail: true });
   await assert.rejects(link.request('settings.save', { autoSubmit: true }), { code: 'not_allowed' });
   await assert.rejects(link.request('memory.save', { key: 'gender', value: 'x' }), { code: 'not_allowed' });
   await assert.rejects(link.request('document.save', { name: 'x.pdf', data: 'eA==' }), { code: 'not_allowed' });

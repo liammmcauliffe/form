@@ -19,7 +19,10 @@ export const command = formCommandLabel(root);
 export const serverFile = (folder) => join(folder, 'src/mcp/server.js');
 
 /** Each skill's name, and where it is in a copy of Form. @type {Record<string, string>} */
-export const SKILLS = { form: 'skill', 'form-setup': 'setup-skill' };
+export const SKILLS = {
+  form: 'skill', 'form-setup': 'setup-skill', 'form-job-search': 'job-search-skill', 'form-cover-letter': 'cover-letter-skill',
+  'form-resume': 'resume-skill', 'form-interview-prep': 'interview-prep-skill',
+};
 
 /**
  * Every location setup reads or changes. They all sit under one home folder, so

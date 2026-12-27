@@ -1,9 +1,9 @@
-/** The Applicant's on and off choices: Auto-submit, here and in the toolbar popup, and reading Gmail. */
+/** The Applicant's on and off choices: Auto-submit, here and in the toolbar popup, optional cover letters and reading Gmail. */
 import { ask } from './shared/ask.js';
 
 const RETRY_MS = 2000;
 
-/** @param {string} id @param {'autoSubmit' | 'readEmail'} name */
+/** @param {string} id @param {'autoSubmit' | 'coverLetters' | 'readEmail'} name */
 function connect(id, name) {
   const control = /** @type {HTMLInputElement | null} */ (document.querySelector(`#${id}`));
   const state = /** @type {HTMLElement} */ (document.querySelector(`#${id}-state`));
@@ -54,4 +54,5 @@ function connect(id, name) {
 }
 
 connect('auto-submit', 'autoSubmit');
+connect('cover-letters', 'coverLetters');
 connect('read-email', 'readEmail');

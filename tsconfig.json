@@ -5,5 +5,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["node", "chrome"],
     "skipLibCheck": true
   },
-  "include": ["bin", "src", "extension", "test/*.js", "test/practice/*.js"]
+  "include": ["bin", "src", "extension", "evals", "test/*.js", "test/practice/*.js"]
 }
