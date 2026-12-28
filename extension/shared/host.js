@@ -5,12 +5,15 @@ const RETRY_ALARM = 'form.reconnect';
 
 /** @type {Peer | null} */
 let peer = null;
+/** Whether the connector has ever answered here. After that, a missing one needs repairing, not installing. */
+let wasConnected = false;
+const remembered = chrome.storage.local.get('wasConnected').then((saved) => void (wasConnected ||= saved.wasConnected === true), () => {});
 /** Why the connector last stopped. */
 let problem = new FormError('host_not_connected', "Form's connector isn't running. Run `./form check` in the Form folder.");
 
 /** Chrome's own reason, told apart so Form's pages can say what to do. @param {string} [reason] */
 function problemFrom(reason = '') {
-  if (/not found/i.test(reason)) return new FormError('host_missing', "The part of Form that runs on this computer isn't installed yet.");
+  if (/not found/i.test(reason) && !wasConnected) return new FormError('host_missing', "The part of Form that runs on this computer isn't installed yet.");
   if (/forbidden/i.test(reason)) return new FormError('host_outdated', 'The part of Form that runs on this computer needs updating.');
   return new FormError('host_not_connected', "Form's connector isn't running. Run `./form check` in the Form folder.");
 }
@@ -31,6 +34,8 @@ export function startHostConnection(onRequest, onReady) {
     const current = new Peer((message) => port.postMessage(message), (method, params) => {
       if (method === 'host.ready') {
         retryMs = 500;
+        if (!wasConnected) void chrome.storage.local.set({ wasConnected: true });
+        wasConnected = true;
         onReady();
         return true;
       }
@@ -53,7 +58,7 @@ export function startHostConnection(onRequest, onReady) {
   });
   chrome.runtime.onStartup.addListener(connect);
   chrome.runtime.onInstalled.addListener(connect);
-  connect();
+  void remembered.then(connect);
 }
 
 /** Asks the host for something it keeps. @param {string} method @param {any} [params] */
