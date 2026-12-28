@@ -1,6 +1,6 @@
 <img src=".github/header.svg" width="100%" alt="Form. Ask your agent for a job. Form does the rest.">
 
-Tell your agent what kind of jobs you want. Form opens each application in your own Chrome, fills it out, attaches your résumé and sends it. You hear from your agent only when something needs you.
+Tell your agent what kind of jobs you want. Form opens each application in your browser, fills it out, attaches your résumé and sends it. You hear from your agent only when something needs you.
 
 Works with **ChatGPT's desktop app, Codex, Claude Code, Cursor and Gemini CLI**, and with other agents that support MCP. Runs on **macOS**, with previews for **Linux** and **Windows**. Free and open source.
 
@@ -69,7 +69,7 @@ Keep Chrome open and start small. Send your agent something like:
 Use Form to find 3 product design jobs in Chicago that fit my résumé and apply to them.
 ```
 
-1. **Your agent finds the jobs** and opens each application in your Chrome.
+1. **Your agent finds the jobs** and opens each application in your browser.
 2. **Form fills it out** from your résumé and saved answers, then checks that the page holds what it entered.
 3. **Form sends it** and keeps a record of where you've applied.
 4. **If one needs you, your agent moves on to the next.** Click Form in Chrome's toolbar to see what's waiting, and choose one to open its tab.

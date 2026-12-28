@@ -1,6 +1,6 @@
 # Form
 
-Form lets an AI bot someone already has complete job applications in their own Chrome. It is a tool people install from GitHub and set up themselves on macOS, Linux (preview) or Windows (preview).
+Form lets an AI bot someone already has complete job applications in their browser. It is a tool people install from GitHub and set up themselves on macOS, Linux (preview) or Windows (preview).
 
 ## Language
 

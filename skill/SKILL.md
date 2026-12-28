@@ -1,6 +1,6 @@
 ---
 name: form
-description: Find jobs and complete the applications in the Applicant's own Chrome with Form. Use when someone asks to apply for jobs, find jobs and apply to them, fill in a job application, finish applications that were waiting on them, or see where they've applied.
+description: Find jobs and complete the applications in the Applicant's browser with Form. Use when someone asks to apply for jobs, find jobs and apply to them, fill in a job application, finish applications that were waiting on them, or see where they've applied.
 ---
 
 # Form

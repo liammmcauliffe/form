@@ -2,7 +2,7 @@
 
 These steps are for an AI agent installing Form for someone. If you're doing it yourself, the [README](README.md) is shorter.
 
-Form lets you complete job applications in the person's own Google Chrome. You'll download it, connect it to yourself, and add its extension to Chrome. It takes a few minutes.
+Form lets you complete job applications in the person's browser. You'll download it, connect it to yourself, and add its extension to Chrome. It takes a few minutes.
 
 ## Before you start
 

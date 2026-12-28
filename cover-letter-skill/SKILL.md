@@ -89,7 +89,7 @@ Use your own way of making a PDF if you have one. Otherwise write the letter as 
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --no-first-run --user-data-dir="$TMP_PROFILE" --no-pdf-header-footer --print-to-pdf="$HOME/Downloads/Ada Lovelace - Cover Letter - Acme.pdf" "file:///path/to/letter.html"
 ```
 
-- `$TMP_PROFILE` is a new, empty temporary folder. Never point it at the Applicant's own Chrome profile. Delete it and the web page afterward.
+- `$TMP_PROFILE` is a new, empty temporary folder. Never point it at the Applicant's Chrome profile. Delete it and the web page afterward.
 - On Linux the program is `google-chrome`. On Windows it's `C:\Program Files\Google\Chrome\Application\chrome.exe`.
 - Use `size:A4` outside North America.
 - Write `&`, `<` and `>` in the text as `&amp;`, `&lt;` and `&gt;`.

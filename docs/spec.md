@@ -4,7 +4,7 @@ Terms in bold are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ## Goal
 
-The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and apply to them." The **Bot** finds the jobs and **Form** completes the **Applications** in the Applicant's own Chrome. The Applicant hears from the Bot only when something needs them.
+The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and apply to them." The **Bot** finds the jobs and **Form** completes the **Applications** in the Applicant's browser. The Applicant hears from the Bot only when something needs them.
 
 ## Scope
 

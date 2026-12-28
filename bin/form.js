@@ -20,7 +20,7 @@ const say = console.log;
 const places = findPlaces();
 const localForm = places.platform === 'win32' ? '.\\form.cmd' : './form';
 
-const help = `Form lets your agent complete job applications in your own Chrome.
+const help = `Form lets your agent complete job applications in your browser.
 
   ${localForm} setup --agent NAME   Connect Form to Chrome and your agent
   ${localForm} extension            Open the page where you add Form to Chrome
