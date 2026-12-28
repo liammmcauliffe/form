@@ -1,6 +1,7 @@
 /** The private link: another device answers and solves what's waiting on the agent's computer. */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -216,6 +217,12 @@ test('another Chrome that has Form shows the same cards in its panel, with nothi
     await laptop.close();
     rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+test('the download people install has no links in it, which the Windows installer refuses', () => {
+  const list = execFileSync('sh', ['-c', 'git archive --worktree-attributes HEAD | tar -tvf -'], { cwd: join(site, '..'), encoding: 'utf8', maxBuffer: 1e8 }).split('\n');
+  assert.ok(list.length > 100);
+  assert.deepEqual(list.filter((line) => line.startsWith('l')), []);
 });
 
 test('the Bot cannot answer for the Applicant, or open their link', async () => {
