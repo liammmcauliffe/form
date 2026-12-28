@@ -18,7 +18,7 @@ Nobody else does. Form never sells your information, and never uses it for adver
 
 Chrome will say Form can read and change data on all websites, because an application can be on any employer's site. Form only works in tabs it opened, and tabs those pages open.
 
-"Get emailed codes from Gmail" starts turned on. You can turn it off on Form's memory page, and Form then never looks at your email. While it's on and a job is waiting for a code, Form can check the unread messages in the Gmail you're signed in to in Chrome. It opens a message only if it's recent and comes from that job's site, the employer or the service running the application, which marks it as read. Your agent gets the code or link, the sender, the subject and the time. Form saves none of it.
+"Get emailed codes from Gmail" starts turned off, and Form never looks at your email unless you turn it on. Your agent suggests it during setup, but only you can turn it on or off, on Form's memory page. While it's on and a job is waiting for a code, Form can check the unread messages in the Gmail you're signed in to in Chrome. It opens a message only if it's recent and comes from that job's site, the employer or the service running the application, which marks it as read. Your agent gets the code or link, the sender, the subject and the time. Form saves none of it.
 
 If you connect your inbox to your agent, that's between you and your agent.
 

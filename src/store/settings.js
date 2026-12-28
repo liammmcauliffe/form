@@ -8,7 +8,8 @@ import { readJson, writeAtomic } from './files.js';
 /** Every setting, with its value until the Applicant chooses otherwise, and what it accepts. */
 const SETTINGS = {
   autoSubmit: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
-  readEmail: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  // Off until they choose it on Form's own page: reading someone's inbox needs their clear yes.
+  readEmail: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   coverLetters: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   passwords: { initial: 'random', accepts: (/** @type {any} */ value) => value === 'random' || value === 'shared' },
 };

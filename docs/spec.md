@@ -31,7 +31,7 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 1. One command installs the local connector, registers it with Chrome and the Bot, and installs the **Form Skill**.
 2. The Bot loads the Extension into Chrome if it can control the screen. If not, the Applicant does, once. Chrome doesn't let a program add it.
 3. The Bot follows the setup Skill: it asks for the résumé and the common questions, including every **Sensitive Fact**, and saves them in Form. There is no setup form to fill in. Form's memory page, inside the Extension, shows everything saved, and the Applicant can change or remove any of it there. "Prefer not to say" is a valid answer.
-4. The Bot checks that it can read the Applicant's inbox, since some employers email a code partway through.
+4. The Bot checks that it can read the Applicant's inbox, since some employers email a code partway through. Without its own access, it recommends letting Form read codes from Gmail. That starts off, and only the Applicant can turn it on, on the memory page.
 5. The Applicant chooses how logins work: a random password for each site (recommended) or one password of their own for every site. They type it into the memory page, never into chat.
 6. Optional cover letters start on: the Bot writes one wherever a form has a place for it. With the choice off, it writes one only when an employer asks. The Applicant changes this on the memory page.
 7. Auto-submit starts on. The Applicant can turn it off to check each application first. Only Form's own pages can change it: the memory page and the toolbar popup, and if Form can't read the choice, it doesn't submit.

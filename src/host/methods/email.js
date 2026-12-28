@@ -1,4 +1,4 @@
-/** Finds an emailed code or link in the Applicant's Gmail, unless they've turned that off. */
+/** Finds an emailed code or link in the Applicant's Gmail, if they've turned that on. */
 import { loginSite } from '../../../extension/shared/login-site.js';
 import { listFacts } from '../../store/facts.js';
 import { listLogins } from '../../store/logins.js';
@@ -9,7 +9,7 @@ import { findCode, isFromSite, messagesFor, readFeed, realLink } from '../email.
 export const emailMethods = {
   async 'email.check'({ tab }, { extension }) {
     if (!readSettings().readEmail) {
-      return { status: 'turned_off', message: 'The Applicant has turned off looking for codes in Gmail. Only they can turn it back on, with "Get emailed codes from Gmail" on the memory page (open_memory). Ask them for the code, or whether they want that on. Never ask for an email password or an app password.' };
+      return { status: 'turned_off', message: 'Looking for codes in Gmail is off. Only the Applicant can turn it on, with "Get emailed codes from Gmail" on the memory page (open_memory). If they use Gmail and haven\'t already said no, recommend it: codes expire quickly, and with it on you can enter them without waiting for them. Otherwise ask them for the code. Never ask for an email password or an app password.' };
     }
     const email = listFacts().find((fact) => fact.key === 'email')?.value ?? '';
     const { page, inbox } = await extension('internal.email.list', { email, tab });
