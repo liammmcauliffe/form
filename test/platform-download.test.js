@@ -272,7 +272,7 @@ test('form launcher checks Node 20, handles spaces, and uses the bundled Node', 
   const fakes = join(sandbox, 'fake commands');
   mkdirSync(fakes, { recursive: true });
   const log = join(sandbox, 'args.log');
-  const nodeBody = `if [ "\${1:-}" = "-p" ]; then printf '%s\\n' "\${FORM_TEST_NODE_MAJOR:-20}"; exit 0; fi
+  const nodeBody = `if [ "\${1:-}" = "--version" ]; then printf 'v%s.1.0\\n' "\${FORM_TEST_NODE_MAJOR:-20}"; exit 0; fi
 {
   for arg in "$@"; do printf '%s\\n' "$arg"; done
 } > "\${FORM_TEST_LOG}"`;
