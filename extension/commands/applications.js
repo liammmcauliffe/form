@@ -90,6 +90,11 @@ const lacksApply = (page) =>
   !page.checks?.some((/** @type {any} */ check) => check.kind === 'bot_check') &&
   !page.buttons.some((/** @type {any} */ button) => ['start', 'submit', 'next'].includes(button.kind));
 
+/** Whether there's nothing to answer or press yet, as on a page that's still drawing itself. @param {any} page */
+const offersNothing = (page) =>
+  !page.fields.length && !page.uploads?.length && !page.login?.length && !page.checks?.length && !page.submitted && !page.pageProblem &&
+  !page.buttons.some((/** @type {any} */ item) => !item.disabled && ['start', 'next', 'submit', 'sign_in'].includes(item.kind));
+
 /**
  * Reads a page that has just opened. Many sites fetch their questions after loading.
  * @param {number} tab @param {boolean} [isOpening] whether the job was only just opened, so its Apply button may still be on the way
@@ -152,9 +157,10 @@ export const applicationCommands = {
     }
   },
 
-  'form.read': ({ tab }) => inTab(tab, async () => {
+  /** `isNew` says the tab has only just moved on to this page, whose questions may still be on their way. */
+  'form.read': ({ tab, isNew = false }) => inTab(tab, async () => {
     const page = await readForm(tab);
-    return page.loading || lacksApply(page) ? readNewForm(tab) : page;
+    return page.loading || lacksApply(page) || isNew && offersNothing(page) ? readNewForm(tab) : page;
   }),
 
   'form.fill': ({ tab, answers }) =>
