@@ -44,6 +44,9 @@
     const parts = text.match(/\d+/g) ?? [];
     /** @type {string[]} */
     const names = format.match(/YYYY|MM|DD/g) ?? [];
+    // A calendar can write its date any way it likes, such as "December 28, 2026".
+    const read = /[a-z]/i.test(text) || (names[0] === 'YYYY' && !/^\d{4}/.test(text)) ? form.readDate(text) : undefined;
+    if (read) return format.includes('DD') ? read : read.slice(0, 7);
     if (parts.length !== names.length || ![2, 3].includes(parts.length)) return text;
     const part = (/** @type {string} */ name) => parts[names.indexOf(name)].padStart(2, '0');
     return ['YYYY', 'MM', 'DD'].filter((name) => names.includes(name)).map(part).join('-');
@@ -346,8 +349,28 @@
       const [shorter, longer] = [digits(held), digits(text)].sort((a, b) => a.length - b.length);
       return isPhone(field) && shorter.length >= (tenDigits(text) ? 10 : 7) && longer.endsWith(shorter);
     }
-    if (kind === 'date' || kind === 'parts') return held !== '' && (String(value).startsWith(held) || held.startsWith(String(value)));
+    if (kind === 'date' || kind === 'parts') {
+      const sent = (element.readOnly && form.readDate(String(value))) || String(value);
+      return held !== '' && (sent.startsWith(held) || held.startsWith(sent));
+    }
     return same(held, answers(value)[0] ?? '') || (filled?.shows !== undefined && filled.shows === held);
+  };
+
+  const CANT_TYPE = { status: 'not_understood', message: "Form can't type in this field. Ask the Applicant to fill it." };
+
+  /** A box that takes no typing can still have a calendar to choose from. @param {any} field @param {any} value */
+  const fillReadOnly = async (field, value) => {
+    const { element: owner, kind } = field;
+    const element = boxOf(owner);
+    const date = form.readDate(String(value));
+    if (!date && kind === 'date' && String(value)) return { status: 'rejected', message: 'Send the date as YYYY-MM-DD.' };
+    if (!date) return CANT_TYPE;
+    if (date.length < 10) return { status: 'rejected', message: 'This calendar needs a day too. Send the date as YYYY-MM-DD, with the first of the month if only the month is known.' };
+    const before = { error: field.error, value: JSON.stringify(form.valueOf(field)) };
+    const outcome = form.valueOf(field) === date ? DONE : await form.pickDate(element, date);
+    if (!outcome) return CANT_TYPE;
+    if (outcome.status === 'filled') form.noteAnswer(element);
+    return { ...outcome, before };
   };
 
   form.fillers.push({
@@ -359,7 +382,7 @@
         return { status: 'rejected', message: 'The page has this field turned off. It may depend on another answer.' };
       }
       if (['text', 'date'].includes(field.kind) && boxOf(element).readOnly) {
-        return { status: 'not_understood', message: "Form can't type in this field. Ask the Applicant to fill it." };
+        return fillReadOnly(field, value);
       }
       const before = { error: field.error, value: JSON.stringify(form.valueOf(field)) };
       const outcome = await fillKind[field.kind](field, value);

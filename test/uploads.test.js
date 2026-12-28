@@ -83,6 +83,17 @@ test('Career41 opens the résumé source picker and confirms the file after the 
   assert.equal(practice.received.filter(({page}) => page === '/career41').length, 1);
 });
 
+test('a SuccessFactors résumé card is found before its dialog names the upload', async () => {
+  await addResume('Ada Lovelace.pdf', Buffer.from('%PDF-1.7 Ada'));
+  const page = await open('yazaki');
+  const slot = upload(page, 'Resume / CV');
+  assert.equal(slot.required, true);
+  const result = await attach(page, 'Resume / CV');
+  assert.equal(result.status, 'attached');
+  assert.equal(upload(result, 'Resume / CV').file, 'Ada Lovelace.pdf');
+  assert.equal(practice.received.filter(({page}) => page === '/yazaki').length, 1);
+});
+
 test('SAP file uploader keeps the résumé separate and confirms the displayed filename', async () => {
   await addResume('Ada Lovelace.pdf', Buffer.from('%PDF-1.7 Ada'));
   const page = await open('sap');

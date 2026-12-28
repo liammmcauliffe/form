@@ -83,7 +83,7 @@ To see or change your saved answers, click Form in Chrome's toolbar and choose *
 
 ### Emailed codes
 
-Some sites email you a code or link before they let you in. Form can get it from the Gmail you're signed in to in Chrome, and gives your agent only what that job needs. Your agent suggests turning this on during setup. It's worth it if you use Gmail, because codes can expire while your agent waits for you. To change it later, open **Memory** and find **Get emailed codes from Gmail**.
+Some sites email you a code or link before they let you in. Form can get it from the Gmail you're signed in to in Chrome, and gives your agent only what that job needs. If a site doesn't say whether it took your application, Form can look there for the employer's confirmation too. Your agent suggests turning this on during setup. It's worth it if you use Gmail, because codes can expire while your agent waits for you. To change it later, open **Memory** and find **Get emailed codes from Gmail**.
 
 If you use another email service, connect it to your agent instead. In ChatGPT, that's under Apps in its settings. Either way, use the inbox for the address you gave Form. If neither is set up, your agent asks you for the code.
 

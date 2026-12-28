@@ -16,6 +16,8 @@
   const WIDGET = '[aria-haspopup], [aria-expanded], [aria-pressed], [role=combobox] *, [role=listbox] *, [role=radiogroup] *, [role=grid] *';
   const MAX_LABEL = 80;
 
+  /** Asks for a new emailed code, when it's beside the box for one. */
+  const RESENDS = /^(?:re-?send(?: it)?|send (?:it )?again|(?:send|get|request)(?: me)? (?:a )?(?:new|another)(?: one| code)?)$/i;
   const SUBMITS = /\bsubmit(s|ting)?\b|\bsend (in )?(my |your |the |this )?application\b/i;
   /** Things that sound like submitting or moving on, but aren't. */
   const HARMLESS = /\bhelp$|\bskip to (the )?(main|content|navigation)\b|\b(next|previous) (month|year|week|day|slide|image|photo)\b|\b(share|copy|print|save) (this |the )?(job|link|page)\b|\bjob alerts?\b|\b(later|draft)\b|\b(re)?send\b.*\b(code|link)\b|\bresend\b.*\b(verification|activation|confirmation)\b/i;
@@ -218,6 +220,38 @@
     return false;
   };
 
+  /** A plain "Confirm" is left out, since it can also confirm an application. */
+  const CODE_LABEL = /\b(?:verification|security|confirmation|one[- ]time) (?:code|passcode)\b|^passcode$/i;
+  const VERIFIES = /^(?:verify|validate)$|^(?:verify|validate|confirm)(?: (?:the|my|your))?(?: (?:verification|security|e-?mailed))? (?:code|e-?mail(?: address)?|identity|account|passcode)$/i;
+
+  /**
+   * Whether "Verify" here checks an emailed code and sends nothing else. The button has to belong to
+   * the code's box: nothing else is asked for beside the two, or the page has another button that goes on.
+   * `noteApplication` still leaves it to submit_application when the code came after a submit.
+   * @param {Element} element @param {string[]} [names]
+   */
+  const verifiesCode = (element, names = namesOf(element)) => {
+    if (!names.length || !names.every((name) => VERIFIES.test(name)) || mayBeFinal(element)) return false;
+    // ADP can keep a box inside an element of its own, where only scan() finds it.
+    const fields = /** @type {any[]} */ (form.scan());
+    const codes = /** @type {Element[]} */ ([...new Set([...form.codeBoxes().flat(), ...fields.filter(({ kind, label }) => kind === 'text' && CODE_LABEL.test(label)).map((field) => field.element)])]);
+    if (!codes.length) return false;
+    const asksFor = (/** @type {Element} */ control) => visible(control) && !codes.includes(control) && !control.matches('[type=hidden], [type=checkbox], [type=submit], [type=button], [type=image], [type=reset]');
+    const controls = (/** @type {Element} */ within) => [...within.querySelectorAll('input, select, textarea, [contenteditable=true]'), ...fields.map((field) => field.element).filter((item) => within.contains(item))].filter(asksFor);
+    let shared = element.parentElement;
+    while (shared && !codes.some((code) => shared?.contains(code))) shared = shared.parentElement;
+    if (!shared) return false;
+    const own = ownerForm(element);
+    const sendsMore = sendsForm(element) && own && controls(own).length > 0;
+    if (!controls(shared).length && !sendsMore) return true;
+    // Without a box of their own, the code and its button are next to each other, and "Continue" is somewhere else.
+    const last = codes.filter((code) => code.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
+    const isBeside = last && !controls(shared).some((control) => (last.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING) && (control.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
+    return Boolean(isBeside) && /** @type {Element[]} */ (buttonsWithin(document, BUTTONS)).some((other) => other !== element && visible(other) && !other.closest(PAGE_CHROME) &&
+      namesOf(other).some((name) => ['next', 'submit'].includes(kindOf(name))));
+  };
+  form.verifiesCode = verifiesCode;
+
   /**
    * Whether "Accept" only closes a site's terms while an account is being made. There's no
    * application to send yet, because the page still asks for a password.
@@ -323,7 +357,13 @@
     const notice = !cookie && !policyLink && ['apply', 'finish', 'submit', 'next', 'sign_in', 'start'].includes(kind) ? form.noticeOn(element, kind) : undefined;
     const implied = notice?.text;
     if (implied) policy = implied;
-    const doubtful = !isCode && sendsForm(element) && kind === 'other' && !/\b(save|cancel|reset|close)\b/i.test(names.join(' '));
+    const verifies = verifiesCode(element, names);
+    if (verifies) kind = 'sign_in';
+    // Naming a month or a day, it only works the calendar around it, whatever type the page gave it.
+    const calendar = form.isCalendarButton(element);
+    if (calendar) kind = 'other';
+    if (kind === 'unknown' && !sendsForm(element) && names.length && names.every((name) => RESENDS.test(name)) && form.codeBoxes().length) kind = 'other';
+    const doubtful = !isCode && !calendar && sendsForm(element) && kind === 'other' && !/\b(save|cancel|reset|close)\b/i.test(names.join(' '));
     return {
       id: idOf(element),
       cookie: Boolean(cookie),
@@ -338,6 +378,8 @@
       label: (addLabel || (closeDialog && (!names.length || /^[×x]$/i.test(names[0])) ? 'Close dialog' : names[0]) || '').slice(0, MAX_LABEL) || 'Button with no name',
       kind: doubtful ? 'unknown' : kind,
       disabled: [element, buttonIn(element)].some((part) => part?.matches(':disabled, [disabled], [aria-disabled=true]')) || undefined,
+      ...(verifies && { verifies }),
+      ...(calendar && { calendar }),
       sends: sendsForm(element),
       link: goesToPage(element),
       opens: element.matches('[aria-haspopup]:not([aria-haspopup=false]), [data-toggle=dropdown], [data-bs-toggle=dropdown], [role=menuitem]') || undefined,
@@ -623,6 +665,7 @@
     if (now.label !== label || !isSame) return 'changed';
     if (now.disabled) return 'disabled';
     pressed = element;
+    if (now.verifies) await form.settleCodes();
     if (maySend) {
       held.until = 0;
       click(element);

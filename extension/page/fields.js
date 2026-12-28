@@ -35,6 +35,21 @@
     const isDefault = now && (now.defaultSelected || (element.selectedIndex === 0 && ![...element.options].some((option) => option.defaultSelected)));
     return Boolean(isDefault) && /^(?:no answer|not (?:specified|answered|selected|provided)|(?:i )?(?:decline|prefer not|choose not|do not wish|don['’]t wish) to (?:answer|say|specify|self[- ]identify|disclose)|undisclosed|unspecified)\.?$/i.test(clean(now.textContent));
   };
+  // A person who opens a calendar has seen its date, even if they leave it as it was.
+  document.addEventListener('pointerdown', (event) => { if (event.isTrusted && event.target instanceof HTMLInputElement) chosen.add(event.target); }, true);
+  /**
+   * Whether a calendar still shows the day the page was opened, which nobody chose. Only for dates
+   * that are about the Applicant's plans: beside a signature, today is the answer.
+   * @param {any} element @param {string} label @param {any} value
+   */
+  const isTodayByDefault = (element, label, value) => {
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+    return value === today && element.readOnly === true && !chosen.has(element) &&
+      /\b(?:start|begin|available|availability|graduat\w*)\b/i.test(label) && !/\b(?:today|sign\w*)\b/i.test(label);
+  };
+  /** Help that a page shows the way it shows errors, such as ADP's "If you don't see the code in your inbox, check your spam folder". */
+  const HELPS = /^(?:if you|did(?:n['’]t| not)|have(?:n['’]t| not)|can['’]t)\b.{0,40}\b(?:see|receive|received|get|got|find)\b.{0,60}\b(?:code|e-?mail|inbox|message)\b/i;
   const STAR = /\s*(?:[*✱＊]|\(required\))\s*$/i;
   /** The site's own menus, such as Workday's "Settings", which ask nothing. */
   const SITE_MENUS = 'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"]';
@@ -81,6 +96,7 @@
     const input = boxOf(element);
     if (DATE_FORMATS[input.type]) return DATE_FORMATS[input.type];
     const hint = input.placeholder.toUpperCase().trim();
+    if (form.isDateBox(input) && !/^(?:MM[-/. ]YYYY|YYYY[-/. ]MM)$/.test(hint) && form.readDate(input.value)?.length !== 7) return 'YYYY-MM-DD';
     if (/^(?:MM[-/. ]YYYY|YYYY[-/. ]MM)$/.test(hint)) return hint;
     if (element.matches('spl-month-picker, [precision="month"], [type="month"], [mode="month"], [granularity="month"]') ||
         input.closest('[class*="month-picker" i], [class*="monthpicker" i]')) return 'YYYY-MM';
@@ -635,7 +651,7 @@
         ...notes.filter((/** @type {Element} */ node) => !noted.includes(node)),
         ...[...box.querySelectorAll('[role="alert"], [class*="error" i], [slot*="error" i], [data-automation-id="inputAlert"][id^="error"]')].filter((node) => !controls.some((control) => node.contains(control) || control.contains(node))),
       ];
-      const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find((text) => text && !same(text, raw) && !/^(?:bravo! we have your resume|successfully uploaded|upload successful)[.!]?$/i.test(text));
+      const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find((text) => text && !same(text, raw) && !HELPS.test(text) && !/^(?:bravo! we have your resume|successfully uploaded|upload successful)[.!]?$/i.test(text));
       const refused = ['text', 'date'].includes(kind) && boxOf(element).value && !boxOf(element).validity?.valid ? boxOf(element).validationMessage : '';
 
       const voluntary = /\b(?:gender|ethnicity|race|veteran|disability)\b/i.test(raw) &&
@@ -699,6 +715,8 @@
     return captchaBoxes;
   };
   form.finders.push(scan);
+  /** Notes that Form answered this, so its value is no longer the page's own. */
+  form.noteAnswer = (/** @type {Element} */ element) => void chosen.add(element);
   Object.assign(form, { scan, menuOf, fieldOf, choiceText, isOn, dateFormat, datePart, partsFormat });
 
   const SHOWN_OPTIONS = 100;
@@ -735,7 +753,7 @@
         ...(type === 'checkbox' && /\/sites\/[^/]+\/job\/[^/]+\/apply\/email\/?$/i.test(location.pathname) &&
           /^i agree (?:with|to) the terms and conditions[.]?$/i.test(label) && { accountConsent: true }),
         ...(field.element.matches(':disabled,[aria-disabled=true]') && { disabled: true }),
-        ...(field.kind === 'select' && isUntouched(field.element) && { untouched: true }),
+        ...((field.kind === 'select' ? isUntouched(field.element) : field.kind === 'date' && isTodayByDefault(field.element, label, value)) && { untouched: true }),
         ...(entry && { workEntry: entry }), type: form.typeOf(field) ?? type, required, value,
         ...(value === true && initialChecks.get(field.element) && { initiallyChecked: true }),
         ...form.listed(form.optionsOf(field)), description, error,

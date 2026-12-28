@@ -79,10 +79,24 @@ export async function readForm(tab) {
   return page;
 }
 
-/** Reads a page that has just opened. Many sites fetch their questions after loading. @param {number} tab */
-export async function readNewForm(tab) {
-  const deadline = Date.now() + 6000;
-  let checkedPosting = false;
+const READY_MS = 6000;
+/** Phenom, which RTX and others use, can draw a job's Apply button long after the rest of the page. */
+const APPLY_MS = 15_000;
+const REVEAL_MS = 1500;
+
+/** Whether this is a job's own page that shows no way to apply yet. @param {any} page */
+const lacksApply = (page) =>
+  /\/jobs?\/[^/]+/i.test(new URL(page.url).pathname) && !page.pageProblem && !page.submitted && !page.login?.length && !page.fields.length && !page.uploads?.length &&
+  !page.checks?.some((/** @type {any} */ check) => check.kind === 'bot_check') &&
+  !page.buttons.some((/** @type {any} */ button) => ['start', 'submit', 'next'].includes(button.kind));
+
+/**
+ * Reads a page that has just opened. Many sites fetch their questions after loading.
+ * @param {number} tab @param {boolean} [isOpening] whether the job was only just opened, so its Apply button may still be on the way
+ */
+export async function readNewForm(tab, isOpening = false) {
+  const started = Date.now();
+  let revealed = 0;
   for (;;) {
     const form = await readForm(tab);
     const isReady = form.pageProblem || form.submitted || form.login?.length || form.fields?.length
@@ -90,11 +104,15 @@ export async function readNewForm(tab) {
       || form.checks?.some((/** @type {any} */ check) => check.kind === 'bot_check')
       || form.buttons.some((/** @type {any} */ button) => button.kind === 'start' || button.kind === 'sign_in' && !button.disabled || button.privacy);
     if (isReady) return form;
-    if (!checkedPosting && /\/jobs?\//i.test(form.url)) {
-      checkedPosting = true;
+    // Once isn't enough: the part that holds Apply may not have been there to scroll to.
+    if (/\/jobs?\//i.test(form.url) && Date.now() - revealed > REVEAL_MS) {
+      revealed = Date.now();
       await callPage(tab, 'revealPosting', [], 0);
     }
-    if (Date.now() > deadline) return form.buttons.length && !form.loading ? form : { ...form, loading: true };
+    const waited = Date.now() - started;
+    if (isOpening && lacksApply(form)) {
+      if (waited > APPLY_MS) return { ...form, loading: true };
+    } else if (waited > READY_MS) return form.buttons.length && !form.loading ? form : { ...form, loading: true };
     await new Promise((resolve) => setTimeout(resolve, 180));
   }
 }
@@ -110,7 +128,7 @@ export const applicationCommands = {
   async 'application.open'({ url }) {
     const tab = await openTab(url);
     try {
-      const page = await inTab(tab, () => readNewForm(tab));
+      const page = await inTab(tab, () => readNewForm(tab, true));
       await followHandoff(url, tab);
       if (!page.pageProblem && !page.submitted && !page.login?.length && !page.fields?.length &&
           /\/jobs?\/[^/]+/i.test(new URL(url).pathname) && /^\/(?:careers|lp\/careers-update)?\/?$/i.test(new URL(page.url).pathname) &&
@@ -133,7 +151,7 @@ export const applicationCommands = {
 
   'form.read': ({ tab }) => inTab(tab, async () => {
     const page = await readForm(tab);
-    return page.loading ? readNewForm(tab) : page;
+    return page.loading || lacksApply(page) ? readNewForm(tab) : page;
   }),
 
   'form.fill': ({ tab, answers }) =>

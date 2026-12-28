@@ -165,6 +165,97 @@ test('an account that has to be confirmed by email first is not called signed in
   assert.equal(form.browser.pages().length, pages);
 });
 
+test('a new account that never lets Form in gets its confirmation again, or a new password', async () => {
+  await Promise.all([['locked', 'unconfirmed'], ['reused', 'unconfirmed&reuse'], ['resent', 'unconfirmed&resend']].map(async ([employer, query]) => {
+    let page = await open(employer, `locked?${query}`);
+    const created = await signIn(page, 'create');
+    assert.equal(created.status, 'confirm_email', JSON.stringify(created));
+    assert.match(created.message, /mode "recover"/);
+    const first = sentTo(employer)[0].password;
+    if (employer === 'resent') {
+      const resent = await signIn(page, 'recover');
+      assert.equal(resent.status, 'email_sent', JSON.stringify(resent));
+      assert.match(resent.message, /confirmation email again/);
+      assert.equal(sentTo(employer).at(-1)?.path, '/api/resend');
+    }
+    assert.equal((await signIn(page, 'existing')).status, 'confirm_email');
+    const refused = await signIn(page, 'existing');
+    assert.equal(refused.status, 'wrong_password');
+    assert.match(refused.message, /mode "recover"/);
+
+    const asked = await signIn(page, 'recover');
+    assert.equal(asked.status, 'email_sent', JSON.stringify(asked));
+    assert.deepEqual([sentTo(employer).at(-1)?.path, sentTo(employer).at(-1)?.email], ['/api/forgot', EMAIL]);
+    if (employer === 'resent') return;
+
+    const opened = await call('confirm_account', { url: practice.at(employer, `en-US/passwordreset/abc?${query}`) });
+    assert.equal(opened.status, 'opened');
+    assert.deepEqual(opened.form.login.map((/** @type {any} */ { kind }) => kind), ['reset']);
+    const reset = await signIn(opened.form, 'recover');
+    assert.equal(reset.status, 'password_reset', JSON.stringify(reset));
+    const last = practice.accounts.get(`${employer}.localhost ${EMAIL}`);
+    assert.equal(await saved(employer), last);
+    assert.equal(last === first, employer === 'locked', 'a new password is only made when the site refuses the first');
+
+    page = await open(employer, `locked?${query}`);
+    assert.equal((await signIn(page, 'existing')).status, 'signed_in');
+    const over = await signIn(page, 'recover');
+    assert.equal(over.status, 'needs_applicant', 'an account that has worked is never reset');
+  }));
+});
+
+test('a login refused before Form kept who made it is tried again, then reset by email, without the Applicant', async () => {
+  const file = join(form.formHome, 'logins.json');
+  const old = async (/** @type {string} */ employer, /** @type {any} */ more = {}) => {
+    const { logins } = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify({ logins: [...logins, { origin: originOf(employer), email: EMAIL, kind: 'random', status: 'refused', worked: false, createdAt: '2026-12-28T16:10:48.599Z', ...more }] }));
+    await savePassword(`${originOf(employer)} ${EMAIL}`, 'Saved-pass-w0rd-1234', 'Form test');
+  };
+  await old('target');
+  practice.accounts.set(`target.localhost ${EMAIL}`, 'Half-typed-1');
+  let page = await open('target', 'locked?reuse');
+  const refused = await signIn(page, 'existing');
+  assert.equal(refused.status, 'wrong_password', JSON.stringify(refused));
+  assert.match(refused.message, /mode "recover"/);
+  assert.deepEqual(sentTo('target').map(({ path, password }) => [path, password]), [['/api/login', 'Saved-pass-w0rd-1234']], 'the saved password got its second try');
+  assert.equal((await signIn(page, 'existing')).status, 'wrong_password');
+  assert.equal(sentTo('target').length, 1, 'and no more, so the account stays open');
+
+  const asked = await signIn(page, 'recover');
+  assert.equal(asked.status, 'email_sent', JSON.stringify(asked));
+  assert.equal(sentTo('target').at(-1)?.path, '/api/forgot');
+  const opened = await call('confirm_account', { url: practice.at('target', 'en-US/passwordreset/abc?reuse') });
+  const reset = await signIn(opened.form, 'recover');
+  assert.equal(reset.status, 'password_reset', JSON.stringify(reset));
+  assert.equal(await saved('target'), practice.accounts.get(`target.localhost ${EMAIL}`));
+  page = await open('target', 'locked');
+  assert.equal((await signIn(page, 'existing')).status, 'signed_in');
+  assert.equal(listed('target').status, 'confirmed');
+
+  // The reset page can be the first thing this version of Form sees.
+  await old('target2');
+  practice.accounts.set(`target2.localhost ${EMAIL}`, 'Half-typed-1');
+  assert.equal((await signIn(await open('target2', 'en-US/passwordreset/abc'), 'recover')).status, 'password_reset');
+  // The password that's saved may be right after all.
+  await old('target3');
+  practice.accounts.set(`target3.localhost ${EMAIL}`, 'Saved-pass-w0rd-1234');
+  assert.equal((await signIn(await open('target3', 'locked'), 'existing')).status, 'signed_in');
+  // The Applicant's own password, and a login that has worked, are still theirs.
+  for (const [employer, more] of /** @type {[string, any][]} */ ([['target4', { kind: 'shared' }], ['target5', { worked: true }], ['target6', { made: false }]])) {
+    await old(employer, more);
+    assert.equal((await signIn(await open(employer, 'locked'), 'recover')).status, 'needs_applicant', employer);
+  }
+});
+
+test('Form never resets an account it did not make', async () => {
+  practice.accounts.set(`theirs.localhost ${EMAIL}`, 'their own password');
+  const page = await open('theirs', 'locked');
+  assert.equal((await signIn(page, 'recover')).status, 'no_login_form');
+  assert.equal((await signIn(page, 'create')).status, 'account_exists');
+  assert.equal((await signIn(page, 'recover')).status, 'no_login_form');
+  assert.deepEqual(sentTo('theirs').map(({ path }) => path), ['/api/join']);
+});
+
 test('if the site ignores the press, the Applicant presses it and Form carries on', async () => {
   const page = await open('stubborn', 'guarded?stubborn');
   const result = await createGuarded(page);
@@ -287,14 +378,14 @@ test('an account that already exists is reported after one try', async () => {
   assert.equal(sentTo('taken').length, 1);
 });
 
-test('a wrong password is tried once, until the Applicant removes it', async () => {
+test('a wrong password is read again and tried once more, then left alone until the Applicant removes it', async () => {
   await signIn(await open('changed', 'join'), 'create');
   practice.accounts.set(`changed.localhost ${EMAIL}`, 'Something-else-9');
   const page = await open('changed', 'login');
   assert.equal((await signIn(page, 'existing')).status, 'wrong_password');
-  assert.equal(sentTo('changed').length, 2);
+  assert.equal(sentTo('changed').length, 3);
   assert.equal((await signIn(page, 'existing')).status, 'needs_applicant');
-  assert.equal(sentTo('changed').length, 2);
+  assert.equal(sentTo('changed').length, 3);
 
   const setup = await memoryPage();
   const row = setup.locator('.login', { hasText: 'changed.localhost' });
@@ -449,7 +540,9 @@ test("no password reached the Bot or a file in Form's folder", () => {
     .map((path) => readFileSync(path, 'utf8'))
     .join('\n');
   assert.match(files, /acme\.localhost/);
-  for (const { password } of practice.received) {
+  // Asking for an email sends no password.
+  for (const { password } of practice.received.filter(({ path }) => !['/api/forgot', '/api/resend'].includes(path))) {
+    assert.notEqual(password, '');
     assert.equal(heard.includes(password), false);
     assert.equal(files.includes(password), false);
   }

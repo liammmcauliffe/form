@@ -200,6 +200,31 @@ function Career41() {
   </>;
 }
 
-const PAGES = { career41: Career41, sap: Sap, greenhouse: Greenhouse, lever: Lever, ashby: Ashby, drop: DropOnly, plain: Plain, questions: Questions };
+// Yazaki's SuccessFactors card names the field "Resume / CV" and only describes the dialog after it opens.
+function Yazaki() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const pick = async (event) => {
+    const [file] = event.target.files;
+    setOpen(false);
+    await receive('resume', file);
+    setName(file.name);
+  };
+  return <>
+    <div className="attachmentField"><span id="resume-title">* Resume / CV</span>
+      <div className="attachmentComponentInput">{name ? <span>{name}</span> : <div className="requiredFieldWrapper">
+        <span>Upload a Resume</span>
+        <span role="button" tabIndex={0} aria-labelledby="resume-title" className="addAttachments"
+          style={{display:'block', width:20, height:20}} onClick={() => setOpen(true)} />
+      </div>}</div>
+    </div>
+    {open && <div role="dialog" className="globalCallout" aria-label="Select a source for your file upload">
+      <div><span className="attachmentLabel chooseUpload"><span id="from-device">Upload from Device</span>
+      <input type="file" aria-labelledby="from-device" className="fileUpload" name="fileData1" onChange={pick} /></span></div>
+    </div>}
+  </>;
+}
+
+const PAGES = { career41: Career41, yazaki: Yazaki, sap: Sap, greenhouse: Greenhouse, lever: Lever, ashby: Ashby, drop: DropOnly, plain: Plain, questions: Questions };
 const Page = PAGES[location.pathname.slice(1)];
 createRoot(document.getElementById('app')).render(<main><h1>Apply</h1><form><Page /></form></main>);

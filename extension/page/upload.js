@@ -66,15 +66,20 @@
 
   // SuccessFactors creates the local file input in a separate source dialog.
   // Its trigger points at a panel inside that dialog, not at the file input.
-  const SAP_TRIGGER = '.attachmentField span.addAttachments[role="button"][aria-describedby]';
+  // SuccessFactors sometimes adds aria-describedby only after the source dialog opens.
+  const SAP_TRIGGER = '.attachmentField span.addAttachments[role="button"], .attachmentField .addAttachments[role="button"]';
+  const sapName = (/** @type {Element} */ trigger) =>
+    [form.referenced(trigger, 'aria-labelledby'), trigger.getAttribute('aria-label'), trigger.textContent, trigger.closest('.attachmentField')?.textContent].map(clean).join(' ');
   /** @param {Element} trigger */
   const sapInput = (trigger) => {
     for (const panel of form.targets(trigger, 'aria-describedby')) {
       if (!panel.closest('[role=dialog].globalCallout') || !visible(panel)) continue;
-      const inputs = panel.querySelectorAll('.chooseUpload input.fileUpload[type=file]');
+      const inputs = panel.querySelectorAll('.chooseUpload input.fileUpload[type=file], input.fileUpload[type=file]');
       if (inputs.length === 1 && inputs[0] instanceof HTMLInputElement) return inputs[0];
     }
-    return undefined;
+    const open = [...document.querySelectorAll('[role=dialog].globalCallout input.fileUpload[type=file], [role=dialog] input.fileUpload[type=file]')]
+      .filter((input) => input instanceof HTMLInputElement && visible(input.closest('[role=dialog]') ?? input));
+    return open.length === 1 && open[0] instanceof HTMLInputElement ? open[0] : undefined;
   };
 
   /** Other questions, which mark the edge of an upload's own part of the page. */
@@ -239,7 +244,7 @@
 
   form.sections.uploads = () => {
     const triggers = [...document.querySelectorAll(SAP_TRIGGER)].filter((e) =>
-      visible(e) && !inChat(e) && /upload/i.test(form.referenced(e, 'aria-labelledby')));
+      visible(e) && !inChat(e) && /upload|resume|résumé|cover letter|attach|document/i.test(sapName(e)));
     const linked = new Set(/** @type {Element[]} */ (triggers.map(sapInput).filter(Boolean)));
     const inputs = [...document.querySelectorAll('*')].filter((element) => inputOf(element) && !linked.has(element) && !inChat(element) && !form.isJobSearch(element));
     // A custom upload may expose the very same native input through its wrapper.

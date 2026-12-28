@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { loginSite } from '../extension/shared/login-site.js';
 import { findConflicts } from '../src/mcp/conflicts.js';
+import { firstDay } from '../src/mcp/dates.js';
 import { plain } from '../src/mcp/known-questions.js';
 import { needsDecision } from '../src/mcp/sensitive.js';
 import { field, startForm } from './harness.js';
@@ -11,6 +12,62 @@ import { field, startForm } from './harness.js';
 const NOTICE = 'you agree to our Terms of Service and acknowledge our Privacy Notice.';
 const box = (/** @type {string} */ label, more = '') => `<label>${label}<input ${more}></label>`;
 const names = box('First Name*', 'required') + box('Email*', 'type=email required');
+
+/** A calendar the way component libraries draw one: a month at a time, with the days of the months beside it. */
+const calendarScript = `
+  function calendar(input, chosen) {
+    const write = () => { if (chosen) input.value = chosen.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }); };
+    write();
+    input.onclick = () => {
+      document.querySelector('.pop')?.remove();
+      const pop = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'pop' }));
+      let month = new Date((chosen ?? new Date()).getFullYear(), (chosen ?? new Date()).getMonth(), 1);
+      const draw = () => {
+        const first = new Date(month); first.setDate(1 - month.getDay());
+        const days = Array.from({ length: 42 }, (_, index) => { const day = new Date(first); day.setDate(first.getDate() + index); return day; });
+        pop.innerHTML = '<div><button type=button aria-label="Previous month">‹</button><span>' + month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) + '</span><button type=button aria-label="Next month">›</button></div><div class=days></div>';
+        const [back, forward] = pop.querySelectorAll('button');
+        back.onclick = () => { month.setMonth(month.getMonth() - 1); draw(); };
+        forward.onclick = () => { month.setMonth(month.getMonth() + 1); draw(); };
+        for (const day of days) {
+          const cell = pop.lastElementChild.appendChild(Object.assign(document.createElement('button'), { type: 'button', textContent: day.getDate() }));
+          cell.onclick = () => { chosen = day; write(); input.dispatchEvent(new Event('change', { bubbles: true })); pop.remove(); };
+        }
+      };
+      draw();
+    };
+  }`;
+
+/**
+ * Tesla's calendar: the buttons to the months before and after are named after them, and nothing gives
+ * a button a type. `pair` shows two months, each under its name, and `bare` never names the month on show.
+ */
+const namedMonths = (/** @type {'one' | 'pair' | 'bare'} */ kind) => `<form>${names}
+  <label for=start>When are you available to start an internship?*</label><div><input id=start readonly required placeholder="Select a date"></div>
+  <label for=grad>What is your anticipated graduation date?</label><div><input id=grad readonly placeholder="Select a date"></div>
+  <button type=button onclick="moved.value++">Previous</button><button type=button onclick="moved.value++">Next</button><button>Submit application</button></form>
+  <output id=moved></output><script>
+  moved.value = 0; let sent = 0; document.querySelector('form').onsubmit = (event) => { event.preventDefault(); sent++; document.body.dataset.sent = sent; };
+  for (const input of [start, grad]) input.onclick = () => {
+    if (document.querySelector('.x1')) document.querySelector('.x1').remove();
+    const pop = document.querySelector('form').insertBefore(document.createElement('div'), input.form.children[2]); pop.className = 'x1';
+    const month = new Date(2026, 11, 1), name = (by) => new Date(month.getFullYear(), month.getMonth() + by, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const draw = () => {
+      const count = ${kind === 'pair'} ? 2 : 1;
+      pop.innerHTML = '<div><button>' + name(-1) + '</button><button>' + name(count) + '</button></div>' + Array.from({ length: count }, (_, at) => '<section>' + (${kind === 'bare'} ? '' : '<h4>' + name(at) + '</h4>') + '<div class=days></div></section>').join('');
+      const [back, forward] = pop.querySelectorAll('button');
+      const go = (by) => (event) => { event.preventDefault(); month.setMonth(month.getMonth() + by); draw(); };
+      back.onclick = go(-1); forward.onclick = go(1);
+      pop.querySelectorAll('.days').forEach((days, at) => {
+        const last = new Date(month.getFullYear(), month.getMonth() + at + 1, 0);
+        for (let day = 1; day <= last.getDate(); day++) {
+          const cell = days.appendChild(Object.assign(document.createElement('button'), { textContent: day }));
+          cell.onclick = (event) => { event.preventDefault(); input.value = (last.getMonth() + 1) + '/' + day + '/' + last.getFullYear(); pop.remove(); };
+        }
+      });
+    };
+    draw();
+  };</script>`;
 
 /** @type {Record<string, string>} */
 const PAGES = {
@@ -62,6 +119,19 @@ const PAGES = {
     <label>Are you legally authorized to work in the country where this job is based?<select><option></option><option>Yes</option><option>No</option></select></label><button>Submit application</button></form>`,
   sections: `<form>${names}<section><h3>Education</h3><p>Tell us about your studies.</p><button type=button onclick="this.closest('section').insertAdjacentHTML('beforeend', '<label>School<input></label><label>Degree<input></label>')">Add</button></section>
     <section><h3>Work Experience</h3><p>Baker, 2020</p><button type=button>Add</button></section><button>Submit application</button></form>`,
+  // RTX, on Phenom: everything but Apply is there at first.
+  'global/en/job/1/late': `<header><button>English</button><a href="/saved" class=btn>Saved jobs</a></header><main><h1>Baker</h1><p>Bake bread.</p><div id=actions></div></main>
+    <script>setTimeout(() => { actions.innerHTML = '<a href="/clean" class=btn>Apply Now</a>'; }, 8000)</script>`,
+  'global/en/job/2/later': `<header><button>English</button><a href="/saved" class=btn>Saved jobs</a></header><main><h1>Baker</h1><p>Bake bread.</p><div id=actions></div></main>
+    <script>setTimeout(() => { actions.innerHTML = '<a href="/clean" class=btn>Apply Now</a>'; }, 19000)</script>`,
+  'global/en/job/3/never': `<header><button>English</button><a href="/saved" class=btn>Saved jobs</a></header><main><h1>Baker</h1><p>Bake bread.</p></main>`,
+  // Tesla: a box nobody can type in, which opens on today and changes only through its calendar.
+  'months-one': namedMonths('one'), 'months-pair': namedMonths('pair'), 'months-bare': namedMonths('bare'),
+  calendar: `<form>${names}
+    <label for=start>When are you available to start an internship?*</label><div><input id=start readonly required></div>
+    <label for=grad>If you are a current university student, please provide your anticipated graduation date?</label><div><input id=grad readonly placeholder="Select a date"></div>
+    <label for=slot>Interview slot</label><div><input id=slot readonly></div><button>Submit application</button></form><script>${calendarScript}
+    calendar(start, new Date()); calendar(grad);</script>`,
 };
 
 /** @type {Awaited<ReturnType<typeof startForm>>} */
@@ -227,4 +297,67 @@ test('saved jobs are only compared where they can be', () => {
   assert.deepEqual(check(job('Gamma', 'Cook')), [['Company', 'Beta']]);
   // A school's dates aren't a job's.
   assert.deepEqual(check([...job('Acme', 'Baker'), ['School', 'Example College'], ['Start date', '2020-01'], ['End date', '2023-01']]), []);
+});
+
+test('a job page is given time to draw its Apply button before it is called missing', async () => {
+  const starts = (/** @type {any} */ page) => page.buttons.filter((/** @type {any} */ item) => item.kind === 'start').map((/** @type {any} */ item) => item.label);
+  const [late, later, never] = await Promise.all(['late', 'later', 'never'].map((name, index) => open(`global/en/job/${index + 1}/${name}`)));
+  assert.deepEqual([starts(late), late.loading], [['Apply Now'], undefined], JSON.stringify(late));
+  for (const page of [later, never]) assert.deepEqual([starts(page), page.loading], [[], true], JSON.stringify(page));
+  const [again, still] = await Promise.all([later, never].map(({ tab }) => form.call('read_form', { tab })));
+  assert.deepEqual([starts(again), again.loading], [['Apply Now'], undefined], JSON.stringify(again));
+  assert.deepEqual([starts(still), still.loading], [[], undefined], 'a page that has settled is not called loading for ever');
+});
+
+test('a calendar that takes no typing is filled from a saved start date and graduation date', async () => {
+  const START = 'When are you available to start an internship?';
+  const GRADUATION = 'If you are a current university student, please provide your anticipated graduation date?';
+  const page = await open('calendar');
+  assert.deepEqual([field(page, START).type, field(page, START).untouched, field(page, GRADUATION).type], ['date', true, 'date'], JSON.stringify(page.fields));
+  await form.call('save_facts', { facts: [['start_date', 'At the start of summer 2031'], ['graduation_date', 'May 2032']].map(([key, value]) => ({ key, question: key, value, source: 'applicant' })) });
+  const reply = await form.call('autofill', { tab: page.tab });
+  const filled = Object.fromEntries(reply.filled.map((/** @type {any} */ item) => [item.label ?? item.question, item.value]));
+  assert.equal(filled[START], '2031-06-01', JSON.stringify(reply));
+  assert.equal(filled[GRADUATION], '2032-05-01', JSON.stringify(reply));
+  const site = form.page('/calendar');
+  assert.deepEqual(await site.evaluate(() => ['start', 'grad'].map((id) => /** @type {any} */ (document.getElementById(id)).value)), ['June 1, 2031', 'May 1, 2032']);
+
+  // The Bot can send the date too, in words, and is told when a calendar needs more than it was given.
+  const again = await form.call('fill_form', { tab: page.tab, answers: [
+    { field: field(page, START).id, value: 'May 15, 2031' }, { field: field(page, GRADUATION).id, value: 'May 2032' }, { field: field(page, 'Interview slot').id, value: 'Monday' }] });
+  assert.deepEqual(again.results.map((/** @type {any} */ item) => item.status), ['filled', 'filled', 'not_understood'], JSON.stringify(again.results));
+  assert.equal(await site.evaluate(() => /** @type {any} */ (document.getElementById('start')).value), 'May 15, 2031');
+  assert.equal(again.results[1].message, 'Filled in as 2032-05-01.');
+});
+
+test('a calendar whose month buttons are named after months is filled, and they are never taken for submit', async () => {
+  const START = 'When are you available to start an internship?';
+  const GRADUATION = 'What is your anticipated graduation date?';
+  for (const kind of ['one', 'pair', 'bare']) {
+    const page = await open(`months-${kind}`);
+    const filled = await form.call('fill_form', { tab: page.tab, answers: [
+      { field: field(page, START).id, value: 'At the start of summer 2027' }, { field: field(page, GRADUATION).id, value: 'May 2028' }] });
+    assert.deepEqual(filled.results.map((/** @type {any} */ item) => item.status), ['filled', 'filled'], kind + JSON.stringify(filled.results));
+    const site = form.page(`/months-${kind}`);
+    const held = () => site.evaluate(() => [...['start', 'grad'].map((id) => /** @type {any} */ (document.getElementById(id)).value), document.body.dataset.sent, /** @type {any} */ (document.getElementById('moved')).value]);
+    assert.deepEqual(await held(), ['6/1/2027', '5/1/2028', undefined, '0'], kind);
+
+    // Left open, its buttons can be pressed one at a time, and going back works too.
+    await site.evaluate(() => document.getElementById('start')?.click());
+    const read = await form.call('read_form', { tab: page.tab });
+    const named = (/** @type {any} */ result, /** @type {string} */ label) => (result.form ?? result).buttons.find((/** @type {any} */ item) => item.label === label);
+    const forward = kind === 'pair' ? 'February 2027' : 'January 2027';
+    assert.deepEqual([named(read, 'November 2026').kind, named(read, forward).kind, named(read, '15').kind, named(read, 'Submit application').kind], ['other', 'other', 'other', 'submit']);
+    const pressed = await form.call('press_button', { tab: page.tab, button: named(read, forward).id });
+    assert.equal(pressed.status, 'pressed', JSON.stringify(pressed));
+    assert.ok(named(pressed, kind === 'pair' ? 'March 2027' : 'February 2027'), JSON.stringify(pressed.form.buttons));
+    const back = await form.call('fill_form', { tab: page.tab, answers: [{ field: field(page, START).id, value: '2026-10-09' }] });
+    assert.equal(back.results[0].status, 'filled', kind + JSON.stringify(back.results));
+    assert.deepEqual(await held(), ['10/9/2026', '5/1/2028', undefined, '0'], kind);
+  }
+});
+
+test('a saved date is read however it was put, and never guessed', () => {
+  for (const [saved, day] of [['At the start of summer 2027', '2027-06-01'], ['May 2028', '2028-05-01'], ['2028-05', '2028-05-01'], ['May 15th, 2028', '2028-05-15'], ['6/1/2027', '2027-06-01'],
+    ['two weeks after an offer', undefined], ['after May 2028', undefined], ['end of May 2028', undefined], ['2027-02-31', undefined], ['fall 2027', undefined]]) assert.equal(firstDay(saved), day, saved);
 });

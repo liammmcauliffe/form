@@ -10,6 +10,8 @@ import { clearHandoff, keepLoaded, readChecks } from './handoffs.js';
 const PAGE_ANSWER_MS = 5000;
 const NEXT_PAGE_MS = 10_000;
 const SMALL_CHANGE_MS = 1500;
+/** A page can take an emailed code and say so in nothing but a line of text. */
+const VERIFY_MS = 4000;
 const RESULT_MS = 30_000;
 /** Some checks get a few seconds to pass by themselves before they count. */
 const CHECKS_MS = 10_000;
@@ -103,9 +105,10 @@ async function pressButton(tab, id, noticeAccepted) {
   const before = await look(tab);
   const oldTab = newestTabFrom(tab);
   const movesOn = ['next', 'back', 'start', 'sign_in'].includes(button.kind);
-  const outcome = await press(tab, button, movesOn || button.kind === 'other', noticeAccepted);
+  const isVerifying = verifiesCode(button);
+  const outcome = await press(tab, button, movesOn || (button.kind === 'other' && !button.calendar), noticeAccepted);
   if (outcome !== 'pressed') return { status: 'not_found', message: 'The page changed before Form could press that. Try again.', form: await readForm(tab) };
-  const changed = await waitForChange(tab, before, oldTab, movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS);
+  const changed = await waitForChange(tab, before, oldTab, isVerifying ? VERIFY_MS : movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS);
 
   const opened = newestTabFrom(tab);
   if (opened !== undefined && opened !== oldTab) {
@@ -141,17 +144,26 @@ async function pressButton(tab, id, noticeAccepted) {
   }
   return {
     status: 'pressed',
-    ...(!changed && movesOn && { message: form.fields.length === 1 && /e-?mail/i.test(form.fields[0].label)
+    ...(!changed && movesOn && { message: isVerifying
+      ? 'The page looks much the same. Unless the form shows an error beside the code, go on with the next button.'
+      : form.fields.length === 1 && /e-?mail/i.test(form.fields[0].label)
       ? 'The login page did not advance. Check for a verification email or a sign-in prompt. Do not repeat the press.'
       : 'The page looks the same. Check the form for errors before pressing again.' }),
     form: now,
   };
 }
 
+/** "Verify" is only of this kind beside an emailed code. @param {any} button */
+const verifiesCode = ({ kind, label }) => kind === 'sign_in' && /^(?:verify|validate|confirm)\b/i.test(label);
+
 /** The button that submits, if this page has one. @param {number} tab @param {any[]} buttons */
 async function submitButton(tab, buttons) {
   let best;
-  for (const button of buttons) {
+  // Section headers on SAP are type=submit, but they only open a part of the form.
+  const named = (/** @type {{kind: string, label: string}} */ button) =>
+    button.kind === 'submit' || (button.kind === 'unknown' && /\b(apply|submit|send|finish|complete)\b/i.test(button.label));
+  const pool = buttons.some(named) ? buttons.filter(named) : buttons.filter((button) => button.kind === 'submit' || button.kind === 'unknown');
+  for (const button of pool) {
     if (button.kind !== 'submit' && button.kind !== 'unknown') continue;
     const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
     const rank = (await callPage(tab, 'rank', [local], frame))[0]?.result ?? -1;
@@ -300,6 +312,8 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   }
   if (!button) {
     const next = form.buttons.find((/** @type {any} */ candidate) => candidate.kind === 'next' || candidate.kind === 'start');
+    const verify = form.buttons.find(verifiesCode);
+    if (verify) throw new FormError('no_submit_button', `This isn't the last page. The site wants its emailed code first: put it in with enter_code, press "${verify.label}" with press_button if it's still there${next ? `, then press "${next.label}"` : ''}.`);
     throw new FormError('no_submit_button', next ? `This isn't the last page. Press "${next.label}" with press_button first.` : "Form can't find a submit button on this page. Read the form again, or ask the Applicant to look at the tab.");
   }
 
@@ -337,7 +351,7 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   const changed = new FormError('page_changed', 'The page changed before Form could submit, so nothing was sent. Read the form again, then retry.');
   // Without knowing how the page looked, an old error could pass for a new one.
   if (!before.length) throw changed;
-  await updateRecord(tab, { sent: 'pressing', ...progressOf(before), ...(hasCode ? { codeSent: true } : {}) });
+  await updateRecord(tab, { sent: 'pressing', pressedAt: Date.now(), ...progressOf(before), ...(hasCode ? { codeSent: true } : {}) });
   const outcome = await press(tab, button, true, noticeAccepted);
   if (outcome !== 'pressed') {
     await updateRecord(tab, { sent: record.sent });
@@ -352,7 +366,9 @@ const SENT_AFTER = { submitted: 'submitted', unclear: 'unclear', needs_applicant
 
 /** Remembers how a submission ended and adds the page as it is now. @param {number} tab @param {{status: string, message?: string, evidence?: string}} result */
 async function finish(tab, result) {
-  await updateRecord(tab, { sent: SENT_AFTER[result.status], evidence: result.evidence });
+  // Only a press can lead the site to ask for a code to send the application with.
+  const codeAsked = result.status === 'code_needed' && Boolean((await recordOf(tab)).sent);
+  await updateRecord(tab, { sent: SENT_AFTER[result.status], evidence: result.evidence, ...(codeAsked && { codeAsked }) });
   if (result.status === 'submitted') await clearHandoff(tab);
   const form = (await ifAnswered(() => readForm(tab), 15_000)) ?? null;
   // The confirmation can arrive just after Form stopped waiting for it.
@@ -369,6 +385,15 @@ export const submitCommands = {
   'form.press': ({ tab, button, noticeAccepted }) => inTab(tab, async () => {
     await requireTab(tab);
     return pressButton(tab, button, noticeAccepted === true);
+  }),
+
+  /** The host found the employer's confirmation in the Applicant's email. The site itself never said. */
+  'internal.submission.confirm': ({ tab, evidence }) => inTab(tab, async () => {
+    const { sent } = await recordOf(tab);
+    if (!sent || sent === 'submitted') return { confirmed: sent === 'submitted' };
+    await updateRecord(tab, { sent: 'submitted', evidence });
+    await clearHandoff(tab);
+    return { confirmed: true };
   }),
 
   // The Bot can't reach this. The host sends it, after reading Auto-submit itself.

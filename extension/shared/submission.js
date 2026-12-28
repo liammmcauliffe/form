@@ -5,6 +5,8 @@ import { askHost } from './host.js';
  * Kept in session storage because Chrome can restart the service worker.
  * - `sent`: 'pressing' is written before a submit button is pressed, so a restart can't lead to a second press.
  *   'checking' means a check for a person appeared afterwards; passing it can finish the submission by itself.
+ * - `pressedAt`: when submit was last pressed. Only an email that came after it can be about this application.
+ * - `codeAsked`: the site wanted an emailed code after submit was pressed, so "Verify" may be what sends the application.
  * - `ready`: everything is filled in and the Applicant is the one to submit it.
  * - `refusals` and `step`: what the page said was missing, and which step it was on, just before submit was pressed.
  * - `jobCountry`: 'US' once a page in this tab said the job is there. The form itself often doesn't say.
@@ -17,6 +19,8 @@ import { askHost } from './host.js';
  *   addresses?: string[],
  *   confirmations?: string[],
  *   codeSent?: boolean,
+ *   codeAsked?: boolean,
+ *   pressedAt?: number,
  *   refusals?: string[],
  *   step?: number,
  *   jobCountry?: string,
@@ -96,8 +100,17 @@ export function refusalIn(frames, before) {
   return now.step !== undefined && before.step !== undefined && now.step < before.step ? `It went back to step ${now.step}.` : undefined;
 }
 
-/** @param {any} button @param {{isApplication: boolean, wasApplication: boolean}} place */
-function settleKind({ kind, sends, link, opens }, { isApplication, wasApplication }) {
+/**
+ * Whether an emailed code may be the last thing before the application is sent, because submit was
+ * pressed, or was left for the Applicant to press. @param {TabRecord} record
+ */
+export const maySendCode = ({ codeAsked, sent, ready }) => Boolean(codeAsked || sent || ready);
+
+/** @param {any} button @param {{isApplication: boolean, wasApplication: boolean, mayBeSent: boolean}} place */
+function settleKind({ kind, sends, link, opens, verifies, calendar }, { isApplication, wasApplication, mayBeSent }) {
+  if (calendar) return 'other';
+  // Before anything was submitted, "Verify" beside an emailed code is only a step on the way.
+  if (verifies) return mayBeSent ? 'unknown' : 'sign_in';
   if (kind === 'apply') {
     // A job page can have questions of its own, such as SAP's job alerts. A link or a menu there only leads to the application.
     if ((link || opens) && isApplication && !sends) return 'start';
@@ -141,7 +154,8 @@ export async function noteApplication({ application: frames = [], buttons = [], 
   }
   const jobCountry = frames.find((/** @type {any} */ frame) => frame.jobCountry)?.jobCountry;
   if (jobCountry && record.jobCountry !== jobCountry) record = await updateRecord(form.tab, { jobCountry });
-  const settled = buttons.map((/** @type {any} */ button) => ({ button, kind: settleKind(button, place) }));
+  const mayBeSent = maySendCode(record);
+  const settled = buttons.map((/** @type {any} */ button) => ({ button, kind: settleKind(button, { ...place, mayBeSent }) }));
   const mayBeLast = (/** @type {{button: any, kind: string}} */ { button, kind }) =>
     button.unproven && (kind === 'next' || kind === 'start') && (isApplication || place.wasApplication);
   /** "By applying, you agree" says nothing about a button that only opens the application. */
@@ -165,6 +179,7 @@ export async function noteApplication({ application: frames = [], buttons = [], 
       kind: mayBeLast(item) && !maySend ? 'unknown' : item.kind,
       ...(mayBeLast(item) && { mayBeLast: true }),
       ...(item.button.disabled && { disabled: true }),
+      ...(item.button.calendar && { calendar: true }),
     })),
     ...(record.jobCountry && { jobCountry: record.jobCountry }),
     ...(record.sent === 'submitted' && { submitted: true, evidence: record.evidence }),

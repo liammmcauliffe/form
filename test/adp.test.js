@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { field, startForm } from './harness.js';
-import { adpPage, adpScript, addressPage, codePage, ownButtonsPage, phonePage, samePage } from './practice/adp.js';
+import { adpPage, adpScript, addressPage, codePage, livePage, ownButtonsPage, phonePage, samePage, verifyPage } from './practice/adp.js';
 
 const extension = fileURLToPath(new URL('../extension', import.meta.url));
 
@@ -54,9 +54,13 @@ before(async () => {
       return response.end();
     }
     const isScript = request.url === '/adp.js';
+    if (request.url === '/lone') {
+      response.setHeader('content-type', 'text/html');
+      return response.end('<!doctype html><title>Apply</title><form><label>First name <input></label><label>Verification code <input></label><label>Why us? <textarea></textarea></label><button>Verify</button></form>');
+    }
     response.setHeader('content-type', isScript ? 'text/javascript' : 'text/html');
     // ADP's scripts come from other servers, so they take a moment.
-    setTimeout(() => response.end(isScript ? adpScript : request.url === '/code' ? codePage : request.url === '/address' ? addressPage : request.url === '/same' ? samePage : request.url === '/phone' ? phonePage : request.url === '/own' ? ownButtonsPage : adpPage), isScript ? 400 : 0);
+    setTimeout(() => response.end(isScript ? adpScript : request.url === '/code' ? codePage : request.url === '/address' ? addressPage : request.url === '/same' ? samePage : request.url === '/phone' ? phonePage : request.url === '/own' ? ownButtonsPage : request.url?.startsWith('/live-') ? livePage(/** @type {any} */ (request.url.slice(6))) : request.url?.startsWith('/verify-') ? verifyPage(/** @type {any} */ (request.url.slice(8))) : adpPage), isScript ? 400 : 0);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   url = `http://localhost:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
@@ -167,4 +171,85 @@ test('a phone number the page cuts short is typed again as ten digits', async ()
   }
   const short = await form.call('fill_form', { tab: page.tab, answers: [{ field: mobile.id, value: '+1 312 555 0142' }] });
   assert.equal(short.results[0].status, 'rejected', 'a number with digits missing is never called filled');
+});
+
+const next = (/** @type {any} */ result) => (result.form ?? result).buttons.find((/** @type {any} */ { kind }) => kind === 'next')?.id;
+
+for (const kind of ['dialog', 'inline', 'own']) {
+  test(`enter_code presses "Verify", and "Continue" then works: ${kind}`, async () => {
+    const page = await open(`${url}/verify-${kind}`);
+    const wrong = await form.call('enter_code', { tab: page.tab, code: '000000' });
+    assert.equal(wrong.status, 'code_rejected', JSON.stringify(wrong));
+    const right = await form.call('enter_code', { tab: page.tab, code: '482913' });
+    assert.equal(right.status, 'accepted', JSON.stringify(right));
+    const after = await form.call('press_button', { tab: page.tab, button: next(right) });
+    assert.equal(after.form.fields[0]?.label, 'Job title', JSON.stringify(after));
+  });
+}
+
+for (const kind of ['dialog', 'inline', 'own']) {
+  test(`"Verify" beside an emailed code can be pressed, since it doesn't send the application: ${kind}`, async () => {
+    const page = await open(`${url}/verify-${kind}`);
+    const label = kind === 'own' ? 'Verification Code' : 'Enter the Verification Code';
+    const filled = await form.call('fill_form', { tab: page.tab, answers: [{ field: field(page, label).id, value: '482913' }] });
+    assert.equal(filled.results[0].status, 'filled');
+    const verify = filled.form.buttons.find((/** @type {any} */ item) => item.label === 'Verify');
+    assert.equal(verify.kind, 'sign_in');
+    const verified = await form.call('press_button', { tab: page.tab, button: verify.id });
+    assert.equal(verified.status, 'pressed', JSON.stringify(verified));
+    const after = await form.call('press_button', { tab: page.tab, button: next(verified) });
+    assert.equal(after.form.fields[0]?.label, 'Job title', JSON.stringify(after));
+  });
+}
+
+const CODE = 'Enter the Verification Code';
+
+test("ADP's own dialog takes the code from enter_code, though its help looks like an error", async () => {
+  for (const kind of ['live', 'deaf']) {
+    const page = await open(`${url}/live-${kind}`);
+    assert.equal(page.login?.[0]?.kind, 'code', JSON.stringify(page));
+    assert.equal(field(page, CODE).error, undefined);
+    const right = await form.call('enter_code', { tab: page.tab, code: '482913' });
+    assert.equal(right.status, 'accepted', kind + JSON.stringify(right));
+    const after = await form.call('press_button', { tab: page.tab, button: next(right) });
+    assert.equal(after.form.fields[0]?.label, 'Job title', JSON.stringify(after));
+  }
+});
+
+test('a code filled in with fill_form still counts when "Verify" is pressed by itself', async () => {
+  const page = await open(`${url}/live-live`);
+  const filled = await form.call('fill_form', { tab: page.tab, answers: [{ field: field(page, CODE).id, value: '482913' }] });
+  assert.equal(filled.results[0].status, 'filled', JSON.stringify(filled.results));
+  const verified = await form.call('press_button', { tab: page.tab, button: button(filled, 'Verify') });
+  assert.equal(verified.form.login, undefined, JSON.stringify(verified));
+});
+
+test('a stale code is refused, sent again with the same digits, and then taken', async () => {
+  const page = await open(`${url}/live-stale`);
+  for (let tries = 0; tries < 2; tries++) {
+    const wrong = await form.call('enter_code', { tab: page.tab, code: '482913' });
+    assert.equal(wrong.status, 'code_rejected', JSON.stringify(wrong));
+    assert.match(wrong.message, /sends a new code/);
+    assert.doesNotMatch(wrong.message, /Applicant/);
+    assert.match(field(wrong, CODE).error, /^Incorrect verification code/, "ADP's help doesn't hide what's wrong");
+  }
+  const resent = await form.call('press_button', { tab: page.tab, button: button(await form.call('read_form', { tab: page.tab }), 'Resend Code') });
+  assert.equal(resent.status, 'pressed');
+  const right = await form.call('enter_code', { tab: page.tab, code: '482913' });
+  assert.equal(right.status, 'accepted', JSON.stringify(right));
+});
+
+test('submit_application says to verify the code first', async () => {
+  const page = await open(`${url}/verify-inline`);
+  await form.call('fill_form', { tab: page.tab, answers: [{ field: field(page, 'Enter the Verification Code').id, value: '482913' }] });
+  await assert.rejects(form.call('submit_application', { tab: page.tab }), (/** @type {any} */ error) => error.code === 'no_submit_button' && /press "Verify"/.test(error.message) && /"Continue"/.test(error.message));
+});
+
+test('"Verify" stays refused when nothing shows it is only about the code', async () => {
+  const page = await open(`${url}/verify-only`);
+  assert.equal(page.buttons.find((/** @type {any} */ item) => item.label === 'Verify').kind, 'sign_in', 'the code has a part of the page to itself');
+  const lone = await open(`${url}/lone`);
+  const verify = lone.buttons.find((/** @type {any} */ item) => item.label === 'Verify');
+  assert.equal(verify.kind, 'unknown');
+  assert.equal((await form.call('press_button', { tab: lone.tab, button: verify.id })).status, 'refused');
 });

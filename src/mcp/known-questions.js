@@ -5,6 +5,7 @@
  */
 import { DECLINE } from '../../extension/shared/catalogue.js';
 import { canWork } from './availability.js';
+import { firstDay, today } from './dates.js';
 import { stateNames } from './places.js';
 import { needsDecision, onlyAcknowledges } from './sensitive.js';
 
@@ -132,6 +133,9 @@ export function localPhone(phone) {
   return digits.length === 10 ? digits : /^1\d{10}$/.test(digits) ? digits.slice(1) : undefined;
 }
 
+/** Asks for the first day of work. */
+const START = /^(what is your |when is your )?((earliest|available|desired|preferred|possible|anticipated) )*start date$|^when (can|could|would|are) you (be )?(available |able )?(to )?start( work(ing)?)?( (for )?(an?|the|this|your|our) (summer )?(internship|co op|job|role|position))?$|^how soon (can|could) you start$/;
+
 /**
  * [the question in full, the fact, how to get the answer from it if not as it stands]
  * @type {[RegExp, string, ((page: Page) => string | undefined)?][]}
@@ -210,7 +214,7 @@ const QUESTIONS = [
     !fact('salary_based_on_posted_range') && /^negotiable$/i.test(fact('salary_expectation') ?? '') ? fact('salary_expectation') : undefined],
   [/^(what (is|are) your )?(desired|expected|target) (annual |yearly |base )*(salary|compensation|pay)( range| expectations?)?( for this (job|role|position))?$|^(what (is|are) your )?(annual |base )*(salary|compensation|pay) (range |rate )?(expectations?|requirements?)( for this (job|role|position))?$/, 'salary_expectation', ({ fact, label }) =>
     fact('salary_based_on_posted_range') || (/\b(annual|yearly)\b/.test(label ?? '') && /\bhour|\/ ?hr?\b/i.test(fact('salary_expectation') ?? '')) ? undefined : fact('salary_expectation')],
-  [/^(what is your |when is your )?((earliest|available|desired|preferred|possible|anticipated) )*start date$|^when (can|could|would|are) you (be )?(available |able )?(to )?start( work(ing)?)?$|^how soon (can|could) you start$/, 'start_date'],
+  [START, 'start_date'],
   [/^(are you |i am )?(currently |legally )?(at least |over )?(the age of )?(18|eighteen)( years)?( of age| old)?( or (older|over|above))?( at the time of (application|applying|hire|employment))?$/, 'over_18', onlyIf('over_18', 'Yes')],
   // "No" to any crime is "No" to each kind of crime. "Yes" needs the Bot.
   [/^have you ever been convicted of a (crime|felony|misdemeanor|felony or (a )?misdemeanor|misdemeanor or (a )?felony|criminal offense)$/, 'criminal_history', onlyIf('criminal_history', 'No')],
@@ -315,6 +319,20 @@ function studying(field, label, { fact }) {
   return value ? { value, fact: 'graduation_date' } : undefined;
 }
 
+const STUDENTS_ONLY = /^if you are (?:currently )?(?:an? )?(?:(?:current|currently|enrolled|active|full time|university|college|undergraduate|graduate) )*student /;
+
+/** The day to start work, for a calendar. @param {Field} field @param {string} label @param {Page} page @returns {Answer | undefined} */
+function startDay(field, label, { fact, labels }) {
+  // Beside a job's or a school's boxes, it's when that began.
+  if (label === 'start date' && labels.some((name) => /\b(?:company|employer|job title|school|university|college|degree|end date)\b/.test(name))) return undefined;
+  for (const key of ['availability_start', 'start_date']) {
+    const day = firstDay(fact(key));
+    // One that has passed says nothing about when they can start now.
+    if (day && day >= today()) return { value: /\bUse YYYY-MM\./.test(field.description ?? '') ? day.slice(0, 7) : day, fact: key };
+  }
+  return undefined;
+}
+
 /** @param {Field} field @param {Page} page @returns {Answer | undefined} */
 export function answerKnown(field, page) {
   const options = optionsOf(field);
@@ -329,6 +347,8 @@ export function answerKnown(field, page) {
     /about (?:[A-Z][\w&.'’-]*\s?)+$/.test(all) ? start + ' us' : all).replace(/^\s*\d{1,2}\s*[.)]\s+/, ''))
     .replace(/^(do|will) you (require|need) ((?:visa |employer |immigration )*sponsorship) (now or in the future|currently or in the future)$/, '$1 you $4 $2 $3')
     .replace(/^(?:please )?(?:select|indicate|specify|provide) (?:your )?(?=(?:gender|ethnicity|race|veterans? status|protected veterans? status|hispanic or latino|degree|highest level of education|school or university|field of study|gpa)$)/, '')
+    .replace(STUDENTS_ONLY, '')
+    .replace(/^(?:please )?(?:provide|enter|select|indicate|share|specify|list) (?:us with )?(?:your )?(?=(?:expected |anticipated |intended )?graduation (?:month|year|date)$)/, '')
     .replace(/^(?:what|when) is your (?=(?:expected |anticipated |intended )?graduation\b)/, '')
     .replace(/^when (?:do|will|are|did) you (?:(?:expect(?:ed|ing)?|plan(?:ning)?|anticipate|intend) (?:to )?)?graduat(?:e|ing)$|^(?:expected |anticipated )?graduation month (?:and |or )?year$|^((?:expected |anticipated )?graduation date) (?:month year|mm yyyy)$/, 'graduation date');
   page = { ...page, label };
@@ -339,6 +359,9 @@ export function answerKnown(field, page) {
     const choice = saved && choose('disability_status', saved, options);
     return choice ? { value: field.type === 'multi_choice' ? [choice] : choice, fact: 'disability_status' } : undefined;
   }
+  // "If you are a current student, please provide your graduation date" isn't for someone who has finished.
+  if (STUDENTS_ONLY.test(plain(field.label)) && /\bgraduation\b/.test(label) && !((firstDay(page.fact('graduation_date')) ?? '') >= today().slice(0, 7))) return undefined;
+  if (field.type === 'date' && START.test(label)) return startDay(field, label, page);
   if (/^(?:what is your )?(?:expected |anticipated |intended )?graduation (?:month|year|date)$/.test(label)) {
     const months = 'january february march april may june july august september october november december'.split(' ');
     const date = page.fact('graduation_date') ?? '';
@@ -351,6 +374,11 @@ export function answerKnown(field, page) {
         return { value: date, fact: 'graduation_date' };
       if (field.type === 'date' && /\bUse YYYY-MM\./.test(field.description ?? ''))
         return { value: year + '-' + String(month + 1).padStart(2, '0'), fact: 'graduation_date' };
+      // A calendar only takes a whole date, and a month's first day is the usual way to give a month.
+      if (field.type === 'date' && !/\bUse YYYY\./.test(field.description ?? '')) {
+        const day = firstDay(date);
+        if (day) return { value: day, fact: 'graduation_date' };
+      }
     }
     const key = label.endsWith('year') ? 'graduation_year' : 'graduation_month';
     const saved = page.fact(key);

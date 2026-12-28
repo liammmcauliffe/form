@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findCode, isFromSite, messagesFor, readFeed, realLink } from '../src/host/email.js';
+import { findCode, findReceipt, isFromSite, isReceipt, messagesFor, readFeed, realLink } from '../src/host/email.js';
 import { startForm } from './harness.js';
 
 const entry = (/** @type {{id: string, from: string, subject: string, text?: string, minutes?: number}} */ { id, from, subject, text = '', minutes = 1 }) => `<entry>
@@ -35,6 +35,11 @@ before(async () => {
     const { pathname } = new URL(request.url ?? '/', 'https://x');
     if (request.headers.host?.startsWith('job-boards.greenhouse.io')) {
       response.setHeader('content-type', 'text/html');
+      // A site that takes the application, says nothing and goes back to its jobs.
+      if (pathname.startsWith('/search')) return response.end('<title>Jobs</title><h1>Open jobs</h1><a href="/acme/jobs/1">Designer</a>');
+      if (pathname.startsWith('/silent')) return response.end(`<title>Designer</title><form onsubmit="event.preventDefault(); location.href = '/search'"><label>Name <input value="Ada"></label><button>Submit application</button></form>`);
+      if (pathname.startsWith('/refusing')) return response.end('<title>Verify</title><h1>Check your email</h1><form onsubmit="event.preventDefault(); said.textContent = `That code is incorrect.`"><label>Verification code <input name="code"></label><p id=said role=alert></p><button>Verify</button></form>');
+      if (pathname.startsWith('/failing')) return response.end('<title>Verify</title><h1>Check your email</h1><form onsubmit="event.preventDefault(); said.textContent = `Unexpected system error has occurred. Please try again.`"><label>Verification code <input name="code"></label><p id=said role=alert></p><button>Verify</button><button type=button onclick="said.textContent = ``; this.form.code.value = ``">Resend Code</button></form>');
       return response.end('<title>Designer at Acme</title><form><label>Security code <input name="code"></label></form>');
     }
     const feed = /^\/mail\/u\/(\d)\/feed\/atom$/.exec(pathname);
@@ -57,6 +62,7 @@ before(async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
   form = await startForm({
+    autoSubmit: true,
     chromeArgs: [`--host-resolver-rules=MAP mail.google.com:443 127.0.0.1:${port},MAP job-boards.greenhouse.io:443 127.0.0.1:${port}`, '--ignore-certificate-errors'],
   });
   await form.call('save_fact', { key: 'email', question: 'Email?', value: 'a.da+jobs@gmail.com', source: 'applicant' });
@@ -106,6 +112,30 @@ test('a code is found in the right account, and other mail is never mentioned', 
   assert.deepEqual(opened, [], "it didn't need to open anything");
 });
 
+test('a code the site refused is not given again, unless a newer email repeats it', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/refusing/jobs/1' });
+  const code = (/** @type {string} */ id, /** @type {number} */ minutes) => entry({ id, from: 'no-reply@us.greenhouse-mail.io', subject: 'Your verification code is 482913', minutes });
+  inbox = [code('ab1', 1)];
+  assert.equal((await form.call('check_email', { tab })).code, '482913');
+  assert.equal((await form.call('enter_code', { tab, code: '482913' })).status, 'code_rejected');
+  const old = await form.call('check_email', { tab });
+  assert.equal(old.status, 'nothing_yet', JSON.stringify(old));
+  assert.match(old.message, /the code the site refused/);
+  inbox.push(code('ab2', -0.05));
+  assert.equal((await form.call('check_email', { tab })).code, '482913');
+});
+
+test('once Form has had a new code sent, only the new email counts', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/failing/jobs/1' });
+  const code = (/** @type {string} */ id, /** @type {number} */ minutes) => entry({ id, from: 'no-reply@us.greenhouse-mail.io', subject: 'Your verification code is 482913', minutes });
+  inbox = [code('ac1', 1)];
+  const failed = await form.call('enter_code', { tab, code: '482913' });
+  assert.equal(failed.status, 'code_resent', JSON.stringify(failed));
+  assert.equal((await form.call('check_email', { tab })).status, 'nothing_yet');
+  inbox.push(code('ac2', 0));
+  assert.equal((await form.call('check_email', { tab })).code, '482913');
+});
+
 test('a message that is cut short is opened, read and closed, and only links to known sites are given', async () => {
   const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/2' });
   bodies.c1 = '<p>Thanks.</p><p>Your verification code is:</p><p><b>482913</b></p>';
@@ -121,6 +151,89 @@ test('a message that is cut short is opened, read and closed, and only links to 
   const link = await form.call('check_email', { tab });
   assert.equal(link.status, 'link');
   assert.equal(link.url, 'https://acme.myworkdayjobs.com/verify?token=1');
+});
+
+test('after an unclear submission, the confirmation from that employer settles it, and nothing else is mentioned', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/silent/jobs/3' });
+  const before = opened.length;
+  inbox = [entry({ id: 'd0', from: 'no-reply@kroger.com', subject: 'Thank you for applying to Kroger', minutes: 5 })];
+  const sent = await form.call('submit_application', { tab });
+  assert.equal(sent.status, 'unclear', JSON.stringify(sent));
+  assert.match(sent.nextAction, /check_email/);
+
+  inbox.push(
+    entry({ id: 'd1', from: 'alerts@bank.com', subject: 'We received your loan application', minutes: 0 }),
+    entry({ id: 'd2', from: 'no-reply@us.greenhouse-mail.io', subject: 'Thank you for applying to Beta', minutes: 0 }),
+    entry({ id: 'd3', from: 'careers@kroger.com', subject: 'Finish your application to Kroger', text: 'Your application is incomplete', minutes: 0 }),
+  );
+  const nothing = await form.call('check_email', { tab, employer: 'Kroger' });
+  assert.equal(nothing.status, 'nothing_yet', JSON.stringify(nothing));
+  assert.doesNotMatch(JSON.stringify(nothing), /bank|loan|Beta/);
+  assert.equal((await form.call('list_tabs')).tabs.find((/** @type {any} */ item) => item.tab === tab).submission_unclear, true);
+
+  inbox.push(entry({ id: 'd4', from: 'kroger@trm.brassring.com', subject: 'Your application', text: 'Hi Ada, thank you for applying to Kroger. We have received your application.', minutes: 0 }));
+  const found = await form.call('check_email', { tab, employer: 'Kroger' });
+  assert.deepEqual([found.status, found.from, found.subject], ['confirmation', 'kroger@trm.brassring.com', 'Your application']);
+  assert.equal(opened.length, before, 'no message was opened');
+  assert.equal((await form.call('list_tabs')).tabs.find((/** @type {any} */ item) => item.tab === tab).submission_unclear, undefined);
+  const again = await form.call('submit_application', { tab });
+  assert.deepEqual([again.status, /emailed a confirmation/.test(again.evidence)], ['submitted', true], JSON.stringify(again));
+});
+
+test('a confirmation has to be new, a receipt, and from this employer', () => {
+  const pressedAt = Date.now() - 5 * 60_000;
+  const find = (/** @type {any} */ message, /** @type {any} */ more = {}) =>
+    Boolean(findReceipt(readFeed(feedOf('a@b.c', [entry({ id: 'e1', subject: 'Thank you for applying', ...message })])), { pressedAt, pages: ['https://jobs.acme.com/1'], ...more }));
+  assert.equal(find({ from: 'no-reply@acme.com' }), true);
+  assert.equal(find({ from: 'no-reply@acme.com', minutes: 9 }), false, 'it came before submit was pressed');
+  assert.equal(find({ from: 'no-reply@other.com' }), false);
+  assert.equal(find({ from: 'x@mail.other.com', subject: 'Acme Foods: application received' }, { employer: 'Acme Foods, Inc.' }), true);
+  assert.equal(find({ from: 'x@mail.other.com', subject: 'Acmes: application received' }, { employer: 'Acme' }), false);
+  for (const subject of ['New jobs at Acme', 'Finish your application', 'Your application is not complete', 'Your application has not been submitted', 'Complete your application', 'Reminder: application received a view']) {
+    assert.equal(find({ from: 'no-reply@acme.com', subject }), false, subject);
+  }
+  for (const subject of ['Application received', 'We’ve received your application', 'Thanks for your application', "You've applied to Baker", 'Your application was submitted', 'Confirmation of your application']) {
+    assert.equal(find({ from: 'no-reply@acme.com', subject }), true, subject);
+  }
+  // One service sends for many employers.
+  const pages = ['https://job-boards.greenhouse.io/acme/jobs/1'];
+  assert.equal(find({ from: 'no-reply@greenhouse.io', subject: 'Thank you for applying to Beta' }, { pages }), false);
+  assert.equal(find({ from: 'no-reply@greenhouse.io', subject: 'Thank you for applying to Acme' }, { pages }), true);
+  const workday = ['https://acme.wd5.myworkdayjobs.com/en-US/jobs/job/1'];
+  assert.deepEqual(['acme', 'beta'].map((name) => find({ from: `${name}@myworkday.com` }, { pages: workday })), [true, false]);
+});
+
+test('an ordinary confirmation counts, whatever it adds about what comes next', () => {
+  const yes = [
+ ['Thank you for applying to Kroger','Hi Ada, Thank you for your interest. We have received your application. If your application is selected to move forward, a recruiter will contact you.'],
+ ['Your application to Tesla','Thank you for applying. After we review your application, we will be in touch if there is a match.'],
+ ['Application Received - Intern','Thanks for applying! We will contact you once we review your application.'],
+ ['Thanks for applying to Acme!',"We've received your application. If you haven't heard from us in two weeks, don't worry."],
+ ['We received your application','Your application was submitted successfully. You can check your status when you log in. If you applied in error, contact us.'],
+ ['Milwaukee Bucks: application confirmation','Thank you for submitting your application. To view your application, sign in with your password.'],
+  ];
+  const no = [
+ ['Finish your application','Your application is incomplete'],['Complete your application to Acme','You are almost there'],
+ ['Reminder: your application','Thank you for applying soon. Your application is not complete. '],['Thank you for starting your application','Once you submit your application you will receive a confirmation'],
+ ['Verify your email','After you verify, your application will be submitted'],['Your application has not been submitted',''],['Reminder: application received a view',''],
+ ['Your application is almost complete','Return to your application to submit'],['We received your application','but it is incomplete. Please finish the assessment'],
+  ];
+  for (const [expected, list] of /** @type {[boolean, string[][]][]} */ ([[true, yes], [false, no]])) {
+    for (const [subject, text] of list) assert.equal(isReceipt(/** @type {any} */ ({ subject, text })), expected, subject);
+  }
+});
+
+test('a password reset link is only given for an account that has never let anyone in', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/4' });
+  bodies.f1 = '<a href="https://acme.myworkdayjobs.com/en-US/careers/passwordreset/abc123">Reset your password</a>';
+  inbox = [entry({ id: 'f1', from: 'acme@myworkday.com', subject: 'Reset your password' })];
+  const login = { origin: 'https://acme.myworkdayjobs.com', email: 'ada@gmail.com', kind: 'random', status: 'refused' };
+  const save = (/** @type {any} */ more) => writeFileSync(join(form.formHome, 'logins.json'), JSON.stringify({ logins: [{ ...login, ...more }] }));
+  save({ worked: true });
+  assert.equal((await form.call('check_email', { tab })).status, 'nothing_yet');
+  save({ worked: false, made: true });
+  const found = await form.call('check_email', { tab });
+  assert.deepEqual([found.status, found.url], ['link', 'https://acme.myworkdayjobs.com/en-US/careers/passwordreset/abc123']);
 });
 
 test('an unreadable replacement code prevents returning an older one', async () => {

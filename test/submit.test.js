@@ -209,6 +209,16 @@ describe('with Auto-submit off', () => {
     assert.deepEqual(await form.browser.serviceWorkers()[0].evaluate(async () => (await chrome.tabs.query({ active: true })).map((tab) => tab.id)), front);
   });
 
+  test('once the Applicant submits it themselves, a "Verify" that sends it is theirs to press too', async () => {
+    const page = await openFilled('verify/Theirs', { Name: 'Ada' });
+    assert.equal((await submit(page)).status, 'ready_to_submit');
+    await form.page('/verify/Theirs').locator('text=Submit application').click();
+    const asked = await form.call('read_form', { tab: page.tab });
+    assert.equal(button(asked, 'Verify').kind, 'unknown');
+    assert.equal((await press(asked, 'Verify')).status, 'refused');
+    assert.equal(practice.received.Theirs, undefined);
+  });
+
   test('a button Form can’t classify is treated as submit', async () => {
     const page = await open('vague/Unclear');
     assert.equal((await press(page, 'Let’s go!')).status, 'refused');
@@ -405,6 +415,16 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
     assert.equal(practice.received.Code, 1);
   });
 
+  test('"Verify" is not pressed as a small step once it may be what sends the application', async () => {
+    const page = await openFilled('verify/Verify', { Name: 'Ada' });
+    const result = await submit(page);
+    assert.equal(result.status, 'code_needed');
+    const verify = result.form.buttons.find((/** @type {any} */ button) => button.label === 'Verify');
+    assert.equal(verify.kind, 'unknown');
+    assert.equal((await form.call('press_button', { tab: page.tab, button: verify.id })).status, 'refused');
+    assert.equal(practice.received.Verify, undefined);
+  });
+
   test("Greenhouse's code, with a box for each character, is entered and sent without the Applicant", async () => {
     const page = await openFilled('codes/Codes', { Name: 'Ada' });
     assert.equal((await submit(page)).status, 'code_needed');
@@ -487,6 +507,15 @@ test('if Chrome restarts Form in the middle of submitting, it never presses twic
   await (await form.formPage('memory.html')).close();
   assert.equal((await submit(page)).status, 'unclear');
   assert.equal(practice.received.Restart, 1);
+});
+
+test('a section header is not taken for the Apply button', async () => {
+  await setAutoSubmit(true);
+  const page = await openFilled('sections/Sections');
+  assert.equal(button(page, 'Apply').kind, 'submit');
+  const sent = await submit(page);
+  assert.equal(sent.status, 'submitted', sent.message);
+  assert.equal(practice.received.Sections, 1);
 });
 
 test('the memory page explains the choice, and turning it off takes effect at once', async () => {

@@ -101,6 +101,45 @@ const draw = (creating) => {
 };
 draw(!location.search.includes('signin'));`);
 
+/**
+ * Like Target's Workday: a new account is refused as a wrong password until its emailed link is opened,
+ * and nothing says so. "Forgot your password?" leads to a page of its own. `?resend` also offers the link again.
+ */
+const locked = page('Careers at Practice Co', '<div id="app"></div><p id="error" role="alert"></p>', `
+const cover = (id, words) => '<div style="position:relative"><button type="submit" tabindex="-2" aria-hidden="true">' + words + '</button><div role="button" tabindex="0" aria-label="' + words + '" data-automation-id="click_filter" id="' + id + '" style="position:absolute;inset:0"></div></div>';
+const draw = (creating) => {
+  $('error').textContent = '';
+  $('app').innerHTML = '<h2>' + (creating ? 'Create Account' : 'Sign In') + '</h2><div><label for="e">Email Address</label><input id="e"></div><div><label for="p">Password</label><input id="p" type="password"></div>' +
+    (creating ? '<div><label for="v">Verify New Password</label><input id="v" type="password"></div>' : '') + cover('go', creating ? 'Create Account' : 'Sign In') +
+    '<button type="button" id="swap">' + (creating ? 'Sign In' : 'Create Account') + '</button>' + (creating ? '' : '<button type="button" id="forgot">Forgot your password?</button>') +
+    (!creating && location.search.includes('resend') ? '<button type="button" id="again">Resend Account Verification</button>' : '');
+  $('swap').onclick = () => draw(!creating);
+  if ($('forgot')) $('forgot').onclick = forgot;
+  if ($('again')) $('again').onclick = async () => { await send('/api/resend', { email: $('e').value }); $('error').textContent = 'We sent you another email.'; };
+  $('go').onclick = async () => {
+    const { error } = await send(creating ? '/api/join' : '/api/login', { email: $('e').value, password: $('p').value });
+    if (error) $('error').textContent = error;
+    else if (creating) draw(false);
+    else $('app').innerHTML = '<h2>My Information</h2><label for="n">Given name</label><input id="n">';
+  };
+};
+const forgot = () => {
+  $('error').textContent = '';
+  $('app').innerHTML = '<h2>Forgot Password</h2><p>Enter your email address and we will send you a link.</p><label for="e">Email Address</label><input id="e">' + cover('go', 'Reset Password') + '<button type="button">Cancel</button>';
+  $('go').onclick = async () => { await send('/api/forgot', { email: $('e').value }); $('app').innerHTML = '<p>If an account exists for this address, you will receive an email with instructions.</p>'; };
+};
+draw(true);`);
+
+/** Where a password reset email leads. `?reuse` refuses the password the account already has. */
+const reset = page('Reset Password', `
+<form id="form"><label for="p">New Password</label><input id="p" type="password"><label for="v">Verify New Password</label><input id="v" type="password">
+<p>Password must be at least 8 characters.</p><p id="error" role="alert"></p><button>Submit</button></form>`, `
+$('form').onsubmit = async (event) => {
+  event.preventDefault();
+  const { error } = await send('/api/reset', { email: 'ada@example.com', password: $('p').value });
+  if (error) $('error').textContent = error; else document.body.innerHTML = '<p>Your password has been changed.</p><a href="/locked">Sign In</a>';
+};`);
+
 const emailFirst = page('Sign in', `
 <div id="app"><label for="e">Email</label><input id="e" type="email"><button id="next">Next</button></div>`, `
 $('next').onclick = () => {
@@ -167,6 +206,8 @@ $('form').onsubmit = (event) => { event.preventDefault(); $('sent').textContent 
 export async function startLogins() {
   /** @type {Map<string, string>} */
   const accounts = new Map();
+  /** Accounts whose email hasn't been confirmed. */
+  const unconfirmed = new Set();
   /** @type {{host: string, path: string, email: string, password: string}[]} */
   const received = [];
   const server = createServer(async (request, response) => {
@@ -194,9 +235,17 @@ export async function startLogins() {
         if (rules?.startsWith('sap') && password.length > 18) return reply({ error: 'Invalid password' });
         if (rules === 'never') return reply({ error: `Your password is too weak: ${searchParams.has('echo') ? password : 'choose another'}` });
         accounts.set(key, password);
+        if (searchParams.has('unconfirmed')) unconfirmed.add(key);
         return reply({ next: searchParams.has('code') ? `/code/hop?${new URLSearchParams({ then: next })}` : next });
       }
-      const works = accounts.get(key) === password;
+      if (pathname === '/api/forgot' || pathname === '/api/resend') return reply({});
+      if (pathname === '/api/reset') {
+        if (searchParams.has('reuse') && accounts.get(key) === password) return reply({ error: 'Your new password cannot be the same as an old password.' });
+        accounts.set(key, password);
+        unconfirmed.delete(key);
+        return reply({});
+      }
+      const works = accounts.get(key) === password && !unconfirmed.has(key);
       if (pathname === '/api/login') return reply(works ? { next } : { error: 'Incorrect email or password.' });
       if (!works) return show(signIn('Invalid username or password.'));
       response.statusCode = 303;
@@ -208,6 +257,8 @@ export async function startLogins() {
     else if (pathname === '/login') show(signIn(''));
     else if (pathname === '/switcher') show(switcher);
     else if (pathname === '/guarded') show(guarded);
+    else if (pathname === '/locked') show(locked);
+    else if (pathname === '/en-US/passwordreset/abc') show(reset);
     else if (pathname === '/steps') show(emailFirst);
     else if (pathname === '/code/passcode') show(oneCode.replace('<label for="otp">Verification code</label><input id="otp" autocomplete="one-time-code">', '<span>Passcode</span><input id="entry">').replaceAll("$('otp')", "$('entry')"));
     else if (pathname === '/code/one') show(oneCode);

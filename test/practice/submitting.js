@@ -82,6 +82,12 @@ const ODD = {
         return; }
       await fetch('/send/${job}', { method: 'POST' }); document.querySelector('main').innerHTML = '${THANKS}';
     };</script>`,
+  // The site asks for a code after the first press, and "Verify" is then what sends the application.
+  verify: (job) => `<main><form id="form">${text('name', 'Name')}<button>Submit application</button></form></main>
+    <script>form.onsubmit = (event) => { event.preventDefault();
+      document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><label>Enter the security code we emailed you <input id="code"></label><button id="v" type="button">Verify</button></div>');
+      v.onclick = () => fetch('/send/${job}', { method: 'POST' }).then(() => { document.body.innerHTML = '${THANKS}'; });
+    };</script>`,
   // Every one of these sends the application, whatever it says.
   tricky: (job) => `<main><form id="form" method="post" action="/post/${job}">${text('name', 'Name')}
     <button>Go</button> <button type="button" class="x">Finish</button> <button type="button" class="x">I accept</button>
@@ -149,6 +155,13 @@ const ODD = {
       get('#manual').onclick = (event) => { event.preventDefault(); get('#getter').hidden = false; };
       get('.start').onclick = () => { if (get('[type=email]').value.includes('@')) location.href = '/page/${job}'; };</script>`,
   resend: () => `<main><form>${text('name', 'Name')}<button type="button">Resend Account Verification</button> <button type="button">Resend</button></form></main>`,
+  // SAP section headers submit their own form, but the application is sent by Apply.
+  sections: (job) => `<main><form id="form">${text('name', 'Name')}${text('email', 'Email')}
+    <button type="submit" id="section">Job-Specific Information</button>
+    <button type="button" id="apply">Apply</button></form></main>
+    <script>section.onclick = (event) => { event.preventDefault(); section.textContent = 'Job-Specific Information'; };
+      apply.onclick = async () => { await fetch('/send/${job}', { method: 'POST', body: JSON.stringify({ email: email.value }) });
+        document.querySelector('main').innerHTML = '${THANKS}'; };</script>`,
   popup: (job) => `<main><h1>${job}</h1><button type="button" onclick="window.open('/page/${job}')">Apply now</button></main>`,
   jobpage: (job) => `<main><h1>${job}</h1><p>Thank you for your interest.</p><a href="/page/${job}" target="_blank">Apply for this job</a>
     <button type="button">Share</button></main>`,

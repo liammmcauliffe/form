@@ -12,11 +12,13 @@ import { readPassword, removePassword, savePassword } from './keychain.js';
  * `origin` is the site's exact address, such as https://acme.wd5.myworkdayjobs.com.
  * `unconfirmed` means the site hasn't accepted the login yet, `created`
  * that it made the account but wants the email address confirmed first, and `refused` that it
- * said the password was wrong. `worked` stays true once a login has been accepted.
+ * said the password was wrong. `worked` stays true once a login has been accepted, and `made`
+ * once the site let Form create the account, so its password is Form's to reset. It's false if the
+ * site had an account before Form's password ever reached it, and missing from older logins.
  *
  * @typedef {{
  *   origin: string, email: string, kind: 'random' | 'shared',
- *   status: 'unconfirmed' | 'created' | 'confirmed' | 'refused', worked: boolean, createdAt: string,
+ *   status: 'unconfirmed' | 'created' | 'confirmed' | 'refused', worked: boolean, made?: boolean, createdAt: string,
  * }} Login
  */
 
@@ -58,11 +60,11 @@ export async function saveLogin({ origin, email, kind, password }) {
   return login;
 }
 
-/** @param {{origin: string, email: string}} login @param {Login['status']} status */
-export function setLoginStatus(login, status) {
+/** @param {{origin: string, email: string}} login @param {Login['status']} status @param {boolean} [made] whether Form created the account, if this settles it */
+export function setLoginStatus(login, status, made) {
   writeList(
     listLogins().map((other) =>
-      isSame(other, login) ? { ...other, status, worked: other.worked || status === 'confirmed' } : other,
+      isSame(other, login) ? { ...other, status, worked: other.worked || status === 'confirmed', ...(made !== undefined && { made }) } : other,
     ),
   );
 }

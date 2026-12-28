@@ -15,6 +15,19 @@ import { keepFromBot } from '../for-bot.js';
 
 const SIGN_IN_THEMSELVES = 'Ask the Applicant to sign in themselves in this tab';
 
+/** The last code each tab's site refused, and when. The email it came in is no use any more. @type {Map<number, {code: string, at: number}>} */
+export const refusedCodes = new Map();
+export const bareCode = (/** @type {string} */ code) => code.replace(/[\s-]+/g, '');
+
+/**
+ * How often each tab's site has failed over a code since it last took one. Sites lock an address
+ * after too many codes, for 15 minutes at ADP, so Form stops asking before that.
+ * @type {Map<number, {count: number, at: number}>}
+ */
+const siteFailures = new Map();
+const MOST_RESENDS = 2;
+const FORGET_MS = 15 * 60_000;
+
 /** Logins waiting for an emailed code, by tab. @type {Map<number, Login>} */
 const awaitingCode = new Map();
 
@@ -39,8 +52,24 @@ const confirming = new Set();
 
 const confirmEmail = (/** @type {string} */ why) => ({
   status: 'confirm_email',
-  message: `${why} Find the newest email from this site and give its link to confirm_account. Then open the application again and call sign_in with mode "existing". If none arrives, call sign_in with mode "existing" once more, and if the page then has a button such as "Resend Account Verification", press it with press_button. If there's still no email, or you can't read the Applicant's email, set the job aside and ask them to open the link.`,
+  message: `${why} Find the newest email from this site and give its link to confirm_account. Then open the application again and call sign_in with mode "existing". If none arrives within two minutes, call sign_in with mode "recover", which asks the site to send it again or to reset the password. If there's still no email, or you can't read the Applicant's email, set the job aside and ask them to open the link.`,
 });
+
+/**
+ * Whether Form may reset a login's password: it made the account, and nobody has got in yet. Any
+ * other account may be one the Applicant uses themselves. Logins saved before `made` was kept have
+ * only a password nobody else could have chosen, and a site that answered to it.
+ * @param {Login} login
+ */
+const isOurs = (login) => !login.worked && login.made !== false &&
+  (login.made === true || (login.kind === 'random' && ['created', 'refused'].includes(login.status)));
+const canRecover = (/** @type {Login} */ login) => isOurs(login) && (resets.get(login.origin)?.count ?? 0) < MOST_RESETS;
+const RECOVER = 'Form made this account and it has never let anyone in, so call sign_in with mode "recover" now: it asks the site to send its confirmation again, or resets the password by email. Don\'t ask the Applicant.';
+/** Sites whose refused password has had its second try since Form started. @type {Set<string>} */
+const retried = new Set();
+/** What Form has asked a site to email again, since it started. @type {Map<string, {resent: boolean, count: number}>} */
+const resets = new Map();
+const MOST_RESETS = 3;
 
 const needsApplicant = (/** @type {string} */ message) => ({ status: 'needs_applicant', message });
 
@@ -57,7 +86,8 @@ async function chooseLogin(origin, target, mode) {
   const saved = mode === 'existing' || closest?.email.toLowerCase() === email.toLowerCase() ? closest : undefined;
 
   // A login that never worked may have no account behind it, so creating one is still worth a try.
-  if (saved?.status === 'refused' && (saved.worked || mode === 'existing')) {
+  if (saved?.status === 'refused' && (saved.worked || mode === 'existing') && retried.has(origin)) {
+    if (canRecover(saved)) return { status: 'wrong_password', message: `This site already refused the saved password, so Form won't try it again. ${RECOVER}` };
     return needsApplicant(`This site already refused the saved password, so Form won't try it again. ${SIGN_IN_THEMSELVES}, or to remove this site under Passwords on Form's memory page.`);
   }
   if (saved?.worked && mode === 'create') {
@@ -69,6 +99,7 @@ async function chooseLogin(origin, target, mode) {
     const room = readRules(target.rules, target.limit).length;
     const isTooLong = mode === 'create' && saved.status === 'unconfirmed' && saved.kind === 'random' && password !== null && password.length > room;
     if (password !== null && !isTooLong) return { login: saved, password, isNew: false };
+    if (mode === 'existing' && canRecover(saved)) return { status: 'wrong_password', message: `The password for this site is no longer in ${storeName()}. ${RECOVER}` };
     await removeLogin(saved);
     if (mode === 'existing') return needsApplicant(`The password for this site is no longer in ${storeName()}. ${SIGN_IN_THEMSELVES}.`);
   }
@@ -133,22 +164,43 @@ async function signIn({ tab, mode, noticeAccepted }, extension) {
     if ('status' in chosen) return chosen;
     let { login, password } = chosen;
     const { isNew } = chosen;
+    // An earlier run was refused, so this is the second try.
+    if (mode === 'existing' && login.status === 'refused') retried.add(site);
     let refitted = false;
     let justCreated = false;
     let reloaded = false;
+    let again = false;
 
-    for (let step = 0; step < 5; step++) {
+    for (let step = 0; step < 6; step++) {
       if (loginSite(target.url, target.employer) !== site) break;
       if (target.policy && target.policy !== accepted) return noticeNeeded(target.policy);
       keepFromBot(password);
       /** @type {any} */
       let outcome;
       try {
-        outcome = await extension('internal.login.submit', { tab, login: target, origin, email: login.email, password, accepted });
+        outcome = await extension('internal.login.submit', { tab, login: target, origin, email: login.email, password, accepted, again });
       } catch (/** @type {any} */ error) {
         // Nothing was sent, so there's no account to keep a login for.
         if (isNew && step === 0 && error.code === 'page_changed') await removeLogin(login);
         throw error;
+      }
+
+      // A refused password is read from the keychain again and gets one more try, since a site can miss
+      // part of what was typed. Not straight after making the account: then it's the email that has to
+      // be confirmed first.
+      const canRetry = outcome.result === 'wrong_password' && mode === 'existing' && !justCreated && !retried.has(site) &&
+        (login.status !== 'created' || login.worked || confirming.has(login.origin));
+      if (canRetry) {
+        retried.add(site);
+        const kept = await loginPassword(login);
+        look = await extension('internal.login.look', { tab });
+        const next = formFor(look, mode);
+        if (kept !== null && next && next.origin === origin && look.origin === origin && !next.missing.length && !(await hasOpenCheck(tab, extension))) {
+          password = kept;
+          target = next;
+          again = true;
+          continue;
+        }
       }
 
       const canRefit = outcome.result === 'password_rejected' && login.kind === 'random' && !refitted;
@@ -159,7 +211,7 @@ async function signIn({ tab, mode, noticeAccepted }, extension) {
       } else if (outcome.result === 'sign_in_next') {
         mode = 'existing';
         justCreated = true;
-        setLoginStatus(login, 'created');
+        setLoginStatus(login, 'created', true);
       } else if (outcome.result === 'press_needed' && mode === 'existing' && !reloaded && !(await hasOpenCheck(tab, extension))) {
         // Workday has missed a press on a login that works, so try once more on a fresh page. Only for signing in:
         // a sign-up that did go through would look like somebody else's account the second time.
@@ -183,6 +235,87 @@ async function signIn({ tab, mode, noticeAccepted }, extension) {
     }
     return { status: 'unclear', message: 'Form can\'t tell whether the site accepted the login. Read the form before trying again.' };
   });
+}
+
+/**
+ * Helps with an account Form made that has never let it in. On the page where the site asks for a
+ * new password, it gives it one. Anywhere else it asks the site to send its email.
+ * @param {{tab: number, noticeAccepted?: boolean}} input @param {import('./index.js').HostContext['extension']} extension @returns {Promise<Answer>}
+ */
+async function recover({ tab, noticeAccepted }, extension) {
+  const look = await extension('internal.login.look', { tab });
+  const { origin } = look;
+  if (!origin || !isPrivate(origin)) return needsApplicant(`This page's connection isn't private, so Form won't change a password on it. ${SIGN_IN_THEMSELVES}.`);
+  const target = look.logins.find((/** @type {any} */ item) => item.kind === 'reset' && item.origin === origin);
+  const site = loginSite(target?.url ?? look.url, look.employer);
+  const login = site ? findLogin(site, listFacts().find((fact) => fact.key === 'email')?.value) : undefined;
+  if (!site || !login) return { status: 'no_login_form', message: 'Form has no login for this site, so there is nothing to recover. Use mode "create" if the Applicant has no account here.' };
+  if (!isOurs(login)) {
+    return needsApplicant(`Form only resets the password of an account it made and never got into, and can't be sure this is one. ${SIGN_IN_THEMSELVES}, with its "Forgot password" link if they need it.`);
+  }
+  return takeTurns(site, () => (target ? resetPassword({ tab, noticeAccepted }, extension, login, target, origin) : askForEmail(tab, extension, login, origin)));
+}
+
+/** @param {number} tab @param {import('./index.js').HostContext['extension']} extension @param {Login} login @param {string} origin @returns {Promise<Answer>} */
+async function askForEmail(tab, extension, login, origin) {
+  const asked = resets.get(login.origin) ?? { resent: false, count: 0 };
+  if (asked.count >= MOST_RESETS) return needsApplicant(`Form already asked this site for a password reset ${MOST_RESETS} times. Call set_aside with reason "sign_in" and the note: use "Forgot password" on the sign-in page. Then start the next job.`);
+  const { way, result, said } = await extension('internal.login.recover', { tab, origin, email: login.email, resend: !asked.resent });
+  if (['sent', 'unclear'].includes(result)) resets.set(login.origin, way === 'resend' ? { ...asked, resent: true } : { ...asked, count: asked.count + 1 });
+  const maybe = result === 'unclear' ? "The site didn't say whether it worked, but look for the email anyway. " : '';
+  if (['sent', 'unclear'].includes(result)) {
+    return way === 'resend'
+      ? { status: 'email_sent', message: `Form asked the site to send its confirmation email again. ${maybe}Find it and give its link to confirm_account, then open the application again and call sign_in with mode "existing". If none arrives within two minutes, call sign_in with mode "recover" again to reset the password instead.`, said }
+      : { status: 'email_sent', message: `Form asked the site for a password reset. ${maybe}Find the newest email from it and give its link to confirm_account, then call sign_in with mode "recover" on the tab that opens. If none arrives within two minutes, look in spam if you can, then call set_aside with reason "sign_in" and start the next job.`, said };
+  }
+  if (result === 'no_account') return { status: 'no_account', message: 'The site says there\'s no account with this email, so it was never created. Open the application again and call sign_in with mode "create".', said };
+  if (result === 'privacy') return needsApplicant('Asking for a password reset here accepts a notice, which is the Applicant\'s to decide. Ask them to use "Forgot password" in this tab.');
+  if (result === 'no_way') return { status: 'no_login_form', message: 'This page has no way to send the confirmation again or reset the password. Open the application\'s sign-in page and try there. If it has none either, call set_aside with reason "sign_in" and start the next job.' };
+  return needsApplicant('Form couldn\'t press the button that asks for a password reset. Call set_aside with reason "sign_in" and the note: use "Forgot password" on the sign-in page. Then start the next job.');
+}
+
+/** @param {{tab: number, noticeAccepted?: boolean}} input @param {import('./index.js').HostContext['extension']} extension @param {Login} login @param {any} target @param {string} origin @returns {Promise<Answer>} */
+async function resetPassword({ tab, noticeAccepted }, extension, login, target, origin) {
+  const accepted = noticeAccepted ? target.policy : undefined;
+  if (target.policy && !accepted) return noticeNeeded(target.policy);
+  if (target.missing.length) return fieldsNeeded(target.missing);
+  const old = await loginPassword(login);
+  // The saved one first: if the site never took it, it isn't used up, and nothing has to be saved.
+  let password = old ?? randomPassword(readRules(target.rules, target.limit));
+  const save = async (/** @type {string} */ next) => {
+    keepFromBot(next);
+    await saveLogin({ ...login, password: next });
+    setLoginStatus(login, 'created', true);
+  };
+  if (old === null) await save(password);
+  for (let tries = 0; ; tries++) {
+    keepFromBot(password);
+    const { result, rules, said, missing } = await extension('internal.login.submit', { tab, login: target, origin, email: login.email, password, accepted, again: tries > 0 });
+    if (result === 'password_rejected' && login.kind === 'random' && tries < 2) {
+      const next = (await extension('internal.login.look', { tab })).logins.find((/** @type {any} */ item) => item.kind === 'reset' && item.origin === origin);
+      if (next) {
+        target = next;
+        password = randomPassword(readRules(rules, target.limit));
+        await save(password);
+        continue;
+      }
+    }
+    if (result === 'password_changed' || result === 'signed_in') {
+      confirming.delete(login.origin);
+      resets.delete(login.origin);
+      retried.delete(login.origin);
+      setLoginStatus(login, result === 'signed_in' ? 'confirmed' : 'created', true);
+      return result === 'signed_in' ? { status: 'signed_in', message: 'The new password is in and the site let Form in. Carry on with the application.' }
+        : { status: 'password_reset', message: 'The new password is in, and Form saved it. Open the application again and call sign_in with mode "existing".' };
+    }
+    // The site is still on the old one.
+    if (tries && old !== null && result !== 'unclear') await save(old);
+    if (result === 'link_expired') return { status: 'link_expired', message: 'The site says this link no longer works. Look for a newer email first. If there is none, open the application again and call sign_in with mode "recover".', said };
+    if (result === 'password_rejected') return { status: 'password_rejected', message: 'The site refused the new password. Ask the Applicant to choose one themselves in this tab.', rules, said };
+    if (result === 'privacy') return noticeNeeded('');
+    if (missing.length) return { ...fieldsNeeded(missing), said };
+    return { status: 'unclear', message: 'Form can\'t tell whether the site took the new password. Open the application again and call sign_in with mode "existing" to find out.', said };
+  }
 }
 
 /** Whether the page is checking that a person is there. That's for the Applicant, so Form doesn't try again. @param {number} tab @param {import('./index.js').HostContext['extension']} extension */
@@ -221,16 +354,19 @@ async function conclude({ result, pressed, button, rules, said, missing }, login
         button,
       };
     case 'signed_in':
+      retried.delete(login.origin);
       setLoginStatus(login, 'confirmed');
       return { status: 'signed_in', message: 'Signed in. Carry on with the application.' };
     case 'code_needed':
       awaitingCode.set(tab, login);
       return { status: 'code_needed', message: "The site sent a code. Find it in the Applicant's email, then call enter_code." };
     case 'email_link':
-      setLoginStatus(login, 'created');
+      setLoginStatus(login, 'created', mode === 'create' || undefined);
       return { ...confirmEmail('The site emailed a link to confirm the account.'), said };
     case 'account_exists':
       if (isNew) await removeLogin(login);
+      // The site never answered to this password, so the account was there before Form's.
+      else if (login.status === 'unconfirmed' && login.made === undefined) setLoginStatus(login, 'unconfirmed', false);
       return {
         status: 'account_exists',
         message: !isNew || login.kind === 'shared'
@@ -246,7 +382,7 @@ async function conclude({ result, pressed, button, rules, said, missing }, login
         if (!justCreated) {
           return {
             status: 'confirm_email',
-            message: "The site still won't let the new account in. If it emailed a link, give that to confirm_account and call sign_in again. If there's no email, and the page has no button to send one again, call set_aside with reason \"sign_in\" and start the next job.",
+            message: "The site still won't let the new account in. If it emailed a link, give that to confirm_account and call sign_in again. If there's no email, call sign_in with mode \"recover\": it asks the site to send its confirmation again, or to reset the password.",
             said,
           };
         }
@@ -254,9 +390,10 @@ async function conclude({ result, pressed, button, rules, said, missing }, login
       }
       // falls through
     case 'locked':
-      setLoginStatus(login, 'refused');
+      setLoginStatus(login, 'refused', isOurs(login) || undefined);
       return result === 'locked'
         ? { ...needsApplicant(`The site has locked this account for now. ${SIGN_IN_THEMSELVES} later.`), said }
+        : canRecover({ ...login, status: 'refused' }) ? { status: 'wrong_password', message: `The site refused the password. ${RECOVER}`, said }
         : { status: 'wrong_password', message: `The site refused the password, and Form won't try it again. ${SIGN_IN_THEMSELVES}.`, said };
     case 'password_rejected':
       if (isNew) await removeLogin(login);
@@ -278,21 +415,44 @@ async function conclude({ result, pressed, button, rules, said, missing }, login
   return { status: 'unclear', message: `Form can't tell whether ${mode === 'create' ? 'the account was created' : 'the site accepted the login'}. Read the form before trying again.`, said };
 }
 
+const NEW_CODE = 'Press the button that sends a new code, such as "Resend code", with press_button. Then find the newest email, or call check_email, and call enter_code again: it presses "Verify" itself. A new email can repeat the same digits, and they still count. Only if two new codes fail too, set the job aside.';
+
 /** @type {Record<string, Omit<Answer, 'status'> & {status?: string}>} */
 const CODE_ANSWERS = {
   accepted: { message: 'The site took the code. Carry on with the application.' },
   entered: { message: 'The code is in. Carry on with the rest of the page. If submit_application asked for it, call submit_application again now.' },
   sign_in_next: { status: 'accepted', message: 'The site took the code and now wants a sign-in. Call sign_in with mode "existing".' },
-  code_rejected: { message: 'The site refused the code. Look for a newer email, or ask the Applicant.' },
-  refused: { status: 'code_rejected', message: "The page didn't keep the code. Ask the Applicant to enter it in this tab." },
+  code_rejected: { message: `The site refused the code. ${NEW_CODE}` },
+  not_taken: { status: 'code_rejected', message: `Form entered the code and pressed the button beside it twice, but the page still asks for it. ${NEW_CODE}` },
+  code_locked: { message: "The site has locked this email address for a while, because of too many codes. Don't enter or ask for another one now. Set the job aside with reason \"other\", and try it again after at least 15 minutes." },
+  code_resent: { message: "The site's own system failed while checking the code, so that code is no use any more. Form has already pressed the button that sends a new one: don't press it again. Wait 20 seconds, find the newest email or call check_email, and call enter_code with it. It can repeat the same digits, and they still count." },
+  site_error: { message: "The site's own system keeps failing while it checks codes, even new ones. Don't ask for more, since too many can lock the email address. Set the job aside with reason \"other\", and tell the Applicant the site is having trouble. It can be tried again after 15 minutes." },
+  refused: { status: 'code_rejected', message: `The page didn't keep the code. ${NEW_CODE}` },
   no_code_box: { message: "There's nowhere to enter a code on this page. Read the form again." },
   unclear: { message: "Form can't tell whether the site took the code. Read the form before trying again." },
 };
 
+/**
+ * After the site's own system failed over a code, gets a new one sent, since the old one stays broken.
+ * @param {number} tab @param {string} code @param {import('./index.js').HostContext['extension']} extension @returns {Promise<Answer>}
+ */
+async function recoverCode(tab, code, extension) {
+  const earlier = siteFailures.get(tab);
+  const count = earlier && Date.now() - earlier.at < FORGET_MS ? earlier.count : 0;
+  if (count >= MOST_RESENDS) return { status: 'site_error', message: CODE_ANSWERS.site_error.message };
+  const { result, at } = await extension('internal.login.resendCode', { tab });
+  // Gmail gives times in whole seconds.
+  refusedCodes.set(tab, { code: bareCode(code), at: at - 1000 });
+  if (['pressed', 'failed'].includes(result)) siteFailures.set(tab, { count: count + 1, at: Date.now() });
+  if (result === 'pressed') return { status: 'code_resent', message: CODE_ANSWERS.code_resent.message };
+  if (result === 'failed') return { status: 'code_rejected', message: `The site's own system failed while checking the code, and again when Form asked for a new one. Wait a minute. ${NEW_CODE}` };
+  return { status: 'code_rejected', message: `The site's own system failed while checking the code, and the page isn't offering a new one yet. Wait a minute and read the form again. ${NEW_CODE}` };
+}
+
 /** @type {import('./index.js').HostMethods} */
 export const loginMethods = {
   async 'login.signIn'({ tab, mode, noticeAccepted }, { extension }) {
-    const answer = await signIn({ tab, mode, noticeAccepted: noticeAccepted === true }, extension);
+    const answer = await (mode === 'recover' ? recover : signIn)({ tab, mode, noticeAccepted: noticeAccepted === true }, extension);
     const form = await extension('form.read', { tab });
     if (['press_needed', 'unclear', 'signed_in', 'missing_fields'].includes(answer.status) && form.checks?.some((/** @type {any} */ check) => !check.solved)) {
       return { status: 'needs_applicant', message: 'The site is checking that a person is there. Call set_aside with reason "captcha", then start the next job.', form };
@@ -303,13 +463,17 @@ export const loginMethods = {
   async 'login.enterCode'({ tab, code }, { extension }) {
     const { result, room, said } = await extension('internal.login.code', { tab, code });
     const login = awaitingCode.get(tab);
+    if (['code_rejected', 'not_taken'].includes(result)) refusedCodes.set(tab, { code: bareCode(code), at: Date.now() });
+    else refusedCodes.delete(tab);
+    if (['accepted', 'sign_in_next'].includes(result)) siteFailures.delete(tab);
     if (login && ['accepted', 'sign_in_next'].includes(result)) {
       awaitingCode.delete(tab);
-      setLoginStatus(login, result === 'accepted' ? 'confirmed' : 'created');
+      setLoginStatus(login, result === 'accepted' ? 'confirmed' : 'created', result !== 'accepted' || undefined);
     }
     /** @type {any} */
     const answer = result === 'wrong_length'
       ? { status: 'code_rejected', message: `The code here is ${room} characters long. Check the email again.` }
+      : result === 'site_error' ? await recoverCode(tab, code, extension)
       : { status: result, ...CODE_ANSWERS[result] };
     return { ...answer, ...(said.length ? { said } : {}), form: await extension('form.read', { tab }) };
   },
@@ -321,13 +485,14 @@ export const loginMethods = {
       return { status: 'not_opened', message: "That link doesn't go to a site where Form made an account, so Form didn't open it. Check that it's the newest email from the employer's site. If it is, set the job aside and ask the Applicant to open it." };
     }
     const form = await extension('application.open', { url });
+    if (form.login?.some((/** @type {any} */ item) => item.kind === 'reset')) return { status: 'opened', message: 'This page asks for a new password. Call sign_in on this tab with mode "recover".', form };
     return { status: 'opened', message: 'Read the page. Once it says the account is confirmed, or asks for a sign-in, open the application again and call sign_in with mode "existing".', form };
   },
 
   /** The Applicant pressed the button themselves, and the Extension saw the site let them in, or go on to ask for a sign-in. */
   'login.worked': applicantOnly(({ origin, signedIn }) => {
     const login = findLogin(origin, listFacts().find((fact) => fact.key === 'email')?.value);
-    if (login && (signedIn || !login.worked)) setLoginStatus(login, signedIn ? 'confirmed' : 'created');
+    if (login && (signedIn || !login.worked)) setLoginStatus(login, signedIn ? 'confirmed' : 'created', !signedIn || undefined);
     return { saved: Boolean(login) };
   }),
 

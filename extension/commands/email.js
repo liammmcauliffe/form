@@ -2,6 +2,7 @@
  * Reads the Applicant's Gmail in the Chrome they're already signed in to. Only the host asks
  * for this, only while the Applicant has it turned on, and it decides what the Bot may see.
  */
+import { recordOf } from '../shared/submission.js';
 import { createTab, requireTab } from '../shared/tabs.js';
 
 const GMAIL = 'https://mail.google.com/mail';
@@ -44,7 +45,10 @@ function readMessage(id) {
 export const emailCommands = {
   async 'internal.email.list'({ email, tab }) {
     const page = tab === undefined ? undefined : (await requireTab(tab)).url;
-    return { page, inbox: await findInbox(email) };
+    // What the host needs to look for a confirmation, once a submission in this tab has no clear end.
+    const { sent, pressedAt, addresses } = tab === undefined ? /** @type {import('../shared/submission.js').TabRecord} */ ({}) : await recordOf(tab);
+    const unsettled = sent && sent !== 'submitted' && pressedAt ? { pressedAt, addresses: addresses ?? [] } : undefined;
+    return { page, unsettled, inbox: await findInbox(email) };
   },
 
   /** Opens one message in a tab of its own, reads it and closes the tab. The Bot can't use that tab. */

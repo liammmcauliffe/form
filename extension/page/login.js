@@ -23,6 +23,17 @@
   /** Boxes a sign-up can't go ahead without, and ones it can. */
   const CONSENT = /\b(consent|agree|accept|acknowledge|terms|privacy|confirm (?:my |your )?account creation)\b/i;
   const MARKETING = /\b(optional|receive|contact(ed)?|updates|communications?|(other|further|more) (jobs|roles|positions|openings|opportunities)|marketing|newsletters?|promotion(s|al)?|offers|alerts?|talent (pool|community|network)|sms|text messages?|future (job openings|jobs|roles|positions|openings|opportunities))\b/i;
+  /** Asks for the email that confirms a new account once more. A code isn't one. */
+  const RESEND = /^(?!.*\bcodes?\b).*(?:\bre-?send\b|\bsend\b.{0,30}\bagain\b|\bsend (?:me )?(?:another|a new)\b)(?:.{0,40}\b(?:verification|activation|confirmation|account|link|e-?mail)\b|$)/i;
+  /** Asks for a new code. */
+  const RESEND_CODE = /^(?:re-?send(?: (?:it|the|my|a|new|verification|security|one[- ]time))*(?: (?:code|passcode|otp))?|(?:send|get|request)(?: me)? (?:a )?(?:new|another)(?: one|(?: verification| security)? (?:code|passcode))?|send (?:it |(?:the )?code )?again)$/i;
+  /** "Did not receive code? Resend code in 49 seconds." */
+  const COUNTDOWN = /\b(?:re-?send|new code|send again)\b.{0,40}\b\d+(?::\d\d| ?s(?:ec(?:ond)?s?)?\b)/i;
+  const FORGOT = /\bforg[oe]t(?:ten)?\b.{0,30}\bpassword\b|\breset (?:your |my )?password\b/i;
+  const RESETTING = /\b(?:forg[oe]t(?:ten)?|reset|recover)\b.{0,40}\bpassword\b|\bpassword\b.{0,20}\b(?:reset|recovery)\b/i;
+  const ASKS_RESET = /^(?:submit|send|continue|next|request|reset|recover|e-?mail|get|ok)\b/i;
+  /** A page or a button for putting a new password on an account that's already there. */
+  const NEW_PASSWORD = /\b(?:reset|change|update|set|choose|enter|create)(?: (?:a|my|your|the))?(?: new)? password\b|\bpassword reset\b/i;
   const RULE = /\bcharacters?\b|\b(upper|lower)[- ]?case\b|\bcapital\b|\bdigit|\bsymbol|\bspecial\b|\bpassword (must|should|needs)\b|\b(at least|at most) (one|\d)/i;
   const BUTTON = 'button, input[type="submit"], input[type="button"], [role="button"]';
   const LINK = `${BUTTON}, a, [role="link"], [role="tab"]`;
@@ -91,8 +102,29 @@
             /^(?:enter (?:your |the )?)?(?:passcode|verification code|one[- ]time code)\s*[:*]?$/i.test(clean(prompt.textContent))) return true;
         return !OTHER_CODE.test(about) && (CODE.test(labelOf(box)) || CODE.test(about));
       });
+    if (!codes.length) codes.push(...labelledCodes());
     // No page asks for this many codes at once. Paradox gives each character a box, and nothing says so.
     return codes.length >= 4 && codes.length <= 10 ? [codes] : codes.map((box) => [box]);
+  };
+
+  /**
+   * Boxes for a code that only the reading of the page's questions finds: ADP can keep one inside an
+   * element of its own, or leave its dialog marked as hidden while it's still in front.
+   * @returns {HTMLInputElement[]}
+   */
+  const labelledCodes = () => {
+    const named = (/** @type {string} */ text) => CODE.test(text) && !OTHER_CODE.test(text);
+    // Reading every question is slow, and few pages mention a code.
+    if (!named(clean(document.body?.innerText).match(/[^.?!]{0,40}\b(?:code|pin|passcode|otp)\b/gi)?.find(named) ?? '') &&
+        ![...document.querySelectorAll('[label], [aria-label]')].some((element) => named(`${element.getAttribute('label') ?? ''} ${element.getAttribute('aria-label') ?? ''}`))) return [];
+    return form.scan().filter((/** @type {any} */ { kind, label }) => kind === 'text' && named(label)).map((/** @type {any} */ { element }) => form.boxOf(element))
+      .filter((/** @type {any} */ box) => box instanceof HTMLInputElement && ['text', 'tel', 'number', 'password'].includes(box.type) && visible(box) && !box.disabled && !box.readOnly);
+  };
+
+  /** The element around a node, stepping out of a page's own kind of element. @param {Element} node @returns {Element | null} */
+  const outer = (node) => {
+    const root = node.getRootNode();
+    return node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
   };
 
   // Sign-in and sign-up forms
@@ -102,9 +134,9 @@
 
   /** The part of the page that holds a box and the button that goes with it. */
   const scopeOf = (/** @type {HTMLInputElement} */ input) => {
-    let node = /** @type {Element} */ (input.form ?? input.parentElement ?? input);
+    let node = /** @type {Element} */ (input.form ?? outer(input) ?? input);
     const hasButton = () => buttonsIn(node).some((button) => kindOf(wordsOn(button)) || VAGUE.test(wordsOn(button)));
-    while (!hasButton() && node.parentElement && node !== document.body) node = node.parentElement;
+    for (let next = outer(node); !hasButton() && next && node !== document.body; next = outer(node)) node = next;
     return node;
   };
 
@@ -135,7 +167,7 @@
   const headingOver = (/** @type {Element} */ box) =>
     clean([...document.querySelectorAll('h1, h2, h3, h4, legend, [role="heading"]')].filter((heading) => visible(heading) && isAfter(box, heading)).at(-1)?.textContent);
 
-  /** @typedef {{scope: Element, kind: 'create' | 'existing', emails: HTMLInputElement[], passwords: HTMLInputElement[]}} LoginForm */
+  /** @typedef {{scope: Element, kind: 'create' | 'existing' | 'reset', emails: HTMLInputElement[], passwords: HTMLInputElement[]}} LoginForm */
 
   /** @returns {LoginForm[]} */
   const logins = () => {
@@ -171,6 +203,13 @@
       const buttons = buttonsIn(scope);
       const kinds = buttons.map((button) => kindOf(wordsOn(button)));
       const main = kinds[buttons.findIndex(isSubmit)];
+      const isReset = passwords.length === 2 && !kinds.includes('create') && ![...titles, document.title].some((title) => kindOf(title) === 'create') &&
+        ([...titles, document.title].some((title) => NEW_PASSWORD.test(title)) || buttons.some((button) => NEW_PASSWORD.test(wordsOn(button))));
+      if (isReset) {
+        const emails = emailsIn(scope, passwords).filter((box) => !box.value && !box.readOnly && !box.disabled && /\be-?mail\b/i.test(aboutOf(box)));
+        found.push({ scope, kind: 'reset', emails, passwords });
+        continue;
+      }
       const kind =
         passwords.length === 2 ? 'create'
         : main ?? (kinds.includes('existing') ? 'existing' : kinds.includes('create') ? 'create' : undefined)
@@ -179,7 +218,7 @@
     }
 
     // Some sites ask for the email on its own first.
-    if (!found.length && !codes.length) {
+    if (!found.length && !codes.length && !resetBox()) {
       const place = `${headings}. ${document.title}. ${location.pathname.replace(/[/_]+/g, ' ')}`;
       const boxes = inputs(document, ['text', 'email', 'tel', '']);
       // "Sign in to apply" is a login. "Apply" is not, and nor is a page with other questions.
@@ -200,6 +239,32 @@
       }
     }
     return found;
+  };
+
+  /** The box that asks where to send a password reset, on a page or in a dialog that asks for nothing else. */
+  const resetBox = () => inputs(document, ['text', 'email', '']).find((box) => {
+    if (!shown(box) || isSecret(box) || isCovered(box) || !(box.type === 'email' || /\b(?:e-?mail|user ?name|user ?id)\b/i.test(aboutOf(box)))) return false;
+    const scope = resetScope(box);
+    if (!scope || !isOnlyLogin(scope, [box]) || [...scope.querySelectorAll('input')].some((other) => isSecret(other) && visible(other))) return false;
+    const dialog = box.closest('dialog, [role="dialog"], [role="alertdialog"]');
+    const said = `${/** @type {HTMLElement} */ (dialog ?? scope).innerText} ${headingOver(box)} ${dialog ? '' : `${document.title} ${location.pathname.replace(/[/_-]+|(?<=[a-z])(?=[A-Z])/g, ' ')}`}`;
+    return RESETTING.test(said);
+  });
+  const sendsReset = (/** @type {Element} */ scope) => buttonsIn(scope).find((button) => ASKS_RESET.test(wordsOn(button)) && !APPLYING.test(wordsOn(button)) && !kindOf(wordsOn(button)));
+  /** The smallest part of the page with this box and a button that could send the reset. @param {HTMLInputElement} box */
+  const resetScope = (box) => {
+    let node = /** @type {Element | null} */ (box.form ?? box.parentElement);
+    while (node && !sendsReset(node)) node = node === document.body ? null : node.parentElement;
+    return node;
+  };
+
+  /** Buttons and links that help someone whose new account won't let them in. @param {'resend' | 'forgot'} which */
+  const recoveryWay = (which) => {
+    if (isPastLogin()) return undefined;
+    return /** @type {HTMLElement | undefined} */ (buttonsWithin(document, LINK).find((/** @type {any} */ element) => {
+      const words = wordsOn(element);
+      return visible(element) && !isCovered(element) && words.length <= 60 && (which === 'resend' ? RESEND : FORGOT).test(words) && !APPLYING.test(words);
+    }));
   };
 
   /** Whether the page is past any login and asking the Applicant things, whatever its title and header still say. */
@@ -223,7 +288,7 @@
       : /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll(BUTTON)].find((button) => visible(button) && !isCovered(button) && /^(sign|log)[- ]?in (with|using) (your )?e-?mail\b/i.test(wordsOn(button))));
 
   const idFor = (/** @type {LoginForm} */ { scope }) => idOf(scope, 'login', String([...document.querySelectorAll('*')].indexOf(scope)));
-  const codeId = (/** @type {HTMLInputElement[]} */ boxes) => idOf(boxes[0].parentElement, 'emailed code');
+  const codeId = (/** @type {HTMLInputElement[]} */ boxes) => idOf(outer(boxes[0]), 'emailed code');
   const loginOf = (/** @type {string} */ id) => {
     const scope = elementOf(id);
     return logins().find((login) => login.scope === scope);
@@ -233,6 +298,10 @@
   const buttonFor = (/** @type {LoginForm} */ { scope, kind, emails, passwords }) => {
     const buttons = buttonsIn(scope).sort((a, b) => Number(isSubmit(b)) - Number(isSubmit(a)));
     const onlyLogin = isOnlyLogin(scope, [...emails, ...passwords]);
+    if (kind === 'reset') {
+      const saves = onlyLogin ? buttons.find((button) => NEW_PASSWORD.test(wordsOn(button))) ?? buttons.find((button) => (VAGUE.test(wordsOn(button)) || /^(?:save|reset|change|update|ok|done)\b/i.test(wordsOn(button))) && !APPLYING.test(wordsOn(button))) : undefined;
+      return saves && (layerOver(saves) ?? saves);
+    }
     const button =
       buttons.find((button) => kindOf(wordsOn(button)) === kind && (onlyLogin || !APPLYING.test(wordsOn(button)))) ??
       buttons.find((button) => onlyLogin && VAGUE.test(wordsOn(button)) && !APPLYING.test(wordsOn(button)));
@@ -306,6 +375,7 @@
       registrationMissing: continuingRegistration() ? form.questions()
         .filter((/** @type {any} */ field) => field.required && (!field.value || (Array.isArray(field.value) && !field.value.length)))
         .map((/** @type {any} */ { id, label }) => ({ id, label })) : [],
+      recovery: { resend: Boolean(recoveryWay('resend')), forgot: Boolean(recoveryWay('forgot')), asksEmail: Boolean(resetBox()) },
       choosing: Boolean(emailWay()),
       pastLogin: isPastLogin(),
       codes: codeBoxes().map((boxes) => ({ id: codeId(boxes), boxes: boxes.length })),
@@ -380,6 +450,22 @@
       return login && buttonFor(login);
     }, accepted);
 
+  /** @param {'resend' | 'forgot'} which */
+  form.pressRecovery = (which) => pressWhenReady(() => recoveryWay(which));
+
+  /** Asks for a password reset email. `origin` is checked again here, like a password's. @param {string} origin @param {string} email */
+  form.sendReset = async (origin, email) => {
+    const box = location.origin === origin ? resetBox() : undefined;
+    if (!box) return 'gone';
+    form.setText(box, email);
+    await sleep(100);
+    return pressWhenReady(() => {
+      const now = resetBox();
+      const button = now && now.value === email ? sendsReset(/** @type {Element} */ (resetScope(now))) : undefined;
+      return button && (layerOver(button) ?? button);
+    });
+  };
+
   const codeOf = (/** @type {string} */ id) => codeBoxes().find((boxes) => codeId(boxes) === id);
 
   form.typeCode = async (/** @type {string} */ id, /** @type {string} */ typed) => {
@@ -417,17 +503,63 @@
       }
       await sleep(150);
     }
+    if (isDone()) await leaveCode(id);
     return { status: isDone() ? 'typed' : 'refused' };
   };
 
-  form.pressCode = (/** @type {string} */ id) =>
-    pressWhenReady(() => {
+  /**
+   * Leaves a code's box the way a person does on the way to "Verify". ADP turns the button on while
+   * the code is typed, but only takes the code itself once its box is left, and ignores the press until then.
+   * @param {string} id @param {boolean} [again] whether to put the code in once more, for a page that missed it
+   */
+  const leaveCode = async (id, again = false) => {
+    const boxes = codeOf(id);
+    if (boxes?.length !== 1 || !boxes[0].value) return;
+    const [box] = boxes;
+    const code = box.value;
+    if (again) {
+      form.focus(box);
+      form.type(box, '');
+      await sleep(80);
+      form.type(box, code);
+      await sleep(80);
+    } else form.focus(box);
+    form.blur(codeOf(id)?.[0] ?? box);
+    // Chrome lets a page in a background tab run its timers only once a second.
+    await sleep(1200);
+  };
+
+  form.codeBoxes = codeBoxes;
+
+  /** `beforeSending` is false once the application may have been submitted: then a button beside the code could send it. */
+  form.pressCode = async (/** @type {string} */ id, beforeSending = false, again = false) => {
+    if (again) await leaveCode(id, true);
+    return pressWhenReady(() => {
       const boxes = codeOf(id);
       if (!boxes) return undefined;
       const scope = scopeOf(boxes[0]);
-      if (!isOnlyLogin(scope, boxes)) return undefined;
-      return buttonsIn(scope).find((button) => /^(verify|confirm|continue|next|submit|activate|validate|(sign|log) ?in)\b/i.test(wordsOn(button)) && !APPLYING.test(wordsOn(button)));
+      // A code among the application's own questions still has its own "Verify".
+      const verify = () => beforeSending ? buttonsIn(document.body).find((button) => form.verifiesCode(button)) : undefined;
+      if (!isOnlyLogin(scope, boxes)) return verify();
+      return buttonsIn(scope).find((button) => /^(verify|confirm|continue|next|submit|activate|validate|(sign|log) ?in)\b/i.test(wordsOn(button)) && !APPLYING.test(wordsOn(button))) ?? verify();
     });
+  };
+
+  /** Presses the button that sends a new code, or says that the page isn't offering it yet. */
+  form.resendCode = () => {
+    if (!codeBoxes().length) return 'no_code';
+    const button = /** @type {HTMLElement | undefined} */ (buttonsWithin(document, LINK).find((/** @type {any} */ element) => visible(element) && RESEND_CODE.test(wordsOn(element))));
+    if (button && !isOff(button)) {
+      (buttonIn(button) ?? button).click();
+      return 'pressed';
+    }
+    return button || COUNTDOWN.test(clean(document.body.innerText)) ? 'waiting' : 'no_button';
+  };
+
+  /** Before "Verify" is pressed by itself, the code beside it has to be taken by the page first. */
+  form.settleCodes = async () => {
+    for (const boxes of codeBoxes()) await leaveCode(codeId(boxes));
+  };
 
   // What the Bot sees
 

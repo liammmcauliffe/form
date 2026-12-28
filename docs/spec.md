@@ -45,7 +45,7 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 5. The Bot logs the outcome: submitted, ready to submit, waiting on the Applicant, or failed.
 6. The Bot finishes with a summary of all the jobs.
 
-Before each one is sent, the Bot checks everything it wrote against the résumé and Saved Facts, and Form keeps a copy of the posting, the letter and the written answers. When an interview comes up, the Bot uses them to help the Applicant prepare. If the Bot can search the inbox itself, it looks for invitations at the start and end of a run and offers. Form's own Gmail access finds only codes.
+Before each one is sent, the Bot checks everything it wrote against the résumé and Saved Facts, and Form keeps a copy of the posting, the letter and the written answers. When an interview comes up, the Bot uses them to help the Applicant prepare. If the Bot can search the inbox itself, it looks for invitations at the start and end of a run and offers. Form's own Gmail access finds only codes, links and the confirmation of an application whose site didn't say.
 
 A **Handoff** never stops the run. The tab stays open, Form saves the Handoff, the Bot messages the Applicant, and it moves on to the next job.
 
@@ -60,7 +60,7 @@ A **Handoff** never stops the run. The tab stays open, Form saves the Handoff, t
 - **Never ask twice.** Memory stores facts, not question wording. A Match remembers which fact answered an exact question, only so Form can fill it in faster. A reworded question uses the same fact. A fact Memory doesn't have is asked once, then saved.
 - **Never repeat a claim the Applicant has taken back.** It's a Saved Fact whose key starts with `never_claim_`, and it beats the résumé.
 - **Never apply twice** to the same job.
-- **Emailed links** open only on a site where Form made a login. The Bot reads the email, or Form finds the link in Gmail unless the Applicant has turned that off.
+- **Emailed links** open only on a site where Form made a login. The Bot reads the email, or Form finds the link in Gmail unless the Applicant has turned that off. Form asks for a password reset only for an account it made that has never let it in.
 - **Never bypass a CAPTCHA** or bot check. It becomes a Handoff. Workday's covered account buttons aren't one: Form presses them for the Applicant, and hands over only if the site doesn't respond. When signing in, it loads the page again and tries once more first.
 - **The Bot never sees passwords.** Form creates a random one or uses the Applicant's shared one, stores it in the OS credential store, and fills it only on the site the login belongs to. No Form command returns a password to the Bot.
 - **Form enforces Auto-submit itself.** With it off, Form refuses to submit, whatever the Bot asks. That includes a "Continue" that may be the last button: Form presses it only if the page says another step follows.

@@ -107,3 +107,61 @@ export function realLink(link) {
   const inside = url.hostname === 'www.google.com' && url.pathname === '/url' ? url.searchParams.get('q') : null;
   return inside ?? link;
 }
+
+const RECEIPTS = [
+  /\bthank(?:s| you)\b.{0,40}\b(?:applying|(?:your|the) (?:job )?application|submitting)\b/i,
+  /\b(?:application|submission)\b.{0,60}\b(?:received|submitted|confirmed|confirmation|successful|complete)\b/i,
+  /\b(?:received|confirm(?:ing|ation of)?|confirmation:?)\b.{0,40}\b(?:application|submission)\b/i,
+  /\byou(?:['’]ve| have)? (?:just |now )?(?:successfully )?applied\b/i,
+];
+/** Said anywhere, these mean the application still needs something, or that the message is about something else. */
+const NOT_RECEIPT = /\b(?:incomplete|unfinished|not (?:yet )?(?:been )?(?:completed?|submitted|received|finished)|(?:has|was|is|did|could)n['’]?t (?:yet )?(?:been )?(?:completed?|submit(?:ted)?|received?|finish(?:ed)?|go through)|finish|start(?:ing|ed) (?:your|an|the) (?:job )?application|(?:complete|continue|resume|return to) (?:your|the) (?:job )?application|to (?:complete|submit|finish)|(?:before|once|until|when|after|if) you(?:['’]ve| have)? (?:appl(?:y|ied) (?:for|to)|submit(?:ted)?|completed?|send|sent)|reminder|draft|expir(?:es?|ed|ing)|unable to|almost|verify your|reset your|job alerts?)\b/i;
+/** "If your application is selected" and "once we review it" come after a receipt, but aren't one. */
+const CONDITION = /\b(?:before|once|until|when|after|if|unless|as soon as)\b/i;
+
+/** Whether a message says an application arrived, rather than that it still needs something. @param {Message} message */
+export const isReceipt = ({ subject, text }) => {
+  const words = `${subject}. ${text}`;
+  return !NOT_RECEIPT.test(words) && words.split(/(?<=[.!?])\s+/).some((sentence) => RECEIPTS.some((receipt) => {
+    const match = receipt.exec(sentence);
+    return match && !CONDITION.test(sentence.slice(0, match.index + match[0].length));
+  }));
+};
+
+const bare = (/** @type {string} */ text) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
+const spaced = (/** @type {string} */ text) => ` ${text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+
+/** Words in an address that name no employer. */
+const NOT_EMPLOYER = /^(?:www|jobs?|job-?boards?|boards?|careers?|apply|embed|search|recruiting|en|us|en-us|wd\d+|\d+)$/i;
+
+/**
+ * The email in which the employer says it got an application, going only by the inbox list. It
+ * has to have come after submit was pressed, and to be from this employer: Form can have
+ * several applications open on one service, so a service's own address isn't enough.
+ * @param {Message[]} messages
+ * @param {{pressedAt: number, pages: string[], employer?: string}} application `pages` are the addresses the application was on
+ */
+export function findReceipt(messages, { pressedAt, pages, employer = '' }) {
+  const company = employer.replace(/[,.]? (?:inc|llc|ltd|corp|corporation|co|company|plc|gmbh)\.?$/i, '').trim();
+  const known = pages.filter((page) => URL.canParse(page));
+  const slugs = known.flatMap((page) => {
+    const { hostname, pathname } = new URL(page);
+    return SERVICES.includes(siteOf(hostname)) ? [hostname.split('.')[0], pathname.split('/')[1] ?? ''] : [];
+  }).filter((name) => name.length > 3 && !NOT_EMPLOYER.test(name)).map(bare);
+  return messages
+    // The two clocks can differ a little.
+    .filter((message) => message.at >= pressedAt - 60_000)
+    .sort((a, b) => b.at - a.at)
+    .find((message) => {
+      if (!isReceipt(message)) return false;
+      const sender = siteOf(message.from.split('@').at(-1) ?? '');
+      const said = `${message.name} ${message.subject}. ${message.text}`;
+      const isNamed = (bare(company).length > 1 && spaced(said).includes(spaced(company))) || slugs.some((slug) => bare(said).includes(slug));
+      if (!SERVICES.includes(sender)) {
+        return known.some((page) => isFromSite(message, page)) || (bare(company).length > 2 && bare(sender.split('.')[0]) === bare(company)) || isNamed;
+      }
+      // Workday gives each employer a mailbox of its own.
+      const mailbox = bare(message.from.split('@')[0]);
+      return isNamed || (/^(?:myworkday(?:jobs|site)?|workday)\.com$/.test(sender) && slugs.includes(mailbox));
+    });
+}

@@ -196,16 +196,19 @@ test('marketing consent is not asked for, and a login only counts once the appli
   const again = () => form.call('sign_in', { tab, mode: 'existing' });
   assert.equal((await again()).status, 'confirm_email');
   assert.equal((await again()).status, 'wrong_password');
-  assert.equal((await again()).status, 'needs_applicant');
+  // The password isn't tried a third time. Form made this account, so it can still ask for a new one.
+  const last = await again();
+  assert.equal(last.status, 'wrong_password');
+  assert.match(last.message, /won't try it again.*mode "recover"/);
 });
 
-test('"check your email and password" is a wrong password, sent once, and hidden boxes stay empty', async () => {
+test('"check your email and password" is a wrong password, sent once more and then never again, and hidden boxes stay empty', async () => {
   await ask('passwords.saveShared', { password: 'Abcdefgh123!x' });
   await ask('settings.save', { passwords: 'shared' });
   const page = await open('/login');
   const signIn = () => form.call('sign_in', { tab: page.tab, mode: 'existing' });
   assert.equal((await signIn()).status, 'wrong_password');
   assert.equal((await signIn()).status, 'needs_applicant');
-  assert.equal(hits.login, 1);
+  assert.equal(hits.login, 2);
   assert.equal(await form.page('/login').locator('#h').inputValue(), '');
 });
