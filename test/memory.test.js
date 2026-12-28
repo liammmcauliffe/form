@@ -165,6 +165,23 @@ test('a Sensitive Fact is saved only when it came from the Applicant', async () 
   assert.equal((await fact('visa_type')).value, 'None');
 });
 
+test('several facts are saved in one call, and one that can’t be doesn’t stop the rest', async () => {
+  await form.call('save_fact', { key: 'preferred_name', question: 'Name?', value: 'Countess', source: 'applicant' });
+  const reply = await form.call('save_facts', { facts: [
+    { key: 'school', question: 'School?', value: 'University of London', source: 'resume' },
+    { key: 'preferred_name', question: 'Name?', value: 'Ada', source: 'resume' },
+    { key: 'gender', question: 'Gender?', value: 'Woman', source: 'resume' },
+    { key: '../settings', question: 'Q?', value: 'x', source: 'applicant' },
+    { key: 'degree', question: 'Degree?', value: 'BSc', source: 'resume' },
+  ] });
+  assert.deepEqual(reply.saved, ['school', 'degree']);
+  assert.deepEqual(reply.problems.map((/** @type {any} */ { key, error }) => [key, error]), [
+    ['preferred_name', 'already_answered'], ['gender', 'sensitive_fact'], ['../settings', 'bad_key'],
+  ]);
+  assert.equal((await fact('degree')).value, 'BSc');
+  assert.equal((await fact('preferred_name')).value, 'Countess');
+});
+
 test('the résumé never overrides what the Applicant said', async () => {
   await form.call('save_fact', { key: 'phone', question: 'Phone?', value: '555 0100', source: 'resume' });
   await form.call('save_fact', { key: 'phone', question: 'Phone?', value: '555 0199', source: 'applicant' });
@@ -317,7 +334,7 @@ test('if the connector stops, the memory page says so, keeps the answer and save
   });
   await page.getByRole('button', { name: 'Copy message for my agent' }).click();
   const message = await page.locator('body').getAttribute('data-copied') ?? '';
-  assert.match(message, /Developer mode.*Load unpacked.*reconnects/);
+  assert.match(message, /turn Form on.*extension command.*reconnects/);
   assert.doesNotMatch(message, /Lovelace/);
   assert.equal(await page.getByLabel('Last name', { exact: true }).inputValue(), 'Lovelace');
   assert.equal(await fact('last_name'), undefined);

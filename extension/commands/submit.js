@@ -36,11 +36,15 @@ async function look(tab) {
   return (frames ?? []).flatMap(({ frame, result }) => (result ? [{ frame, ...result }] : []));
 }
 
-/** @param {number} tab @param {any} button @param {boolean} maySend @returns {Promise<'pressed' | 'changed' | 'disabled'>} */
-async function press(tab, button, maySend) {
+/** The message for a button whose press accepts a notice. @param {any} button @param {string} tool */
+const noticeNeeded = (button, tool) =>
+  `Pressing "${button.label}" accepts a notice, which is the Applicant's to decide. Show them its words and ask. If they agree for this job, call ${tool} again with noticeAccepted: true. The notice: "${button.description}"`;
+
+/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean} [noticeAccepted] @returns {Promise<'pressed' | 'changed' | 'disabled'>} */
+async function press(tab, button, maySend, noticeAccepted = false) {
   const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
   notePress(tab);
-  const answers = await ifAnswered(() => callPage(tab, 'press', [local, { label: button.label, kind: button.kind, maySend }], frame));
+  const answers = await ifAnswered(() => callPage(tab, 'press', [local, { label: button.label, kind: button.kind, maySend, ...(noticeAccepted && { accepted: button.description }) }], frame));
   // No answer means the page left, which only a press does.
   return answers?.[0]?.result ?? 'pressed';
 }
@@ -79,8 +83,8 @@ function heldBy(old, now, before, after) {
     .map(({ label, error }) => `"${label.slice(0, 200)}"${error ? ` (${error.slice(0, 200)})` : ' (required and still empty)'}`);
 }
 
-/** @param {number} tab @param {string} id */
-async function pressButton(tab, id) {
+/** @param {number} tab @param {string} id @param {boolean} noticeAccepted the Applicant agreed to the notice beside the button */
+async function pressButton(tab, id, noticeAccepted) {
   const form = await readForm(tab);
   const button = form.buttons.find((/** @type {any} */ candidate) => candidate.id === id);
   if (!button) return { status: 'not_found', message: 'That button is no longer on the page. Choose one from this form.', form };
@@ -93,12 +97,13 @@ async function pressButton(tab, id) {
       form,
     };
   }
+  if (button.implicitConsent && !noticeAccepted) return { status: 'needs_applicant', message: noticeNeeded(button, 'press_button'), form };
   if (button.disabled) return { status: 'disabled', message: `"${button.label}" is turned off. Fill in what the page still needs first.`, form };
 
   const before = await look(tab);
   const oldTab = newestTabFrom(tab);
   const movesOn = ['next', 'back', 'start', 'sign_in'].includes(button.kind);
-  const outcome = await press(tab, button, movesOn || button.kind === 'other');
+  const outcome = await press(tab, button, movesOn || button.kind === 'other', noticeAccepted);
   if (outcome !== 'pressed') return { status: 'not_found', message: 'The page changed before Form could press that. Try again.', form: await readForm(tab) };
   const changed = await waitForChange(tab, before, oldTab, movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS);
 
@@ -136,7 +141,9 @@ async function pressButton(tab, id) {
   }
   return {
     status: 'pressed',
-    ...(!changed && movesOn && { message: 'The page looks the same. Check the form for errors before pressing again.' }),
+    ...(!changed && movesOn && { message: form.fields.length === 1 && /e-?mail/i.test(form.fields[0].label)
+      ? 'The login page did not advance. Check for a verification email or a sign-in prompt. Do not repeat the press.'
+      : 'The page looks the same. Check the form for errors before pressing again.' }),
     form: now,
   };
 }
@@ -257,8 +264,8 @@ const CODE_NEEDED = {
   message: "Not sent yet: the site emailed the Applicant a code. Find it in their email, put it in with enter_code, then call submit_application again.",
 };
 
-/** @param {number} tab @param {boolean} maySubmit @param {boolean} [notSent] the Applicant checked, and the employer doesn't have it @param {boolean} [isRetry] @returns {Promise<any>} */
-async function submit(tab, maySubmit, notSent = false, isRetry = false) {
+/** @param {number} tab @param {boolean} maySubmit @param {boolean} [notSent] the Applicant checked, and the employer doesn't have it @param {boolean} [noticeAccepted] the Applicant agreed to the notice beside the button @param {boolean} [isRetry] @returns {Promise<any>} */
+async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, isRetry = false) {
   // Whatever happens, the Applicant may need this tab, and Chrome empties forms it unloads.
   await requireTab(tab);
   await keepLoaded(tab);
@@ -286,7 +293,7 @@ async function submit(tab, maySubmit, notSent = false, isRetry = false) {
   if (button?.disabled && !isRetry) {
     // Pages often turn the button on a moment after the last answer.
     await wait(SMALL_CHANGE_MS);
-    return submit(tab, maySubmit, notSent, true);
+    return submit(tab, maySubmit, notSent, noticeAccepted, true);
   }
   if (!button && record.sent === 'checking') {
     return finish(tab, { status: 'unclear', message: "The site didn't say whether it took the application after its check. Form won't submit it again. Ask the Applicant to look at the tab." });
@@ -318,6 +325,7 @@ async function submit(tab, maySubmit, notSent = false, isRetry = false) {
     return ready;
   };
   if (!maySubmit) return leaveReady();
+  if (button.implicitConsent && !noticeAccepted) return { status: 'needs_applicant', message: noticeNeeded(button, 'submit_application'), form };
 
   if (form.checks?.some((/** @type {any} */ check) => !check.solved)) {
     return { status: 'needs_applicant', message: "The site is checking that a person is there, so Form didn't press submit. Ask the Applicant to deal with it in the tab, then submit again.", form };
@@ -330,7 +338,7 @@ async function submit(tab, maySubmit, notSent = false, isRetry = false) {
   // Without knowing how the page looked, an old error could pass for a new one.
   if (!before.length) throw changed;
   await updateRecord(tab, { sent: 'pressing', ...progressOf(before), ...(hasCode ? { codeSent: true } : {}) });
-  const outcome = await press(tab, button, true);
+  const outcome = await press(tab, button, true, noticeAccepted);
   if (outcome !== 'pressed') {
     await updateRecord(tab, { sent: record.sent });
     if (outcome === 'disabled') return turnedOff;
@@ -358,11 +366,11 @@ async function finish(tab, result) {
 
 /** @type {import('./index.js').Commands} */
 export const submitCommands = {
-  'form.press': ({ tab, button }) => inTab(tab, async () => {
+  'form.press': ({ tab, button, noticeAccepted }) => inTab(tab, async () => {
     await requireTab(tab);
-    return pressButton(tab, button);
+    return pressButton(tab, button, noticeAccepted === true);
   }),
 
   // The Bot can't reach this. The host sends it, after reading Auto-submit itself.
-  'internal.submit': ({ tab, maySubmit, notSent }) => inTab(tab, () => submit(tab, maySubmit === true, notSent === true)),
+  'internal.submit': ({ tab, maySubmit, notSent, noticeAccepted }) => inTab(tab, () => submit(tab, maySubmit === true, notSent === true, noticeAccepted === true)),
 };

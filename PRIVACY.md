@@ -1,6 +1,6 @@
 # Privacy
 
-Form runs on your computer on macOS, Linux (preview) and Windows (preview). It has no server, no accounts and no tracking.
+Form runs on your computer on macOS, Linux (preview) and Windows (preview). It has no server, no accounts and no tracking. The people who make Form never receive any of your information.
 
 ## What Form saves
 
@@ -12,6 +12,8 @@ Form runs on your computer on macOS, Linux (preview) and Windows (preview). It h
 - **The company behind your agent**, such as OpenAI for ChatGPT, sees what your agent reads through Form. That includes your saved answers, your résumé and the application pages. It doesn't include your passwords. Form tells your agent the names and types of your other documents, such as a transcript, but doesn't show it what's inside. Your agent writes any cover letter itself, and Form keeps the text with the record of that job.
 - **Employers** see what's in the applications you send them.
 
+Nobody else does. Form never sells your information, and never uses it for advertising or to decide whether you can get credit.
+
 ## What Form can reach in Chrome
 
 Chrome will say Form can read and change data on all websites, because an application can be on any employer's site. Form only works in tabs it opened, and tabs those pages open.
@@ -20,6 +22,16 @@ Chrome will say Form can read and change data on all websites, because an applic
 
 If you connect your inbox to your agent, that's between you and your agent.
 
+## Chrome Web Store rules
+
+Form uses information only to complete job applications for you. Its use of information from your browser, including anything it reads in Gmail, follows the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/policies), including the Limited Use requirements.
+
+If what Form does with your information changes, this page and Form itself will say so.
+
 ## Deleting it
 
 On macOS or Linux, `~/Form/form uninstall --delete-data` removes your answers, résumé, other documents, records and saved passwords. On Windows, use `~/Form/form.cmd uninstall --delete-data`. Without `--delete-data`, they stay on your computer.
+
+## Questions
+
+Ask at [github.com/liammmcauliffe/form/issues](https://github.com/liammmcauliffe/form/issues). Issues are public, so leave out anything personal.

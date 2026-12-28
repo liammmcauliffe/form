@@ -30,6 +30,7 @@ export const CATALOGUE = [
   { key: 'preferred_name', section: 'contact', label: 'Preferred name', question: 'What name do you like to go by?', optional: true, autocomplete: 'nickname' },
   { key: 'email', section: 'contact', label: 'Email', question: 'What email address should employers use?', input: 'email', autocomplete: 'email' },
   { key: 'phone', section: 'contact', label: 'Phone', question: 'What phone number should employers use?', input: 'tel', autocomplete: 'tel', example: '+1 312 555 0142', hint: 'Start with + and your country code. Some forms insist on it.' },
+  { key: 'phone_type', section: 'contact', label: 'Phone type', question: 'What kind of phone is that number for?', optional: true, choices: ['Mobile', 'Landline'], custom: true },
   { key: 'street_address', section: 'contact', label: 'Street address', question: 'What is your street address?', optional: true, autocomplete: 'street-address' },
   { key: 'city', section: 'contact', label: 'City', question: 'What city do you live in?', autocomplete: 'address-level2' },
   { key: 'state_region', section: 'contact', label: 'State or region', question: 'What state, province or region do you live in?', autocomplete: 'address-level1' },
@@ -44,6 +45,10 @@ export const CATALOGUE = [
   { key: 'start_date', section: 'work', label: 'How soon could you start?', question: 'How soon could you start, including any notice you need to give?', example: 'two weeks after an offer' },
   { key: 'relocation', section: 'work', label: 'Would you move for a job?', question: 'Are you willing to relocate for a job?', choices: ['Yes', 'No', 'For the right job'] },
   { key: 'workplace_preference', section: 'work', label: 'Where do you want to work?', question: 'Do you prefer remote, hybrid or on-site work?', choices: ['Remote', 'Hybrid', 'On-site', 'No preference'] },
+  { key: 'full_time_hours', section: 'work', label: 'Can you work full time, 40 hours a week?', question: 'Can you work full time, 40 hours a week?', optional: true, choices: ['Yes', 'No'] },
+  { key: 'onsite_five_days', section: 'work', label: 'Can you work on-site five days a week?', question: 'Can you work on-site five days a week?', optional: true, choices: ['Yes', 'No'] },
+  { key: 'availability_start', section: 'work', label: 'First day you could work', question: 'What is the first date you could work?', optional: true, example: '2027-05-17', hint: 'Year, month and day. With the last day, it answers internship dates.' },
+  { key: 'availability_end', section: 'work', label: 'Last day you could work', question: 'If you’re only free for part of the year, what is the last date you could work?', optional: true, example: '2027-08-20', hint: 'Leave this out if you’re looking for a permanent job.' },
   { key: 'heard_about', section: 'work', label: 'How do you usually hear about jobs?', question: 'How do you usually hear about jobs?', example: 'LinkedIn' },
 
   { key: 'essential_duties', section: 'conditions', label: 'Can you do the main duties of the jobs you apply for?', question: 'Can you perform the essential duties of the role?', optional: true, choices: ['Yes', 'No'], usual: 'Yes' },
@@ -62,6 +67,7 @@ export const CATALOGUE = [
   { key: 'work_authorization', section: 'permission', label: 'Which countries can you legally work in?', question: 'Which countries are you legally authorized to work in?', sensitive: true, example: 'United States' },
   { key: 'sponsorship_now', section: 'permission', label: 'Do you need a visa sponsor now?', question: 'Do you need an employer to sponsor a work visa for you now?', sensitive: true, choices: ['No', 'Yes'] },
   { key: 'sponsorship_future', section: 'permission', label: 'Will you need a visa sponsor later?', question: 'Will you need an employer to sponsor a work visa for you in the future?', sensitive: true, choices: ['No', 'Yes'] },
+  { key: 'us_citizen', section: 'permission', label: 'Are you a US citizen?', question: 'Are you a US citizen?', sensitive: true, optional: true, choices: ['Yes', 'No'], hint: 'Some US jobs can only take citizens or permanent residents.' },
   { key: 'visa_status', section: 'permission', label: 'Current visa or work permit', question: 'What visa or work permit do you have, if any?', sensitive: true, optional: true },
   { key: 'salary_expectation', section: 'permission', label: 'What pay are you looking for?', question: 'What salary are you looking for?', sensitive: true, example: '$95,000 to $110,000 a year', hint: 'A figure, a range or “Negotiable” all work.' },
 

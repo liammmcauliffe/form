@@ -22,9 +22,19 @@
     date: 'YYYY-MM-DD', month: 'YYYY-MM', week: 'YYYY-Www', time: 'HH:MM', 'datetime-local': 'YYYY-MM-DDTHH:MM',
   });
   const CANDIDATES =
-    'input, textarea, select, button, [role="button"], [role="combobox"], [role="radio"], [role="checkbox"], [role="switch"], [contenteditable=""], [contenteditable="true"]';
+    'input, textarea, select, button, a[aria-haspopup], [role="button"], [role="combobox"], [role="radio"], [role="checkbox"], [role="switch"], [contenteditable=""], [contenteditable="true"]';
   // Keep the first observation separate from any answer supplied later.
   const initialChecks = new WeakMap();
+  /** Lists that somebody, or Form, has answered. */
+  const chosen = new WeakSet();
+  document.addEventListener('change', (event) => { if (event.target instanceof HTMLSelectElement) chosen.add(event.target); }, true);
+  /** Whether a dropdown still shows the "no answer" it opened with, which nobody chose. @param {any} element */
+  const isUntouched = (element) => {
+    if (!(element instanceof HTMLSelectElement) || chosen.has(element) || element.multiple) return false;
+    const now = element.selectedOptions[0];
+    const isDefault = now && (now.defaultSelected || (element.selectedIndex === 0 && ![...element.options].some((option) => option.defaultSelected)));
+    return Boolean(isDefault) && /^(?:no answer|not (?:specified|answered|selected|provided)|(?:i )?(?:decline|prefer not|choose not|do not wish|don['’]t wish) to (?:answer|say|specify|self[- ]identify|disclose)|undisclosed|unspecified)\.?$/i.test(clean(now.textContent));
+  };
   const STAR = /\s*(?:[*✱＊]|\(required\))\s*$/i;
   /** The site's own menus, such as Workday's "Settings", which ask nothing. */
   const SITE_MENUS = 'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"]';
@@ -101,6 +111,25 @@
     );
   };
 
+  /** The choices of a menu that a page uses as a dropdown, as Comeet does: links under a "Choose" link, in a question of their own. @param {Element} element @returns {{link: HTMLElement, text: string}[] | undefined} */
+  const menuOf = (element) => {
+    const question = element.matches('a[aria-haspopup]') && !element.closest(SITE_MENUS) && element.closest('fieldset');
+    if (!question || !question.querySelector('legend') || question.querySelectorAll('a[aria-haspopup]').length > 1) return undefined;
+    const links = /** @type {HTMLElement[]} */ ([...question.querySelectorAll('ul li a')]).filter((link) => !link.contains(element));
+    // A link that goes somewhere is navigation, not an answer.
+    if (links.length < 2 || [element, ...links].some((link) => !/^(?:#.*|javascript:.*)?$/i.test(link.getAttribute('href') ?? ''))) return undefined;
+    return links.map((link) => ({ link, text: clean(link.textContent) }));
+  };
+
+  /** Whether this only narrows down a menu that another control opens, such as the search box in a list of dialing codes. @param {Element} element */
+  const filtersMenu = (element) => {
+    if (!element.matches('input')) return false;
+    for (let node = element.parentElement, up = 0; node && up < 4; up++, node = node.parentElement) {
+      if (node.id && [...document.querySelectorAll('button[aria-haspopup][aria-controls]')].some((button) => button.getAttribute('aria-controls') === node?.id && !button.contains(element))) return true;
+    }
+    return false;
+  };
+
   /** What part an element plays in a question, if any. */
   const kindOf = (/** @type {any} */ element) => {
     if (element.type === 'file') return 'file';
@@ -115,7 +144,9 @@
           select.options.length > 1 && select.nextElementSibling?.matches('.select2-container') &&
           shown(select.nextElementSibling)) return widget ? undefined : 'select';
     }
-    if (element.getAttribute('aria-hidden') === 'true' || form.isInPopup(element)) return undefined;
+    if (element.getAttribute('aria-hidden') === 'true' || form.isInPopup(element) || filtersMenu(element)) return undefined;
+    if (menuOf(element)) return shown(element) ? 'menu' : undefined;
+    if (element.matches('a')) return undefined;
     // International phone widgets can wrap the editable number and prefix selector in one combobox.
     if (element instanceof HTMLInputElement && element.type === 'tel' && shown(element) &&
         /phone number/i.test(clean(element.placeholder || element.getAttribute('aria-label'))) &&
@@ -128,6 +159,7 @@
     if (part) return !shown(element) ? undefined : part.kind === 'text' && dateFormat(element) ? 'date' : part.kind;
     const role = element.getAttribute('role');
     const native = element instanceof HTMLInputElement ? element.type : '';
+    if (native === 'button' && /^(?:yes|no)$/i.test(clean(element.value)) && shown(element)) return 'press';
     if (['radio', 'checkbox'].includes(native) || ['radio', 'checkbox', 'switch'].includes(role)) {
       return shown(element) || labelsOf(element).some(shown) ? (native === 'radio' || role === 'radio' ? 'radio' : 'checkbox') : undefined;
     }
@@ -229,10 +261,18 @@
         controls = alike.filter((other) => dateBox(other) === dateBox(element));
       } else if (kind === 'press') {
         let node = element.parentElement;
-        for (let up = 0; up < 3 && node && controls.length < 2; up++, node = node.parentElement) {
+        for (let up = 0; up < 6 && node && !node.matches("form,main,body,dialog,[role=dialog]") && controls.length < 2; up++, node = node.parentElement) {
           controls = alike.filter((other) => node.contains(other));
+          if (controls.length > 1 && controls.some((control) => /^(yes|no)$/i.test(clean(control.value || control.textContent)))) {
+            if (controls.length !== 2 || controls.map((control) => clean(control.value || control.textContent).toLowerCase()).sort().join() !== 'no,yes' ||
+                node.querySelector('input:not([type=button],[type=hidden],[type=checkbox],[type=radio]),textarea,select') ||
+                controls.some((control) => control.closest('fieldset,[role=group]') !== element.closest('fieldset,[role=group]'))) {
+              controls = [];
+              break;
+            }
+          }
           // Any checkbox in there is where the page keeps the answer.
-          if (controls.length > 1) node.querySelectorAll('input').forEach((/** @type {any} */ input) => taken.add(input));
+          if (controls.length > 1) node.querySelectorAll('input[type=checkbox],input[type=radio]').forEach((/** @type {any} */ input) => taken.add(input));
         }
         if (controls.length < 2) continue;
       }
@@ -252,7 +292,8 @@
 
   /** What a choice says. */
   const choiceText = (/** @type {any} */ control) => {
-    const labels = clean(labelsOf(control).map(textOf).join(' '));
+    if (control instanceof HTMLInputElement && control.type === 'button') return clean(control.value);
+    const labels = clean(labelsOf(control).filter((label) => label.querySelectorAll('input[type=radio],input[type=checkbox]').length < 2).map(textOf).join(' '));
     // Workable names each choice with its question too, which the other choices then share.
     const names = targets(control, 'aria-labelledby');
     const beside = names.length > 1 ? [...(control.closest(GROUP)?.querySelectorAll('[aria-labelledby]') ?? [])].filter((other) => other !== control && !control.contains(other) && !other.contains(control)) : [];
@@ -260,7 +301,7 @@
     const named = clean((own.length ? own : names).map(textOf).join(' ')) || clean(control.getAttribute('aria-label'));
     if (labels || named) return labels || named;
     const enclosing = control.closest('label');
-    if (enclosing && textOf(enclosing)) return textOf(enclosing);
+    if (enclosing && enclosing.querySelectorAll('input').length < 2 && textOf(enclosing)) return textOf(enclosing);
     if (!(control instanceof HTMLInputElement)) {
       const inner = choiceIn(control);
       return textOf(control) || clean(control.getAttribute('label')) || clean(inner?.getAttribute('aria-label')) || innerText(control) || (inner ? innerText(inner) : '');
@@ -272,7 +313,10 @@
 
   const isOn = (/** @type {any} */ element) => {
     const control = choiceIn(element) ?? element;
-    if (control instanceof HTMLInputElement) return control.checked;
+    if (control instanceof HTMLInputElement && control.type !== 'button') return control.checked;
+    const native = control.querySelector('input[type=radio],input[type=checkbox]');
+    if (native) return native.checked;
+    if (control.matches('[data-state=checked],[data-state=on],[data-selected=true]')) return true;
     for (const name of ['aria-checked', 'aria-pressed', 'aria-selected']) {
       if (control.hasAttribute(name)) return control.getAttribute(name) === 'true';
     }
@@ -373,7 +417,7 @@
       raw ||= title;
       const placeholder = /^(?:please )?select (?:one of the options|one|an option)\s*[.:…]*$/i;
       // Paycom names some boxes after the kind of question, and shows the question itself above.
-      const generic = /^(?:text|numeric|number|date|multiple choice) question\s*[*✱]?$/i;
+      const generic = /^(?:(?:text|numeric|number|date|multiple choice) question|date input|select|search|selecciona una opción|rec-form_.+)\s*[*✱]?$/i;
       if (/^required$/i.test(raw) || placeholder.test(raw) || generic.test(raw)) raw = '';
       const part = partIn(element);
       // SmartRecruiters' own name for a dropdown is "Select" and then the question.
@@ -381,11 +425,15 @@
       if (!/^required$/i.test(ariaLabel(named)) && !placeholder.test(ariaLabel(named)) && !generic.test(ariaLabel(named))) raw ||= ariaLabel(named);
       const fieldset = isGroup ? null : element.closest('fieldset');
       const legend = fieldset && isAlone(fieldset) ? fieldset.querySelector('legend') : null;
-      if (legend) raw ||= textOf(legend);
+      let underLegend = '';
+      if (legend && fieldset) {
+        if (!raw && kind !== 'parts') underLegend = around(fieldset).above.filter((text) => !same(text, textOf(legend))).join(' ');
+        raw ||= textOf(legend);
+      }
       if (kind === 'parts') raw ||= [...(element.closest('[data-automation-id^="formField"]')?.querySelectorAll('label, legend') ?? [])].map(textOf).find(Boolean) ?? '';
       if (part && !isGroup) raw ||= part.label;
 
-      let help = '';
+      let help = underLegend;
       if (raw && !isGroup) {
         // Help sits between the label and the answer, or just after it.
         const label = labels[0] ?? targets(element, 'aria-labelledby')[0];
@@ -417,6 +465,38 @@
       if (['list', 'finder', 'select'].includes(kind) && /^(?:country|countrycode)$/i.test(element.name ?? '') &&
           raw && same(raw, element.value) && !labels.length) raw = 'Country';
       raw ||= clean(boxOf(element).placeholder) || ariaLabel(named) || element.name || '';
+      if (/^authorization\s*[*✱:]?$/i.test(raw) && SIGNATURE_INPUT.test(element.placeholder ?? ''))
+        raw = clean(element.placeholder) + (STAR.test(raw) ? ' *' : '');
+      // Comeet titles a signature "Authorization", and says what it is only at the end of the terms above it.
+      const asksToSign = ['text', 'rich'].includes(kind) ? /\bsignature\s*(?:\((?:type|print|enter)[^)]*\))?\s*[:*✱]?$/i.exec(help)?.[0] : undefined;
+      if (asksToSign && !SIGNATURE_INPUT.test(raw)) raw = clean(asksToSign) + (STAR.test(raw) ? ' *' : '');
+      if (/^resumator[-_]eeoc[-_]disability/i.test(raw)) raw = 'Disability status';
+      if (/^these classifications are defined as follows:?$/i.test(raw) &&
+          controls.some((control) => /protected veteran/i.test(choiceText(control)))) raw = 'Protected veteran status';
+      if (/^country united states(?: of america)?$/i.test(raw)) raw = 'Country';
+      if (/^(?:search|select|selected country|\+1\s*\+1)?$/i.test(raw) && element.closest('[class^="iti"],[class*=phone i],[class*=tel-input i],[data-testid*=phone i]') &&
+          !element.matches('input[type=tel]')) raw = 'Phone country code';
+      if (/^delete$/i.test(raw) && element.matches('textarea') && /summary/i.test([element.placeholder, element.name, element.id].join(' '))) raw = 'Experience Summary';
+      raw = raw.replace(/^choose answer for\s+(?=\S)/i, '');
+      const partName = kind === 'parts' ? undefined : /^(month|day|year|mm|dd|yyyy)$/i.exec(clean(element.placeholder || element.getAttribute('aria-label') || raw || (element instanceof HTMLSelectElement ? element.options[0]?.textContent : '')))?.[1];
+      if (partName) {
+        const DATE_TITLE = /^(?:start|end|graduation|from|to)(?: date)?\s*[*✱]?$/i;
+        let title = '';
+        // Both dates can share an area, so the title is the last one above this box.
+        for (let area = element.parentElement, up = 0; area && up < 5 && !title; up++, area = area.parentElement) {
+          if (area.matches('form, main, body')) break;
+          title = [...area.querySelectorAll('legend,label,h3,h4,p,span,[role=heading]')]
+            .filter((node) => node.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING && shown(node))
+            .map((node) => clean(node.textContent)).filter((text) => DATE_TITLE.test(text)).at(-1) ??
+            (DATE_TITLE.test(clean(area.getAttribute('aria-label'))) ? clean(area.getAttribute('aria-label')) : '');
+        }
+        if (title)
+          raw = title.replace(STAR, '') + ' ' + ({ mm: 'month', dd: 'day', yyyy: 'year' }[partName.toLowerCase()] ?? partName);
+      }
+      if (generic.test(raw) || !raw) {
+        const title = [...box.querySelectorAll('label,legend,h3,h4,[role=heading]')].map(textOf).find((word) => word && !generic.test(word));
+        raw = title || clean(element.name || element.id).replace(/^rec-form_/i, '').replace(/[_-]+/g, ' ') || raw;
+      }
       // Paycom numbers its questions "1 * . Are you…", which hides both the question and its star.
       const numbered = /^\d{1,3}\s*[*✱＊]\s*\.\s*(?=\S)/.exec(raw)?.[0] ?? '';
       raw = raw.slice(numbered.length);
@@ -558,13 +638,15 @@
       const complaint = complaints.filter((node) => !/placeholder/i.test(node.id) && shown(node)).map((node) => clean(node.textContent)).find((text) => text && !same(text, raw) && !/^(?:bravo! we have your resume|successfully uploaded|upload successful)[.!]?$/i.test(text));
       const refused = ['text', 'date'].includes(kind) && boxOf(element).value && !boxOf(element).validity?.valid ? boxOf(element).validationMessage : '';
 
-      const markedGroup = [...box.querySelectorAll('span, abbr, sup, strong, b, i, em, [class*="required" i], img[alt], [title="Required" i]')]
+      const voluntary = /\b(?:gender|ethnicity|race|veteran|disability)\b/i.test(raw) &&
+        /\b(?:voluntary|optional)\b/i.test(raw + ' ' + description);
+      const markedGroup = !voluntary && isAlone(box) && [...box.querySelectorAll('span, abbr, sup, strong, b, i, em, [class*="required" i], img[alt], [title="Required" i]')]
         .some((node) => shown(node) && (/^[*✱＊]$/.test(clean(node.textContent)) || /^(?:required|[*✱＊])$/i.test(clean(node.getAttribute('alt') || node.getAttribute('title')))) && !node.closest('[role=alert], [role=option], button'));
       const starred = [...labels, ...targets(named ?? element, 'aria-labelledby'), ...(isGroup || !labels.length ? box.querySelectorAll('label, legend') : [])]
         .filter((node) => !isGroup || !owner.has(node))
         .some((node) => /[*✱＊]/.test(getComputedStyle(node, '::after').content + getComputedStyle(node, '::before').content));
 
-      let type = /** @type {Record<string, string>} */ ({ list: 'choice', picker: 'choice', finder: 'choice', select: 'choice', check: 'checkbox', rich: 'long_text', parts: 'date' })[kind] ?? kind;
+      let type = /** @type {Record<string, string>} */ ({ list: 'choice', menu: 'choice', picker: 'choice', finder: 'choice', select: 'choice', check: 'checkbox', rich: 'long_text', parts: 'date' })[kind] ?? kind;
       if (boxOf(element) instanceof HTMLTextAreaElement && kind === 'text') type = 'long_text';
       if (kind === 'toggles') {
         const choices = controls.map((control) => choiceText(control).toLowerCase()).sort().join();
@@ -617,7 +699,7 @@
     return captchaBoxes;
   };
   form.finders.push(scan);
-  Object.assign(form, { scan, fieldOf, choiceText, isOn, dateFormat, datePart, partsFormat });
+  Object.assign(form, { scan, menuOf, fieldOf, choiceText, isOn, dateFormat, datePart, partsFormat });
 
   const SHOWN_OPTIONS = 100;
   /** Long lists are cut short, with the full count alongside. */
@@ -643,13 +725,17 @@
       /^(?:work experience|employment history) \d+$/i.test(clean(node.textContent)));
     return scan().map((field) => {
       const { id, label, type, required, description, error } = field;
-      const value = form.valueOf(field);
+      let value = form.valueOf(field);
+      // Some phone boxes show the dialing code twice.
+      if (typeof value === 'string') value = value.replace(/(\+\d{1,4})\s+\1$/, '$1');
       const entry = numberedJobs && workEntry(field.element);
       if (type === 'checkbox' && !initialChecks.has(field.element)) initialChecks.set(field.element, value === true);
       return {
         id, label,
         ...(type === 'checkbox' && /\/sites\/[^/]+\/job\/[^/]+\/apply\/email\/?$/i.test(location.pathname) &&
           /^i agree (?:with|to) the terms and conditions[.]?$/i.test(label) && { accountConsent: true }),
+        ...(field.element.matches(':disabled,[aria-disabled=true]') && { disabled: true }),
+        ...(field.kind === 'select' && isUntouched(field.element) && { untouched: true }),
         ...(entry && { workEntry: entry }), type: form.typeOf(field) ?? type, required, value,
         ...(value === true && initialChecks.get(field.element) && { initiallyChecked: true }),
         ...form.listed(form.optionsOf(field)), description, error,

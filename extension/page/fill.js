@@ -2,7 +2,7 @@
 (() => {
   const form = globalThis.__form;
   if (form.search) return;
-  const { clean, sleep, focus, blur, press, setText, same, match, choiceText, isOn, deep, partIn, choiceIn, boxOf, fieldOf, dateFormat, datePart, partsFormat, listed } = form;
+  const { clean, sleep, focus, blur, press, setText, same, match, choiceText, isOn, menuOf, deep, partIn, choiceIn, boxOf, fieldOf, dateFormat, datePart, partsFormat, listed } = form;
 
   const optionText = (/** @type {HTMLOptionElement} */ option) => clean(option.label || option.textContent);
 
@@ -18,6 +18,7 @@
     if (kind === 'select') return choices(element).map(optionText);
     if (kind === 'toggles') return controls.map(choiceText).filter(Boolean);
     if (kind === 'picker') return pickable(element).map(({ text }) => text);
+    if (kind === 'menu') return (menuOf(element) ?? []).map((/** @type {any} */ { text }) => text);
     if (kind === 'list') {
       const known = form.listInfo({ id }).options;
       return known?.length ? known : undefined;
@@ -54,6 +55,8 @@
     if (kind === 'list') return form.listValue(field);
     if (kind === 'finder') return form.finderValue(element);
     if (kind === 'popup') return (form.popupOf(element)?.options ?? []).filter((/** @type {any} */ { box }) => box.checked).map((/** @type {any} */ { text }) => text);
+    // Until something is chosen, it says "Choose".
+    if (kind === 'menu') return (menuOf(element) ?? []).map((/** @type {any} */ { text }) => text).find((/** @type {string} */ text) => same(text, element.textContent)) ?? '';
     if (kind === 'rich') return element.innerText.trim();
     if (kind === 'date') return boxOf(element).type === 'text' ? toIso(boxOf(element).value, dateFormat(element)) : boxOf(element).value;
     if (kind === 'parts') {
@@ -120,6 +123,12 @@
     if (control.isConnected && isOn(control) === before && control.labels?.length) {
       press(control.labels[0]);
       await sleep(30);
+    }
+    // Workable wraps each hidden radio button in an element of its own, and only the inside one listens.
+    const inner = control instanceof HTMLInputElement ? null : control.querySelector('input[type=radio], input[type=checkbox]');
+    if (inner && control.isConnected && isOn(control) === before) {
+      press(inner.labels?.[0] ?? inner);
+      await sleep(80);
     }
   };
 
@@ -268,6 +277,21 @@
       return DONE;
     },
 
+    async menu({ element }, value) {
+      const [wanted, ...more] = answers(value);
+      const options = menuOf(element) ?? [];
+      if (more.length) return { status: 'no_match', message: 'This question takes one answer.', ...listed(options.map((/** @type {any} */ { text }) => text)) };
+      if (wanted === undefined) return { status: 'rejected', message: "This dropdown can't be cleared." };
+      const { found, problem } = findAll(options, [wanted]);
+      if (problem) return problem;
+      press(element);
+      await sleep(50);
+      press(/** @type {any[]} */ (found)[0].link);
+      await sleep(80);
+      if (element.getAttribute('aria-expanded') === 'true') press(element);
+      return DONE;
+    },
+
     async popup({ element }, value) {
       const { found, problem } = findAll(form.popupOf(element)?.options ?? [], answers(value));
       return problem ?? form.fillPopup(element, /** @type {any[]} */ (found).map(({ text }) => text));
@@ -356,6 +380,9 @@
       if (isEmpty(held)) {
         const silent = field.kind === 'toggles' && field.controls.map((/** @type {any} */ control) => choiceIn(control) ?? control).every((/** @type {any} */ control) => !(control instanceof HTMLInputElement) && !['aria-checked', 'aria-pressed', 'aria-selected'].some((name) => control.hasAttribute(name)));
         if (silent) return { status: 'not_understood', message: "Form pressed the button, but the page doesn't show which one is chosen. Ask the Applicant to check it." };
+        if (field.kind === 'text' && /\b(?:salary|compensation|pay)\b/i.test(field.label) && !/\d/.test(String(value))) {
+          return { status: 'empty', message: 'The page kept nothing, so this box probably takes only a number. Leave it blank if it isn\'t required. Otherwise ask the Applicant for a figure, and never make one up.' };
+        }
         return { status: 'empty', message: `The page didn't keep that answer.${field.error ? ` It says: ${field.error}` : ' Try again, or ask the Applicant to fill it.'}` };
       }
       if (field.kind === 'text' && !holds(field, held, value, filled) && amount(held) !== undefined && amount(value) === undefined && /\d/.test(String(value))) {

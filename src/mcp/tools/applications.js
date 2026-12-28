@@ -36,7 +36,7 @@ export const applicationTools = [
     name: 'autofill',
     title: 'Fill in what Form knows',
     description:
-      'Fills in every empty question Form can answer by itself from Memory, all at once. Use it first on every page of an application, before fill_form. It never fills fields marked "agreement": true, recalls a learned answer for one, or learns them, so the Applicant must explicitly approve each agreement for that job. "filled" lists what it answered and the page kept; glance over it and correct anything wrong for this job with fill_form. "form" holds only the questions left for you, and "results" lists failed attempts and required questions still unanswered. It never changes an answer that is already there, and never submits.',
+      'Fills in every empty question Form can answer by itself from Memory, all at once. Use it first on every page of an application, before fill_form. It never fills fields marked "agreement": true, recalls a learned answer for one, or learns them, so the Applicant must explicitly approve each agreement for that job. "filled" lists what it answered and the page kept; glance over it and correct anything wrong for this job with fill_form. "form" holds only the questions left for you, and "results" lists failed attempts and required questions still unanswered, sometimes with a "suggested" answer to check. A result of "conflict" means the page already held something that differs from Memory, often because the site misread the résumé: a wrong employer or title, an end date on a current job, two jobs mixed together. Settle every one before submitting, with fill_form. It never changes an answer that is already there, and never submits.',
     input: { tab },
     run: (input, link) => autofill(input.tab, link),
   },

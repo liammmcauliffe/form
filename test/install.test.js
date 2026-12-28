@@ -526,6 +526,32 @@ test("the extension command opens Chrome's page and copies the folder", () => {
   assert.match(missing.text, /https:\/\/www\.google\.com\/chrome/);
 });
 
+test('once Form is in the Chrome Web Store, the extension command opens its page there', () => {
+  const fake = fakeCommands();
+  const id = 'abcdefghijklmnopabcdefghijklmnop';
+  form(['setup'], { env: { FORM_STORE_ID: id } });
+  assert.deepEqual(JSON.parse(read(formManifest)).allowed_origins, [
+    'chrome-extension://bfpnghgobfgdoencbjfckmchcmnlmchj/', `chrome-extension://${id}/`,
+  ]);
+  const { status, text } = form(['extension'], { env: { PATH: fake.PATH, FORM_STORE_ID: id } });
+  assert.equal(status, 0, text);
+  assert.equal(fake.said('open'), `-a ${join(apps, 'Google Chrome.app')} https://chromewebstore.google.com/detail/${id}`);
+  assert.match(text, /Add to Chrome[^]*Add extension/);
+  assert.doesNotMatch(text, /Developer mode/);
+  assert.match(form(['extension', '--unpacked'], { env: { PATH: fake.PATH, FORM_STORE_ID: id } }).text, /Load unpacked/);
+});
+
+test('an update says what to do next without starting setup over', () => {
+  assert.match(form(['setup']).text, /Two steps left/);
+  // Installed, but nothing answered yet: the first steps still apply.
+  assert.match(form(['setup']).text, /Two steps left/);
+  write('.form/facts/city.json', '{}');
+  const { status, text } = form(['setup']);
+  assert.equal(status, 0, text);
+  assert.match(text, /Form is up to date[^]*reload button[^]*Quit ChatGPT and open it again[^]*form"? check/);
+  assert.doesNotMatch(text, /Two steps left|Set up Form|setup-skill/);
+});
+
 /** Runs the downloader against a local copy of Form. @param {string[]} args @param {Record<string, string>} [env] */
 function download(args, env = {}) {
   const result = spawnSync('/bin/sh', ['-s', '--', ...args], {

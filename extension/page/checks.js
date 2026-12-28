@@ -18,7 +18,7 @@
     },
     {
       name: 'hCaptcha',
-      address: /\/captcha\/v1\/.*\/hcaptcha\.html/,
+      address: /\/captcha\/v1\/.*\/hcaptcha\.html|^https:\/\/(?:[\w-]+\.)*hcaptcha\.com\//i,
       challenge: /[#&]frame=challenge\b/,
       response: '[name="h-captcha-response"]',
     },
@@ -114,7 +114,8 @@
     const frames = roots().flatMap((root) => [...root.querySelectorAll('iframe')]).filter(shown);
     let mayPass = false;
     const checks = PROVIDERS.flatMap(({ name, address, challenge, response, passesItself }) => {
-      const ours = frames.filter((frame) => address.test(frame.src));
+      const ours = frames.filter((frame) => address.test(frame.src) ||
+        name === 'hCaptcha' && /\bhcaptcha\b/i.test(frame.title));
       const challenges = ours.filter((frame) => challenge?.test(frame.src));
       const widgets = ours.filter(
         (frame) => !challenges.includes(frame) && !/[?&#]size=invisible\b/.test(frame.src) && !frame.closest('.grecaptcha-badge'),

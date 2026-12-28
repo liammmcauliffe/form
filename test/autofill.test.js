@@ -401,3 +401,120 @@ test('a longer veteran question, two ways of saying no, and an employer named wi
   assert.equal(answerKnown(worked, page)?.value, 'Yes');
   assert.equal(answerKnown({ ...worked, label: 'Have you previously worked at Example?' }, page), undefined);
 });
+
+/** Checks many questions at once: [question, options, answer, more]. @param {[string, string[] | undefined, any, any?][]} questions */
+const all = (questions) => {
+  for (const [label, options, expected, more] of questions) assert.equal(answer(label, options, more), expected, label);
+};
+
+test('a degree with its subject after it, and a school listed with its address, are recognised', () => {
+  const cs = { facts: { degree: 'B.S. Computer Science, Minor in Economics' } };
+  all([
+    ['Degree', ['BA', 'BS', 'BSE'], 'BS', cs],
+    ['Degree', ['Associates', 'Bachelors', 'Masters'], 'Bachelors', cs],
+    ['Degree', ["Bachelor's Degree", "Master's Degree"], "Bachelor's Degree", cs],
+    ['Degree', ['Bachelor of Arts', 'Bachelor of Science'], 'Bachelor of Science', cs],
+    ['Degree', ['BA', 'BS'], undefined, { facts: { degree: 'B.S.E. Mechanical' } }],
+    ['Degree', ['BA', 'BS'], undefined, { facts: { degree: 'BS and MBA' } }],
+  ]);
+  const school = { facts: { school: 'University of Iowa' } };
+  const full = 'University of Iowa United States uiowa.edu';
+  all([
+    ['School', ['University of Northern Iowa United States uni.edu', full], full, school],
+    ['School', ['University of Iowa Online United States', 'Iowa State University'], undefined, school],
+  ]);
+});
+
+test('graduation dates are matched however the choices are worded', () => {
+  const facts = { graduation_date: '2028-05-01' };
+  const others = ['School', 'Degree'];
+  all([
+    ['End date month', ['April', 'May', 'June'], 'May', { facts, others }],
+    ['End date month', ['April', 'May', 'June'], undefined, { facts, others: [...others, 'Company'] }],
+    ['End date year', ['2027', '2028'], '2028', { facts, others }],
+    ['When do you expect to graduate?', ['December 2027', 'May/June 2028'], 'May/June 2028', { facts }],
+    ['What is your expected graduation date?', ['Fall 2027', 'Spring 2028'], 'Spring 2028', { facts }],
+    ['Expected graduation date', ['April/May 2028', 'May/June 2028'], undefined, { facts }],
+    ['Expected graduation date', ['May 2028 or later', 'Before May 2028'], undefined, { facts }],
+  ]);
+});
+
+test('longer questions about working in the United States keep their meaning', () => {
+  const citizen = { facts: { us_citizen: 'Yes' } };
+  const long = 'Do you now or will you in the future require immigration sponsorship by the company for continued work-authorization in the US?';
+  const visas = 'Will you now or in the future require visa sponsorship (e.g., H-1B, TN, OPT, CPT) to work in the United States?';
+  all([
+    ['Are you authorized to work for Formlabs in the United States?', YES_NO, 'Yes'],
+    ['Are you legally authorized to work in the United States for all employers?', YES_NO, 'Yes'],
+    [long, YES_NO, 'No'],
+    [long, YES_NO, 'Yes', { facts: { sponsorship_future: 'Yes' } }],
+    [visas, YES_NO, undefined],
+    [visas, YES_NO, 'No', citizen],
+    ['Are you on EAD, OPT or CPT? Or need a H-1B visas transfer?', YES_NO, 'No', citizen],
+    ['Are you on EAD, OPT or CPT? Or need a H-1B visas transfer?', YES_NO, undefined],
+    ['Are you a U.S. citizen, permanent resident, refugee or asylee?', YES_NO, 'Yes', citizen],
+    ['Are you a U.S. Person as defined by ITAR?', YES_NO, 'Yes', citizen],
+    ['Are you a U.S. Person as defined by ITAR?', YES_NO, undefined],
+    ['Are you a U.S. Person as defined by ITAR?', YES_NO, undefined, { facts: { us_citizen: 'No' } }],
+    ['Citizenship/Employment Eligibility', ['U.S. Citizen/Permanent Resident', 'Non-citizen'], 'U.S. Citizen/Permanent Resident', citizen],
+    ['Are you a U.S. citizen and not a citizen of any other country?', YES_NO, undefined, citizen],
+    ['Will you now or in the future require sponsorship or relocation help in the US?', YES_NO, undefined],
+    ['Do you now, or will you in the future, not require sponsorship in the US?', YES_NO, undefined],
+    ['Are you authorized to work for any employer in Canada?', YES_NO, undefined],
+  ]);
+  const here = 'Are you legally authorized to work in the country where this job is based?';
+  const asked = { id: 'q', label: here, type: 'yes_no', value: '' };
+  const page = { fact: (/** @type {string} */ key) => FACTS[key], labels: [plain(here), 'based in the united states'] };
+  assert.equal(answerKnown(asked, page), undefined, 'nothing says which country');
+  assert.equal(answerKnown(asked, { ...page, jobCountry: 'US' })?.value, 'Yes');
+});
+
+test('availability is only confirmed when every demand follows from a Saved Fact', () => {
+  const facts = { onsite_work: 'Yes', full_time_hours: 'Yes', onsite_five_days: 'Yes', relocation: 'Yes', availability_start: '2027-05-17', availability_end: '2027-08-20' };
+  const free = { facts };
+  const without = (/** @type {string} */ key) => ({ facts: { ...facts, [key]: '' } });
+  all([
+    ['Are you available to work full-time (40 hours per week)?', YES_NO, 'Yes', free],
+    ['Are you available to work full-time (40 hours per week)?', YES_NO, undefined, without('full_time_hours')],
+    ['Are you able to work on-site 5 days a week?', YES_NO, 'Yes', free],
+    ['Are you able to work on-site 5 days a week?', YES_NO, undefined, without('onsite_five_days')],
+    ['Are you able to work in our Chicago office three days per week?', YES_NO, 'Yes', without('relocation')],
+    ['Are you available to work onsite in Laramie, WY from June 14th to August 13th?', YES_NO, 'Yes', free],
+    ['Are you available to work onsite in Laramie, WY from June 14th to August 13th?', YES_NO, undefined, without('relocation')],
+    ['Are you available to work onsite in Laramie, WY from May 1st to August 13th?', YES_NO, undefined, free],
+    ['Are you able to participate in the full 12-week internship during May–August of 2027?', YES_NO, 'Yes', free],
+    ['Are you able to participate in the full 14-week internship during May–August of 2027?', YES_NO, undefined, free],
+    ['Are you available for the full duration of the internship in summer 2027?', YES_NO, 'Yes', free],
+    ['Are you available for the full duration of the internship in summer 2028?', YES_NO, undefined, free],
+    ['This is a hybrid internship, with 2 days per week in our Lincoln office. Will this work for you?', YES_NO, 'Yes', free],
+    ['Are you able to work full-time without a stipend?', YES_NO, undefined, free],
+    ['Are you unable to work full-time?', YES_NO, undefined, free],
+    ['Are you available for the dates indicated above?', YES_NO, undefined, free],
+    ['Are you willing and able to relocate?', YES_NO, 'Yes', free],
+    ['Are you willing to relocate to Austin?', YES_NO, 'Yes', free],
+    ['Are you willing to relocate to Austin at your own expense?', YES_NO, undefined, free],
+    ['Are you willing to relocate to Austin?', YES_NO, undefined],
+  ]);
+});
+
+test('more ways to ask for contact details, sources, studies and pay', () => {
+  const facts = { portfolio: 'https://ada.example', academic_level: 'Senior', school: 'Example College', degree: 'BS', graduation_date: '2090-05-01', heard_about: 'Company career websites', salary_expectation: '$30 an hour', start_date: 'June 2027' };
+  const contact = { facts, others: ['First name', 'Email'] };
+  all([
+    ['Re-enter Email', undefined, 'ada@example.com'], ['Website/Portfolio', undefined, facts.portfolio, contact],
+    ['What country do you currently live in?', undefined, 'United States'], ['Current Country', undefined, 'United States'],
+    ['Current location', undefined, 'Chicago, Illinois', contact], ['Location', undefined, 'Chicago, Illinois', contact],
+    ['Location', undefined, undefined, { facts, others: ['First name', 'Company'] }],
+    ['State', ['IA', 'IL', 'IN'], 'IL'],
+    ['Ethnicity/Race', ['Asian', 'White'], 'White'],
+    ['Please select the gender which most accurately describes how you identify yourself.', ['Male', 'Female'], 'Female'],
+    ['Are you 18 years of age or older?', YES_NO, 'Yes'], ['Are you currently at least eighteen years old?', YES_NO, 'Yes'],
+    ['Are you in your final year of undergraduate studies?', YES_NO, 'Yes', contact],
+    ['Are you currently enrolled in a degree program?', YES_NO, 'Yes', contact],
+    ['Are you currently enrolled in a degree program?', YES_NO, undefined, { facts: { ...facts, graduation_date: '2020-05-01' } }],
+    ['Where did you hear about this internship?', ['Company website', 'LinkedIn'], 'Company website', contact],
+    ['Desired salary range', undefined, '$30 an hour', contact], ['Desired annual salary', undefined, undefined, contact],
+    ['When can you start?', undefined, 'June 2027', contact],
+    ['Mobile Phone', undefined, '+1 555 010 0000'], ['Mobile Phone', undefined, undefined, { facts: { phone_type: 'Landline' } }],
+  ]);
+});

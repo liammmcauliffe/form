@@ -1,10 +1,21 @@
 import { z } from 'zod';
+import { conflictsIn } from '../autofill.js';
+import { FormError } from '../../../extension/shared/peer.js';
 import { saveFact } from '../../store/facts.js';
 import { readMemory } from '../../store/memory.js';
 import { DOCUMENT_KINDS } from '../../../extension/shared/documents.js';
 import { readDocument, saveDocument, saveResume } from '../../store/documents.js';
 
 const kinds = /** @type {[string, ...string[]]} */ (DOCUMENT_KINDS.map(({ kind }) => kind));
+
+const factInput = {
+  key: z.string().describe('The key from get_memory, or a new short one such as "security_clearance"'),
+  question: z.string().describe('The question this answers, in general words that would fit any employer'),
+  value: z.string().describe("The Applicant's answer"),
+  source: z
+    .enum(['applicant', 'resume'])
+    .describe('"applicant" only if they told you this themselves; "resume" if you read it in their résumé'),
+};
 
 /** @type {import('./index.js').Tool[]} */
 export const memoryTools = [
@@ -38,17 +49,32 @@ export const memoryTools = [
     title: 'Save a fact',
     description:
       "Saves one lasting fact about the Applicant so they're never asked again. Save every new answer they give you. For education use school, degree, field_of_study, gpa and graduation_date. Keep the major separate from the degree. Use skills for a comma-separated list. For work history use work_1_company, work_1_title, work_1_start_date, work_1_end_date, work_1_description and work_1_current (Yes or No), then work_2_company and so on in résumé order. Use ISO dates at the precision provided. Check get_memory first and reuse the key of any fact, saved or missing, that means the same thing; make a new key only when nothing matches. Save what is true about the Applicant in general, not an answer written for one job. Never save a signature, initials, agreement decision or attestation, and never reuse one for another job. Visa status, salary, criminal history and demographics are saved only when the Applicant told you the answer themselves. Works even when Chrome is closed.",
-    input: {
-      key: z.string().describe('The key from get_memory, or a new short one such as "security_clearance"'),
-      question: z.string().describe('The question this answers, in general words that would fit any employer'),
-      value: z.string().describe("The Applicant's answer"),
-      source: z
-        .enum(['applicant', 'resume'])
-        .describe('"applicant" only if they told you this themselves; "resume" if you read it in their résumé'),
-    },
+    input: factInput,
     async run(input) {
       const { key, question, value, sensitive, source } = saveFact(input);
       return { saved: { key, question, value, sensitive, source } };
+    },
+  },
+  {
+    name: 'save_facts',
+    title: 'Save several facts',
+    description:
+      'Saves several lasting facts about the Applicant in one call. Use it instead of repeating save_fact whenever you have more than one, such as everything read from a résumé or every answer in one reply. Each fact follows the same rules as save_fact: reuse the keys from get_memory, save only what is true in general, and never save a signature, agreement or attestation. Visa status, salary, criminal history and demographics are saved only when the Applicant told you the answer themselves. "saved" lists the keys that were saved. "problems" lists any that weren\'t, with the reason: the others are still saved, so fix and send only those. Works even when Chrome is closed.',
+    input: { facts: z.array(z.object(factInput)).min(1).max(100).describe('The facts to save') },
+    async run({ facts }) {
+      /** @type {string[]} */
+      const saved = [];
+      /** @type {{key: string, error: string, message: string}[]} */
+      const problems = [];
+      for (const fact of facts) {
+        try {
+          saved.push(saveFact(fact).key);
+        } catch (/** @type {any} */ error) {
+          if (!(error instanceof FormError)) throw error;
+          problems.push({ key: fact.key, error: error.code, message: error.message });
+        }
+      }
+      return problems.length ? { saved, problems } : { saved };
     },
   },
   {
@@ -90,12 +116,16 @@ export const memoryTools = [
     name: 'attach_resume',
     title: 'Attach the résumé',
     description:
-      'Attaches the saved résumé to an upload on the page, then returns the updated form. Choose the upload whose label asks for a résumé or CV, not a cover letter. Only a status of "attached" means the page has the file.',
+      'Attaches the saved résumé to an upload on the page, then returns the updated form. Choose the upload whose label asks for a résumé or CV, not a cover letter. Only a status of "attached" means the page has the file. Some sites then fill in the form from the résumé, often with mistakes: "conflicts" lists what differs from Memory so far. Call autofill next, which waits for the site to finish and checks again.',
     input: {
       tab: z.number().int().describe('The tab number returned by open_application'),
       field: z.string().describe('The id from the form\'s "uploads" list'),
     },
-    run: (input, link) => link.request('resume.attach', input),
+    async run(input, link) {
+      const reply = /** @type {any} */ (await link.request('resume.attach', input));
+      const conflicts = conflictsIn(reply.form);
+      return conflicts.length ? { ...reply, conflicts } : reply;
+    },
   },
   {
     name: 'attach_document',

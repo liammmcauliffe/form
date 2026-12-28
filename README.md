@@ -47,7 +47,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\form-install.ps1"
 
 On Linux, saving passwords needs `secret-tool` and an unlocked keyring. The installer adds `secret-tool` on Debian and Ubuntu. Elsewhere, install `libsecret`.
 
-**2. Add Form to Chrome.** Run this and follow the three steps it prints:
+**2. Add Form to Chrome.** Run this and follow the steps it prints:
 
 ```sh
 ~/Form/form extension

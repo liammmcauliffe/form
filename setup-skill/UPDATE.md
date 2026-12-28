@@ -60,6 +60,6 @@ Run the matching block. It downloads the installer and archive from the same Git
 ## Verify
 
 1. Return to the installation root. Check the package and extension versions match. Run `./form check` or `.\form.cmd check`. Fix any setup failures before claiming success.
-2. When safe, open `chrome://extensions` in the profile that uses Form. Reload only Form using its reload button. If it is disabled, enable it. If missing, follow the installed `INSTALL.md` section 3 to load the extension from this same folder. If you cannot control that screen, give just the missing step and resume once the person confirms.
+2. When safe, open `chrome://extensions` in the profile that uses Form. If Form there came from the Chrome Web Store, it has no reload button and updates by itself, so skip this. Otherwise reload only Form using its reload button. If it is disabled, enable it. If missing, follow the installed `INSTALL.md` section 3 to add it again. If you cannot control that screen, give just the missing step and resume once the person confirms.
 3. Run the check again. Confirm the connector and installed skills pass. If available, call `form_status` to check the connection. A connected older session alone does not prove Chrome reloaded.
 4. Report the version, short commit, what passed and any remaining steps. Ask the person to restart the agent to pick up the new skills and tools. Never terminate their session yourself. Remove only the temporary backup made by this update after verifying success and that it contains no unique user files.

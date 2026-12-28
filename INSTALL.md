@@ -74,15 +74,17 @@ Run:
 
 On Windows (preview), run `~/Form/form.cmd extension` instead.
 
-This opens Chrome's extensions page and copies the extension folder path to the clipboard. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar. Chrome only lets someone at the screen add it.
+It opens the page for adding Form and prints the steps. Chrome only lets someone at the screen add it.
 
-Use your screen controls yourself when available. Check for Form first. If already installed, enable it if needed and skip loading a second copy. Keep any Memory tab with pending edits open. If Form is missing:
+Use your screen controls yourself when available. Check for Form at `chrome://extensions` first. If already installed, enable it if needed and never add a second copy. Keep any Memory tab with pending edits open. If Form is missing, follow the steps the command printed:
 
-1. Turn on **Developer mode**, at the top right.
-2. Choose **Load unpacked**, at the top left.
-3. Choose the extension folder the command copied. On macOS, press Command-Shift-G, paste the folder with Command-V, press Return, then choose **Select**. On Linux or Windows, press Ctrl+L, paste the folder, press Enter, then choose **Select Folder** (or **Open**).
+- **If it opened the Chrome Web Store:** choose **Add to Chrome**, then **Add extension**.
+- **If it opened Chrome's extensions page:** it also copied the extension folder's path to the clipboard. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar.
+  1. Turn on **Developer mode**, at the top right.
+  2. Choose **Load unpacked**, at the top left.
+  3. Choose the extension folder the command copied. On macOS, press Command-Shift-G, paste the folder with Command-V, press Return, then choose **Select**. On Linux or Windows, press Ctrl+L, paste the folder, press Enter, then choose **Select Folder** (or **Open**).
 
-**If you can't,** or your app won't let you use that page, give the person those three steps in one message and ask them to reply when it's done.
+**If you can't,** or your app won't let you use that page, give the person the steps it printed in one message and ask them to reply when it's done.
 
 A Form tab opens once it's added. Leave it open.
 
@@ -113,10 +115,13 @@ Carry straight on in this conversation. Don't ask the person to restart your app
 
    ```
    ~/Form/form tools
-   ~/Form/form tools save_fact
+   ~/Form/form tools save_facts
    ~/Form/form call form_status
-   ~/Form/form call save_fact - <<'JSON'
-   {"key": "city", "question": "Which city do you live in?", "value": "Chicago", "source": "resume"}
+   ~/Form/form call save_facts - <<'JSON'
+   {"facts": [
+     {"key": "city", "question": "Which city do you live in?", "value": "Chicago", "source": "resume"},
+     {"key": "email", "question": "What is your email address?", "value": "ada@example.com", "source": "resume"}
+   ]}
    JSON
    ```
 

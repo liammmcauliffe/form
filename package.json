@@ -13,7 +13,8 @@
   },
   "scripts": {
     "test": "node --test --test-concurrency=4 \"test/**/*.test.js\"",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "store": "node store/package.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

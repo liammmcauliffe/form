@@ -7,6 +7,12 @@
  */
 export function loginSite(address, employer) {
   const url = new URL(address);
+  if (/^wd\d+\.myworkdaysite\.com$/i.test(url.hostname)) {
+    // The origin alone is shared. Never use a legacy origin-only credential here.
+    const route = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?recruiting\/([a-z0-9_-]{1,100})\/([a-z0-9_.-]{1,150})(?:\/|$)/i.exec(url.pathname);
+    if (!route || /\/recruiting\//i.test(url.pathname.slice(route[0].length - 1))) return null;
+    return url.origin + '/recruiting/' + route[1] + '/' + route[2];
+  }
   const sap = /(?:^|\.)(?:successfactors|sapsf)\.(?:com|eu)$/i.test(url.hostname);
   const ukg = /^signin(?:-[a-z]+)?\.(?:ultipro\.com|ukg\.net)$/i.test(url.hostname);
   if (!sap && !ukg) return url.origin;

@@ -28,7 +28,7 @@
   const LINK = `${BUTTON}, a, [role="link"], [role="tab"]`;
 
   const kindOf = (/** @type {string} */ text) => {
-    if (/^new user$|^don['’]t have an account yet\??$/i.test(text)) return 'create';
+    if (/^new user$|^(?:don['’]t have an account\?\s*)?create one now\.?$|^don['’]t have an account yet\??$/i.test(text)) return 'create';
     const [up, into] = [SIGN_UP.test(text), SIGN_IN.test(text)];
     return up === into ? undefined : up ? 'create' : 'existing';
   };
@@ -203,7 +203,10 @@
   };
 
   /** Whether the page is past any login and asking the Applicant things, whatever its title and header still say. */
-  const registering = () => [...document.querySelectorAll('h1,h2,[role=heading]')].some((node) =>
+  const continuingRegistration = () => (/\/AuthCode\/Register\/?$/i.test(location.pathname) || /\|\s*register$/i.test(document.title)) &&
+    buttonsIn(document.body).some((button) => /^create (?:an? )?account$/i.test(wordsOn(button))) &&
+    asked().length > 0;
+  const registering = () => continuingRegistration() || [...document.querySelectorAll('h1,h2,[role=heading]')].some((node) =>
     shown(node) && /^(?:register|sign up|create (?:an? )?account)$/i.test(clean(node.textContent))) &&
     [...document.querySelectorAll('input[type=password],input[type=checkbox],[role=checkbox]')].some(shown);
   const isPastLogin = () => {
@@ -291,6 +294,7 @@
         id: idFor(login), kind, asksPassword: passwords.length > 0, rules: rulesFor(login),
         limit: limits.length ? Math.min(...limits) : undefined,
         refused: passwords.some((box) => box.getAttribute('aria-invalid') === 'true' || (box.value !== '' && !box.validity.valid)),
+        policy: form.actionPolicy(buttonFor(login), 'sign_in'),
         missing: missingFrom(login),
         layer: layerWords(login),
         filled: passwords.length > 0 && passwords.every((box) => box.value !== ''),
@@ -299,6 +303,9 @@
     return {
       logins: found,
       registering: registering(),
+      registrationMissing: continuingRegistration() ? form.questions()
+        .filter((/** @type {any} */ field) => field.required && (!field.value || (Array.isArray(field.value) && !field.value.length)))
+        .map((/** @type {any} */ { id, label }) => ({ id, label })) : [],
       choosing: Boolean(emailWay()),
       pastLogin: isPastLogin(),
       codes: codeBoxes().map((boxes) => ({ id: codeId(boxes), boxes: boxes.length })),
@@ -351,10 +358,13 @@
 
   const isOff = (/** @type {any} */ button) => [button, buttonIn(button)].some((part) => part?.matches(':disabled, [disabled], [aria-disabled="true"]'));
 
-  const pressWhenReady = async (/** @type {() => HTMLElement | undefined} */ find) => {
+  /** `accepted` is a notice the Applicant has agreed to. Any other stops the press. */
+  const pressWhenReady = async (/** @type {() => HTMLElement | undefined} */ find, accepted = '') => {
     for (let waited = 0; waited < 2000; waited += 100) {
       const button = find();
       if (!button) return 'no_button';
+      const policy = form.actionPolicy(button, 'sign_in');
+      if (policy && policy !== accepted) return 'privacy';
       if (!isOff(button)) {
         (buttonIn(button) ?? button).click();
         return 'pressed';
@@ -364,11 +374,11 @@
     return 'disabled';
   };
 
-  form.pressLogin = (/** @type {string} */ id) =>
+  form.pressLogin = (/** @type {string} */ id, accepted = '') =>
     pressWhenReady(() => {
       const login = loginOf(id);
       return login && buttonFor(login);
-    });
+    }, accepted);
 
   const codeOf = (/** @type {string} */ id) => codeBoxes().find((boxes) => codeId(boxes) === id);
 

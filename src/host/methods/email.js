@@ -18,6 +18,7 @@ export const emailMethods = {
     }
     if (tab === undefined) return { status: 'ready', message: 'Form can look for codes in this inbox.' };
 
+    const shared = page && URL.canParse(page) && /^wd\d+\.myworkdaysite\.com$/i.test(new URL(page).hostname);
     const origins = new Set(listLogins().map((login) => login.origin));
     for (const message of messagesFor(readFeed(inbox.feed), page ?? '').slice(0, 3)) {
       const found = { from: message.from, subject: message.subject, sentAt: new Date(message.at).toISOString() };
@@ -34,7 +35,7 @@ export const emailMethods = {
       const inside = findCode(body.text);
       if (inside) return { status: 'code', code: inside, ...found, message: 'Enter this with enter_code.' };
       const link = body.links.map(realLink).find((/** @type {string} */ url) => URL.canParse(url) && origins.has(loginSite(url) ?? '')
-        && isFromSite(message, url)
+        && (!shared || loginSite(page) === loginSite(url)) && isFromSite(message, url)
         && /verif|confirm|activat|validat|token|regist/i.test(url));
       if (link) return { status: 'link', url: link, ...found, message: 'Give this whole link to confirm_account.' };
       if (verification) break;

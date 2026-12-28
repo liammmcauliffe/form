@@ -94,11 +94,11 @@ function formFor(look, mode) {
 }
 
 /**
- * @param {{tab: number, mode: 'create' | 'existing'}} input
+ * @param {{tab: number, mode: 'create' | 'existing', noticeAccepted?: boolean}} input
  * @param {import('./index.js').HostContext['extension']} extension
  * @returns {Promise<Answer>}
  */
-async function signIn({ tab, mode }, extension) {
+async function signIn({ tab, mode, noticeAccepted }, extension) {
   let look = await extension('internal.login.look', { tab });
   if (look.codes.length && !look.logins.length) {
     return { status: 'code_needed', message: 'The page is asking for a code. Find it in the Applicant\'s email, then call enter_code.' };
@@ -121,6 +121,9 @@ async function signIn({ tab, mode }, extension) {
   if (!isPrivate(origin)) {
     return needsApplicant('This page\'s connection isn\'t private (http), so Form won\'t enter a password. Look for an https address for this job.');
   }
+  // Agreeing covers this notice only, not one a later page shows.
+  const accepted = noticeAccepted ? target.policy : undefined;
+  if (target.policy && !accepted) return noticeNeeded(target.policy);
   if (target.missing.length) return fieldsNeeded(target.missing);
 
   const site = loginSite(target.url, target.employer);
@@ -136,11 +139,12 @@ async function signIn({ tab, mode }, extension) {
 
     for (let step = 0; step < 5; step++) {
       if (loginSite(target.url, target.employer) !== site) break;
+      if (target.policy && target.policy !== accepted) return noticeNeeded(target.policy);
       keepFromBot(password);
       /** @type {any} */
       let outcome;
       try {
-        outcome = await extension('internal.login.submit', { tab, login: target, origin, email: login.email, password });
+        outcome = await extension('internal.login.submit', { tab, login: target, origin, email: login.email, password, accepted });
       } catch (/** @type {any} */ error) {
         // Nothing was sent, so there's no account to keep a login for.
         if (isNew && step === 0 && error.code === 'page_changed') await removeLogin(login);
@@ -187,6 +191,11 @@ async function hasOpenCheck(tab, extension) {
   return Boolean(checks?.some((/** @type {any} */ check) => !check.solved));
 }
 
+/** @param {string} notice @returns {Answer} */
+const noticeNeeded = (notice) => needsApplicant(
+  'Pressing the login button accepts a notice, which is the Applicant\'s to decide. Show them its words and ask. If they agree for this job, call sign_in again with noticeAccepted: true.' +
+  (notice ? ` The notice: "${notice}"` : ' Read the form to see it.'));
+
 /** @param {{id: string, label: string}[]} missing @returns {Answer} */
 const fieldsNeeded = (missing) => ({
   status: 'fields_needed',
@@ -201,6 +210,10 @@ const fieldsNeeded = (missing) => ({
  */
 async function conclude({ result, pressed, button, rules, said, missing }, login, { tab, isNew, mode, justCreated }) {
   switch (result) {
+    case 'privacy':
+      return noticeNeeded('');
+    case 'registration':
+      return { ...fieldsNeeded(missing), message: 'Registration is still in progress. Fill the missing fields, then read the form again before continuing on this page.' };
     case 'press_needed':
       return {
         status: 'press_needed',
@@ -278,8 +291,8 @@ const CODE_ANSWERS = {
 
 /** @type {import('./index.js').HostMethods} */
 export const loginMethods = {
-  async 'login.signIn'({ tab, mode }, { extension }) {
-    const answer = await signIn({ tab, mode }, extension);
+  async 'login.signIn'({ tab, mode, noticeAccepted }, { extension }) {
+    const answer = await signIn({ tab, mode, noticeAccepted: noticeAccepted === true }, extension);
     const form = await extension('form.read', { tab });
     if (['press_needed', 'unclear', 'signed_in', 'missing_fields'].includes(answer.status) && form.checks?.some((/** @type {any} */ check) => !check.solved)) {
       return { status: 'needs_applicant', message: 'The site is checking that a person is there. Call set_aside with reason "captcha", then start the next job.', form };

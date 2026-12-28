@@ -3,6 +3,7 @@ import { drawBrain } from './brain.js';
 import { openMemory } from './commands/memory.js';
 import { CATALOGUE, looksSensitive } from './shared/catalogue.js';
 import { ask } from './shared/ask.js';
+import { needsInstall, showInstall } from './shared/install.js';
 
 /** @typedef {import('../src/store/handoffs.js').Handoff} Handoff */
 
@@ -92,6 +93,7 @@ async function refresh() {
   /** @type {Handoff[]} */
   const handoffs = await ask('handoffs.list');
   find('#offline').hidden = true;
+  showInstall();
   find('#empty').hidden = handoffs.length > 0;
   find('#title').hidden = find('#list').hidden = find('#next').hidden = handoffs.length === 0;
   find('#title').textContent = handoffs.length === 1 ? '1 job needs you' : `${handoffs.length} jobs need you`;
@@ -141,10 +143,11 @@ for (;;) {
       void showMemory().catch(() => (isDrawn = false));
     }
     failures = 0;
-  } catch {
+  } catch (error) {
     if (++failures > 1) {
       for (const part of ['#empty', '#title', '#list', '#next']) find(part).hidden = true;
-      find('#offline').hidden = false;
+      showInstall(error);
+      find('#offline').hidden = needsInstall(error);
     }
   }
   await new Promise((resolve) => setTimeout(resolve, failures === 1 ? 600 : REFRESH_MS));

@@ -7,6 +7,7 @@ import { askHost } from './host.js';
  *   'checking' means a check for a person appeared afterwards; passing it can finish the submission by itself.
  * - `ready`: everything is filled in and the Applicant is the one to submit it.
  * - `refusals` and `step`: what the page said was missing, and which step it was on, just before submit was pressed.
+ * - `jobCountry`: 'US' once a page in this tab said the job is there. The form itself often doesn't say.
  * - `addresses` and `confirmations`: what the page showed while the Application Form was still there.
  *
  * @typedef {{
@@ -18,6 +19,7 @@ import { askHost } from './host.js';
  *   codeSent?: boolean,
  *   refusals?: string[],
  *   step?: number,
+ *   jobCountry?: string,
  * }} TabRecord
  */
 
@@ -137,9 +139,13 @@ export async function noteApplication({ application: frames = [], buttons = [], 
   if ((record.sent === 'unclear' || record.sent === 'pressing') && refusalIn(frames, record)) {
     record = await updateRecord(form.tab, { sent: undefined });
   }
+  const jobCountry = frames.find((/** @type {any} */ frame) => frame.jobCountry)?.jobCountry;
+  if (jobCountry && record.jobCountry !== jobCountry) record = await updateRecord(form.tab, { jobCountry });
   const settled = buttons.map((/** @type {any} */ button) => ({ button, kind: settleKind(button, place) }));
   const mayBeLast = (/** @type {{button: any, kind: string}} */ { button, kind }) =>
     button.unproven && (kind === 'next' || kind === 'start') && (isApplication || place.wasApplication);
+  /** "By applying, you agree" says nothing about a button that only opens the application. */
+  const accepts = (/** @type {{button: any, kind: string}} */ { button, kind }) => button.implicitConsent && !(button.onSubmit && kind === 'start');
   // With Auto-submit off, a button that may send the application is the Applicant's to press.
   const maySend = settled.some(mayBeLast) && (await askHost('settings.read').then(({ autoSubmit }) => autoSubmit === true, () => false));
   return {
@@ -153,12 +159,14 @@ export async function noteApplication({ application: frames = [], buttons = [], 
       label: item.button.label,
       ...(item.button.emptySection && item.kind === 'add' && { emptySection: true }),
       ...(item.button.required && { required: true }),
-      ...(item.button.privacy && { privacy: true, description: item.button.description }),
+      ...(accepts(item) && { implicitConsent: true }),
+      ...(item.button.privacy && (accepts(item) || !item.button.implicitConsent) && { privacy: true, description: item.button.description }),
       ...(/\b(?:read and accept|agree to|accept)\b.*\bprivacy (?:consent )?(?:statement|policy|notice|agreement)\b/i.test(item.button.label) && { privacy: true }),
       kind: mayBeLast(item) && !maySend ? 'unknown' : item.kind,
       ...(mayBeLast(item) && { mayBeLast: true }),
       ...(item.button.disabled && { disabled: true }),
     })),
+    ...(record.jobCountry && { jobCountry: record.jobCountry }),
     ...(record.sent === 'submitted' && { submitted: true, evidence: record.evidence }),
   };
 }

@@ -5,7 +5,7 @@ import {
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { FormError } from '../../extension/shared/peer.js';
-import { EXTENSION_ID, HOST_NAME } from '../shared/paths.js';
+import { EXTENSION_ID, HOST_NAME, storeId } from '../shared/paths.js';
 import { AGENTS, agentName, OTHER } from './agents.js';
 import { command, readJson, readText, root, serverFile, SKILLS, stableNode, writeWhole } from './places.js';
 import {
@@ -146,7 +146,7 @@ export const manifestFor = (places) => ({
   description: 'Connects the Form extension to your agent.',
   path: places.wrapper,
   type: 'stdio',
-  allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
+  allowed_origins: [EXTENSION_ID, storeId()].filter(Boolean).map((id) => `chrome-extension://${id}/`),
 });
 
 /**
@@ -275,10 +275,22 @@ export function removeEverything(places, {
   return { copies, leftovers };
 }
 
-/** Opens Chrome's extensions page and copies the folder to load there. Chrome only lets a person, or an agent using the screen, add it. @param {Places} places */
-export async function openExtensionsPage(places) {
+/** @param {Places} places */
+function installedChrome(places) {
   const chrome = places.chrome.find((path) => existsSync(path));
   if (!chrome) throw new FormError('no_chrome', `${chromeMissingMessage(places.platform)} Download it from https://www.google.com/chrome, then run ${command} extension.`);
+  return chrome;
+}
+
+/** Opens the Extension's page in the Chrome Web Store. Chrome only lets a person, or an agent using the screen, add it. @param {Places} places @param {string} id */
+export async function openStorePage(places, id) {
+  const url = `https://chromewebstore.google.com/detail/${id}`;
+  return { url, opened: await launchChrome(installedChrome(places), url, { platform: places.platform }) };
+}
+
+/** Opens Chrome's extensions page and copies the folder to load there, for a copy that isn't from the store. @param {Places} places */
+export async function openExtensionsPage(places) {
+  const chrome = installedChrome(places);
   const folder = join(root, 'extension');
   const copied = copyText(folder, { platform: places.platform });
   const opened = await launchChrome(chrome, 'chrome://extensions', { platform: places.platform });

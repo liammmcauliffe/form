@@ -20,6 +20,10 @@ const ASSENT = /\b(?:agree|accept|acknowledge|confirm|consent|certify|attest|und
 /** Privacy notices need a new choice even when phrased as a simple acknowledgment. @param {any} field */
 export function isPrivacyField(field) {
   const label = String(field.label ?? '');
+  const choices = [label, ...(Array.isArray(field.options) ? field.options : [])].join(' ');
+  if (/\b(?:sms|texts|text messag(?:es?|ing)|text you)\b/i.test(choices) &&
+      /\b(?:receive|send|may we|would you like|permission|consent|opt(?:ing)?[- ]?in|agree(?:ment)?|authorize|subscribe)\b/i.test(choices)) return true;
+  if (/\b(?:privacidad|protección de datos|acepto (?:los )?términos y condiciones)\b/i.test(choices)) return true;
   if (/\b(?:phone|telephone)\b/i.test(label) && /\b(?:sms|text messages?)\b/i.test(field.description ?? '') &&
       /\b(?:by (?:providing|entering|giving|submitting)|agree|consent|permission)\b/i.test(field.description ?? '')) return true;
   if (/\b(?:consent|permission)\b.*\b(?:personal info(?:rmation)?|personal data)\b/i.test(label)) return true;

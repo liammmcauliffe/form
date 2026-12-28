@@ -3,6 +3,7 @@ import { drawBrain } from './brain.js';
 import { CATALOGUE, looksSensitive } from './shared/catalogue.js';
 import { ask } from './shared/ask.js';
 import { DOCUMENT_KINDS } from './shared/documents.js';
+import { needsInstall, showInstall } from './shared/install.js';
 import { FormError } from './shared/peer.js';
 
 /** @typedef {import('./shared/catalogue.js').CommonFact} CommonFact */
@@ -29,7 +30,7 @@ let connecting = false;
 
 /** Whether the problem is that Form's connector can't be reached. @param {any} error */
 const isOffline = (error) =>
-  !(error instanceof FormError) || ['host_not_connected', 'disconnected', 'timeout'].includes(error.code);
+  !(error instanceof FormError) || needsInstall(error) || ['host_not_connected', 'disconnected', 'timeout'].includes(error.code);
 
 /** Loads everything, retrying until the connector answers. */
 async function connect() {
@@ -37,12 +38,25 @@ async function connect() {
   connecting = true;
   connected = false;
   // Chrome starts the connector with the page, so give it a moment before worrying anyone.
-  const warn = setTimeout(() => (find('#offline').hidden = false), 1500);
+  /** @type {any} */
+  let problem;
+  let isLate = false;
+  const show = () => {
+    if (!isLate) return;
+    showInstall(problem);
+    find('#offline').hidden = needsInstall(problem);
+  };
+  const warn = setTimeout(() => {
+    isLate = true;
+    show();
+  }, 1500);
   for (;;) {
     try {
       await load();
       break;
-    } catch {
+    } catch (error) {
+      problem = error;
+      show();
       await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
     }
   }
@@ -50,6 +64,7 @@ async function connect() {
   connecting = false;
   connected = true;
   find('#offline').hidden = true;
+  showInstall();
   arrange();
   find('#sections').toggleAttribute('disabled', false);
   for (const row of rows.values()) if (row.edited) void row.save();
@@ -494,7 +509,7 @@ function arrange() {
 search.addEventListener('input', arrange);
 
 find('#repair').addEventListener('click', async () => {
-  const message = "Form can’t save my answers. Keep my Memory tab open and preserve unsaved edits. Run Form’s check command from my installed Form folder (./form check or .\\form.cmd check on Windows). Repair the connector with setup if needed. If you can control Chrome, open chrome://extensions, enable Developer mode if needed and use Load unpacked on the installed Form extension folder only if missing. Enable an existing copy instead. Don’t reload the extension or close the tab while edits are pending. If you can’t control Chrome, walk me through that step. Run check again, verify Memory reconnects and pending edits save, then continue Set up Form if needed. Never ask for my password or submit applications.";
+  const message = "Form can’t save my answers. Keep my Memory tab open and preserve unsaved edits. Run Form’s check command from my installed Form folder (./form check or .\\form.cmd check on Windows). Repair the connector with setup if needed. If you can control Chrome, open chrome://extensions and turn Form on if it’s off. Only if it’s missing, run Form’s extension command (./form extension) and follow the steps it prints. Don’t reload the extension or close the tab while edits are pending. If you can’t control Chrome, walk me through that step. Run check again, verify Memory reconnects and pending edits save, then continue Set up Form if needed. Never ask for my password or submit applications.";
   try {
     await navigator.clipboard.writeText(message);
     find('#repair').textContent = 'Copied';

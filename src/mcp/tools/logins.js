@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+const noticeAccepted = z.boolean().optional().describe('Only after sign_in came back as "needs_applicant" for its notice, the Applicant has seen the notice\'s words and said Yes to it for this job. Never reuse a Yes from another job, and never decide it yourself.');
 const tab = z.number().int().describe('The tab number returned by open_application');
 /** Signing in can take two tries, each waiting for the site. */
 const options = { timeoutMs: 170_000 };
@@ -14,6 +15,7 @@ export const loginTools = [
     input: {
       tab,
       mode: z.enum(['create', 'existing']).describe('"create" for a new account, "existing" to sign in to one'),
+      noticeAccepted,
     },
     run: (input, link) => link.request('login.signIn', input, options),
   },

@@ -44,6 +44,7 @@ async function look(tab) {
     origin: originOf(url),
     logins,
     choosing: frames.some(({ result }) => result.choosing),
+    registrationMissing: frames.flatMap(({ frame, result }) => result.registrationMissing.map((/** @type {any} */ field) => ({ ...field, id: frame + '-' + field.id }))),
     registering: frames.some(({ result }) => result.registering),
     pastLogin: !frames.some(({ result }) => result.registering) && !logins.length && frames.some(({ result }) => result.pastLogin),
     codes: frames.flatMap(({ frame, document, result }) => result.codes.map((/** @type {any} */ code) => ({ ...code, frame, document }))),
@@ -222,15 +223,16 @@ export const loginCommands = {
       return now;
     }),
 
-  /** `origin` is the site the password belongs to. The page has to be there all the way through. */
-  'internal.login.submit': ({ tab, login, origin, email, password }) =>
+  /** `accepted` is the notice beside the button, once the Applicant has agreed to it. `origin` is the site the password belongs to. The page has to be there all the way through. */
+  'internal.login.submit': ({ tab, login, origin, email, password, accepted }) =>
     inTab(tab, async () => {
       /** Calls the document the login was found in, as long as it's still there. @param {string} name @param {any[]} args */
       const send = async (name, ...args) => {
         const page = await frameIn(tab, 0);
         const frame = await frameIn(tab, login.frame);
-        const isThere = originOf(page?.url) === origin && originOf(frame?.url) === origin && frame?.documentId === login.document &&
-          frame?.url && loginSite(frame.url, await employerOf(tab)) === loginSite(login.url, login.employer);
+        const site = loginSite(login.url, login.employer);
+        const isThere = site && page?.url && (!site.includes('/recruiting/') || loginSite(page.url) === site) && originOf(page?.url) === origin && originOf(frame?.url) === origin && frame?.documentId === login.document &&
+          frame?.url && loginSite(frame.url, await employerOf(tab)) === site;
         if (!origin || !isThere) throw changed();
         const reply = await callPage(tab, name, [login.id, ...args], login.document).catch((error) => {
           // The error could quote what was sent.
@@ -253,7 +255,7 @@ export const loginCommands = {
       }
       const before = await look(tab);
       // Sending the form can take its document away before it answers.
-      const pressed = await send('pressLogin').catch((error) => {
+      const pressed = await send('pressLogin', accepted ?? '').catch((error) => {
         if (error.code === 'page_changed') return 'pressed';
         throw error;
       });
@@ -264,12 +266,12 @@ export const loginCommands = {
       const fresh = now.lines.filter((line) => !untouched.lines.includes(line));
       return {
         // A complaint can appear while typing, or say the same thing as last time.
-        result: result ?? judge(untouched, now, login) ?? judge({ ...untouched, lines: [] }, { ...now, lines: now.complaints }, login) ?? (current?.layer && current.filled && !now.complaints.length ? 'press_needed' : 'unclear'),
+        result: pressed === 'privacy' ? 'privacy' : now.registrationMissing.length && !current ? 'registration' : result ?? judge(untouched, now, login) ?? judge({ ...untouched, lines: [] }, { ...now, lines: now.complaints }, login) ?? (current?.layer && current.filled && !now.complaints.length ? 'press_needed' : 'unclear'),
         pressed,
         button: current?.layer,
         rules: [...new Set([...fresh.filter((line) => RULES.test(line)), ...(current?.rules.split('\n') ?? [])])].filter(Boolean).join('\n').slice(0, 600),
         said: said(result, now, fresh),
-        missing: current?.missing ?? [],
+        missing: current?.missing ?? now.registrationMissing,
       };
     }),
 

@@ -5,6 +5,15 @@ const RETRY_ALARM = 'form.reconnect';
 
 /** @type {Peer | null} */
 let peer = null;
+/** Why the connector last stopped. */
+let problem = new FormError('host_not_connected', "Form's connector isn't running. Run `./form check` in the Form folder.");
+
+/** Chrome's own reason, told apart so Form's pages can say what to do. @param {string} [reason] */
+function problemFrom(reason = '') {
+  if (/not found/i.test(reason)) return new FormError('host_missing', "The part of Form that runs on this computer isn't installed yet.");
+  if (/forbidden/i.test(reason)) return new FormError('host_outdated', 'The part of Form that runs on this computer needs updating.');
+  return new FormError('host_not_connected', "Form's connector isn't running. Run `./form check` in the Form folder.");
+}
 
 /**
  * Connects to Form's host and keeps reconnecting. An open connection also keeps
@@ -30,8 +39,8 @@ export function startHostConnection(onRequest, onReady) {
     peer = current;
     port.onMessage.addListener((message) => void current.receive(message));
     port.onDisconnect.addListener(() => {
-      void chrome.runtime.lastError;
-      current.close(new FormError('disconnected', "Form's connector stopped."));
+      problem = problemFrom(chrome.runtime.lastError?.message);
+      current.close(problem.code === 'host_not_connected' ? new FormError('disconnected', "Form's connector stopped.") : problem);
       peer = null;
       setTimeout(connect, retryMs);
       retryMs = Math.min(retryMs * 2, 30_000);
@@ -49,6 +58,6 @@ export function startHostConnection(onRequest, onReady) {
 
 /** Asks the host for something it keeps. @param {string} method @param {any} [params] */
 export function askHost(method, params) {
-  if (!peer) throw new FormError('host_not_connected', "Form's connector isn't running. Run `./form check` in the Form folder.");
+  if (!peer) throw problem;
   return peer.request(method, params);
 }

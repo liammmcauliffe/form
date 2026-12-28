@@ -36,9 +36,13 @@ export const uploadCommands = {
         for (const chunk of chunks) await send('addToFile', [chunk]);
         outcome = await send('attachFile', [id.local, name, type, beside]);
       }
+      const form = await readForm(tab);
+      const previous = form.uploads?.find((/** @type {any} */ item) => item.id === field && item.file);
       return {
-        ...(outcome ?? { status: 'not_found', message: 'That upload is no longer on the page. Read the form again.' }),
-        form: await readForm(tab),
+        ...(outcome ?? { status: 'not_found', message: previous
+          ? 'This upload already has a file. To replace it, remove only that file on the page, then read the form again for the new upload.'
+          : 'That upload is no longer on the page. Read the form again.' }),
+        form,
       };
     });
   },

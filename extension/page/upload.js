@@ -7,6 +7,7 @@
   const GENERIC = /^(attach|upload|browse|choose|select|add|drop|drag|or|and|your?|an?|the|new|files?|documents?|here|from|this|device|computer|manually|enter|click|tap|to|up|max(imum)?|sizes?|accepted|types?|required|pdf|docx?|rtf|txt|odt|\W|\d+ ?[km]b)+$/i;
   const REQUIRED_MARK = /[*✱]\s*$/;
   const DROP_WORDS = /\b(drag|drop)\b.*\b(files?|here|resume|résumé|cv|cover letter)\b|\bdrop ?zone\b/i;
+  const DROP_AREA = '[class*=drop i], [id*=drop i], [data-testid*=drop i], [data-automation-id*=drop i], [data-role*=drop i]';
   const BUSY_WORDS = /\b(uploading|loading|analy[sz]ing|processing|parsing)\b/i;
   const FILE_NAME = /^[^/]*(?:[^\s/.,]|[^\s/.,]\.\.)\.(pdf|docx?|rtf|txt|odt)(\s*\(.*\))?$/i;
   const ACCEPT_WAIT_MS = 45_000;
@@ -104,10 +105,10 @@
     for (const { text, parent } of seenText(root)) {
       if (!DROP_WORDS.test(text)) continue;
       let zone = parent;
-      while (zone.parentElement && zone.parentElement !== root && !zone.matches('[class*=drop i], [id*=drop i], [data-testid*=drop i], [data-automation-id*=drop i]')) {
+      while (zone.parentElement && zone.parentElement !== root && !zone.matches(DROP_AREA)) {
         zone = zone.parentElement;
       }
-      if (!zone.matches('[class*=drop i], [id*=drop i], [data-testid*=drop i], [data-automation-id*=drop i]')) zone = parent;
+      if (!zone.matches(DROP_AREA)) zone = parent;
       // Ashby names the words inside its drop area after it too, so the input is beside the outermost.
       let outer = zone;
       while (outer.parentElement && outer.parentElement !== root && outer.parentElement.matches('[class*=drop i]')) outer = outer.parentElement;
@@ -118,7 +119,7 @@
   }
 
   /** @param {string} text */
-  const meaningful = (text) => /\p{L}{2}/u.test(text) && !/^note:\s/i.test(text) && !/^(?:note:?|view all jobs|skip to main content|file input \d+|successfully uploaded!?|\d+(?:\.\d+)?\s*[kmg]b)$/i.test(text) && !GENERIC.test(text) && !FILE_NAME.test(text);
+  const meaningful = (text) => /\p{L}{2}/u.test(text) && !/^(?:file[- ]input|btn[-_ ]?forceResume|rec[-_ ]easyresume[-_ ]file|inscription form user form assets attributes \d+ file|please fill out this application[.!]?|hello[!, ]+let['’]s start your application[.!]?)$/i.test(text) && !/^note:\s/i.test(text) && !/^(?:note:?|view all jobs|skip to main content|file input \d+|successfully uploaded!?|\d+(?:\.\d+)?\s*[kmg]b|(?:remove|delete|replace|change|clear|view|preview|download)(?: (?:the |your )?(?:file|resume|résumé|document|attachment))?)$/i.test(text) && !GENERIC.test(text) && !FILE_NAME.test(text);
 
   /** @param {Element | null | undefined} element */
   const firstMeaningful = (element) => {
@@ -133,6 +134,18 @@
   const ownName = (/** @type {Element} */ element) =>
     clean((element.getAttribute('name') || element.id || '').replace(/[_\-[\]]+/g, ' '));
 
+  const DOCUMENT_TITLE = /^(?:(?:add|upload|import|attach) (?:your |a )?)?(?:resume|résumé|cv|cover letter|transcripts?|supporting documents?|additional documents?)(?:\s*\/\s*cv)?(?: only| upload)?\s*[:*✱]?$/i;
+
+  /** The heading of the section an upload is in, if it names a document and the section holds no other upload. @param {Element} area */
+  function sectionTitle(area) {
+    for (let node = area.parentElement; node && !node.matches('form, main, body'); node = node.parentElement) {
+      if (node.querySelectorAll('input[type=file]').length > 1) return undefined;
+      const title = [...node.querySelectorAll('h2, h3, h4, legend, [role=heading]')].find((heading) => visible(heading) && DOCUMENT_TITLE.test(clean(heading.textContent)));
+      if (title) return { text: clean(title.textContent), parent: title };
+    }
+    return undefined;
+  }
+
   /** @param {Element} element @param {Element} area @returns {{text: string, parent?: Element}} */
   function labelOf(element, area) {
     if (element.matches(SAP_TRIGGER)) {
@@ -141,6 +154,8 @@
     }
     if (/\/ApplicationMethods\/?$/i.test(location.pathname) && document.querySelectorAll('input[type=file]').length === 1 &&
         /from device/i.test(document.body.innerText) && /without resume/i.test(document.body.innerText)) return { text: 'Resume from device' };
+    if (document.querySelectorAll('input[type=file]').length === 1 && [...document.querySelectorAll('button, a, [role=button]')].some((way) =>
+      visible(way) && /^use my r[eé]sum[eé]$/i.test(clean(way.textContent)))) return { text: 'Resume' };
     const explicit = element.closest('[data-field-path="resume"],[data-testid="resume-upload"],[data-automation-id="resumeUpload"]');
     if (explicit && explicit.querySelectorAll('input[type=file]').length === 1)
       return { text: 'Resume', parent: explicit };
@@ -148,8 +163,9 @@
     const pasted = /^type or paste your (.{1,60}?) here$/i.exec(clean(element.closest('.jv-add-attachment')?.querySelector('label[for^="jv-paste"]')?.textContent));
     if (pasted) return { text: pasted[1] };
     const heading = [...area.querySelectorAll('h2,h3,h4,legend,[role=heading],label,button,[role=button]')].find((node) =>
-      visible(node) && /^(?:(?:add|upload) (?:your )?)?(?:resume|résumé|cv|cover letter|supporting documents?|additional documents?)(?:\s*\/\s*cv)?(?: only)?\s*[*✱]?$/i.test(clean(node.textContent)));
+      visible(node) && DOCUMENT_TITLE.test(clean(node.textContent)));
     if (heading) return { text: clean(heading.textContent), parent: heading };
+    const plainly = (/** @type {{text: string, parent?: Element}} */ found) => (/^attachments?:?\s*[*✱]?$/i.test(found.text) ? (sectionTitle(area) ?? found) : found);
     const group = element.closest('fieldset, [role=group][aria-labelledby]');
     const labels = /** @type {HTMLInputElement} */ (element).labels ?? [];
     const named = [
@@ -160,12 +176,12 @@
     ];
     for (const candidate of named) {
       const piece = firstMeaningful(candidate);
-      if (piece) return piece;
+      if (piece) return plainly(piece);
     }
     const spoken = [element.getAttribute('aria-label'), element.getAttribute('label'), inputOf(element)?.getAttribute('aria-label')].map(clean).find(meaningful) ?? '';
     if (meaningful(spoken)) return { text: spoken };
     const inside = firstMeaningful(area);
-    if (inside && !DROP_WORDS.test(inside.text)) return inside;
+    if (inside && !DROP_WORDS.test(inside.text)) return plainly(inside);
     /** @type {Element | null} */
     let beside = area;
     for (let step = 0; beside && step < 3; step++, beside = beside.parentElement) {
@@ -175,7 +191,9 @@
         if (piece) return piece;
       }
     }
-    return inside ?? { text: ownName(element) || 'File upload' };
+    const name = ownName(element);
+    if (/^(?:btn forceResume|rec easyresume file)$/i.test(name)) return { text: 'Resume' };
+    return inside ?? { text: meaningful(name) ? name : 'File upload' };
   }
 
   /** @param {Element} element @param {Element} area @param {{text: string, parent?: Element}} label */
@@ -241,6 +259,13 @@
     };
     const places = [...inputs, ...(document.body ? zones(document.body) : []).filter((zone) => !inChat(zone) && !nativeZone(zone) && !around.some((element) => zone.contains(element) || element.contains(zone)))];
     const entries = places.filter((element) => {
+      const widget = element.closest('[class*=upload i],[class*=attachment i],[data-testid*=upload i],[data-field-path=resume]');
+      if (widget && widget.querySelectorAll('input[type=file]').length === 2 &&
+          element.matches('input[type=file]:not([name]),input[type=file][name=""],input[type=file][name*=remote_url]') &&
+          !visible(element) && !inputOf(element)?.files?.length && !element.matches('[required],[aria-label],[aria-labelledby]')) {
+        const local = widget.querySelector('input[type=file][name]:not([name=""]):not([name*=remote_url])');
+        if (local && inputs.includes(local) && /resume|résumé|cover.?letter|cv\b/i.test(clean(widget.textContent) + ' ' + ownName(local))) return false;
+      }
       // Ashby renders a separate unnamed drop input beside the named résumé input.
       if (!element.matches('input[type=file]:not([name]), input[type=file][name=""]') || visible(element) ||
           inputOf(element)?.files?.length || element.hasAttribute('aria-label') || element.hasAttribute('aria-labelledby')) return true;

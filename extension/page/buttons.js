@@ -11,7 +11,7 @@
   if (form.sections.buttons) return;
   const { clean, visible, inChat, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
 
-  const BUTTONS = 'button, input[type=submit], input[type=button], input[type=image], input[type=reset], a[href], a[onclick], [role=button], [onclick][class*=btn i], [onclick][class*=button i]';
+  const BUTTONS = 'button, input[type=submit], input[type=button], input[type=image], input[type=reset], a[href], a[onclick], [role=button], [onclick][class*=btn i], [onclick][class*=button i], div[onclick], span[onclick], div[tabindex="0"], span[tabindex="0"]';
   const PAGE_CHROME = 'nav, footer, [role=navigation], [role=contentinfo], [role=search], [id*=cookie i], [class*=cookie i], [id*=onetrust i]';
   const WIDGET = '[aria-haspopup], [aria-expanded], [aria-pressed], [role=combobox] *, [role=listbox] *, [role=radiogroup] *, [role=grid] *';
   const MAX_LABEL = 80;
@@ -45,9 +45,13 @@
 
   /** @param {string} name */
   const kindOf = (name) => {
-    if (/^(?:skip to (?:the )?(?:main content|menu|navigation|job (?:description|details)|conversation widget)|(?:next|previous) (?:slide|carousel item)|continue to job list|internal apply|apply as an internal candidate)$/i.test(name)) return 'other';
+    if (/^(?:skip to (?:the )?(?:main content|primary content|footer|menu|navigation|job (?:description|details)|conversation widget)|(?:next|previous) (?:slide|carousel item)|continue to job list|internal apply|apply as an internal candidate)$/i.test(name)) return 'other';
     if (/^submit feedback\W*$/i.test(name) || ASKS_WHY.test(name)) return 'other';
+    if (/^(?:(?:view|see|browse|show) )?all (?:open |current )?(?:jobs|positions|openings|roles)$|^do you (?:already |currently )?work (?:at|for|here)\b.{0,60}\?$/i.test(name)) return 'other';
     if (/^apply manually$/i.test(name)) return 'start';
+    if (/^¡?aplica ahora[!.]?$/i.test(name)) return 'apply';
+    if (/^enviar (?:mi )?(?:candidatura|solicitud)$/i.test(name)) return 'submit';
+    if (/^(?:don['’]t have an account\?\s*)?create one now\.?$/i.test(name)) return 'sign_in';
     if (SUBMITS.test(name)) return 'submit';
     if (/\bjoin (?:our |the )?talent community\b|^(?:next|previous) similar jobs$|^add to cart$|^archive of previous .*privacy notices?$|^terms and conditions\b.*privacy notice/i.test(name)) return 'other';
     if (/^forgot (?:your )?(?:username or )?password\??$/i.test(name)) return 'sign_in';
@@ -56,7 +60,7 @@
     if (/^continue with (?:google|linkedin|apple|facebook)$/i.test(name)) return 'sign_in';
     if (/^without resume$/i.test(name) && /\/ApplicationMethods\/?$/i.test(location.pathname)) return 'start';
     if (/^from device$/i.test(name)) return 'other';
-    if (/^i['’]m interested[!.]?$/i.test(name) && (location.hostname === 'jobs.smartrecruiters.com' || document.querySelector('script[type="application/ld+json"]')?.textContent?.includes('"JobPosting"'))) return 'apply';
+    if (/^i['’]m interested[!.]?$/i.test(name) && (location.hostname === 'jobs.smartrecruiters.com' || /(?:^|\.)zohorecruit\.(?:com|eu|in)$/i.test(location.hostname) || [...document.querySelectorAll('script[type="application/ld+json"]')].some((script) => script.textContent?.includes('"JobPosting"')))) return 'apply';
     if (STARTS.test(name)) return 'start';
     if (name.length > MAX_LABEL || UNCLEAR.test(name)) return 'unknown';
     if (HARMLESS.test(name) || /^[▾▼⌄▴▲⌃]$/.test(name)) return 'other';
@@ -68,7 +72,7 @@
     const input = element instanceof HTMLInputElement ? element.value || element.alt : '';
     const seen = buttonText(element);
     const image = element.querySelector('img[alt], svg title');
-    return [seen, clean(input), referenced(element, 'aria-labelledby'), clean(element.getAttribute('aria-label')), clean(buttonIn(element)?.getAttribute('aria-label')), clean(element.getAttribute('title')), clean(image?.getAttribute('alt') ?? image?.textContent)].filter(Boolean);
+    return [seen, clean(input), referenced(element, 'aria-labelledby'), clean(element.getAttribute('aria-label')), clean(buttonIn(element)?.getAttribute('aria-label')), clean(element.getAttribute('title')), ...['data-tooltip', 'data-original-title', 'data-bs-original-title'].map((name) => clean(element.getAttribute(name))), clean(image?.getAttribute('alt') ?? image?.textContent)].filter(Boolean);
   };
 
   const ownerForm = (/** @type {Element} */ element) =>
@@ -103,6 +107,8 @@
     const controls = [...document.querySelectorAll('input, select, textarea, [role=combobox]:not(input), [contenteditable=true]')].filter((control) => {
       const type = control instanceof HTMLInputElement ? control.type : '';
       if (IGNORED_INPUTS.includes(type) || control.closest(PAGE_CHROME) || inChat(control) || form.isJobSearch(control) || form.isLeftover(control)) return false;
+      if (type === 'file' && !visible(control) && !control.closest('form') && !control.matches('[required],[aria-required=true]') &&
+          [...document.querySelectorAll('button,a')].some((action) => /^¡?aplica ahora!?$/i.test(clean(action.textContent)))) return false;
       if (type !== 'file' && !visible(control) && !['radio', 'checkbox'].includes(type)) return false;
       if (['radio', 'checkbox'].includes(type) && !visible(control.parentElement ?? control)) return false;
       return !SEARCHES.test(nameOf(control).replace(/[_-]/g, ' '));
@@ -222,6 +228,37 @@
     Boolean(element.closest('dialog, [role=dialog], [role=alertdialog], [class*=dialog i], [class*=modal i]')) &&
     [...document.querySelectorAll('input[type=password]')].some(visible);
 
+  /**
+   * Whether a section has nothing in it but its title, a sentence of help and "Add". Anything else,
+   * such as a school's name, may be a record that's already there.
+   * @param {HTMLElement} section @param {string} heading
+   */
+  const isEmptySection = (section, heading) => {
+    const lines = section.innerText.split(/\n+/).map(clean).filter((line) => line && line.replace(/\s*(?:[*✱]|\(required\)|\(optional\))$/i, '') !== heading && !/^(?:[+＋]\s*)?add(?: work experience| education| another)?$/i.test(line));
+    return lines.every((line) => /^no (?:work experience|education|items|entries|records) (?:added|available|to display|yet)[.!]?$/i.test(line) ||
+      (line.length < 240 && line.split(' ').length > 3 && /[.!:]$/.test(line) && /^(?:please|add|tell|list|include|enter|provide|describe|start with|click|use)\b/i.test(line)));
+  };
+
+  /** Where the job is, from what the page tells search engines. Only a job that's nowhere but in the US counts. */
+  const jobCountry = () => {
+    /** @type {string[]} */
+    const countries = [];
+    const walk = (/** @type {any} */ node) => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== 'object') return;
+      if ([node['@type']].flat().includes('JobPosting')) {
+        for (const place of [node.jobLocation].flat()) {
+          const country = place?.address?.addressCountry;
+          countries.push(clean(typeof country === 'object' ? country?.name : country) || 'unknown');
+        }
+      } else walk(node['@graph']);
+    };
+    for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+      try { walk(JSON.parse(script.textContent ?? '')); } catch { /* Some sites write it wrong. */ }
+    }
+    return countries.length && countries.every((name) => /^(?:us|usa|u\.s\.(?:a\.)?|united states(?: of america)?)$/i.test(name)) ? 'US' : undefined;
+  };
+
   /** @param {Element} element */
   const describe = (element) => {
     const names = namesOf(element);
@@ -256,9 +293,13 @@
       /from device|select your resume/i.test(document.body.innerText);
     // UKG Ready asks how to begin on a page of its own.
     const waysIn = names.length > 0 && names.every((name) => /^(?:type it in myself|use my r[eé]sum[eé])$/i.test(name)) &&
-      !sendsForm(element) && !questions().length && !isReview() && !isLastStep();
+      !sendsForm(element) && questions().every((item) => item.matches('input[type=file]') && !visible(item)) && !isReview() && !isLastStep();
     if ((methodChoice && !isReview() && !isLastStep()) || waysIn) kind = 'start';
+    const contactWay = names.length && names.every((name) => /^(?:continue with (?:e-?mail|phone)|use e-?mail instead)$/i.test(name)) &&
+      !sendsForm(element) && !isReview() && !isLastStep() && !questions().length;
+    if (contactWay) kind = 'start';
     const policyLink = element instanceof HTMLAnchorElement && /^(?:[*✱]\s*)?(?:terms of use|terms (?:and|&) conditions|(?:.* )?privacy (?:notice|policy|statement))\b/i.test(names[0]);
+    if (policyLink && !sendsForm(element)) kind = 'other';
     const mandatoryPolicy = policyLink && (element.getAttribute('aria-required') === 'true' ||
       /^(?:[*✱]|required\b)|[*✱]$/i.test(names[0]) || Boolean(element.closest('.requiredFieldWrapper')));
     let policy = /^read and accept (?:the )?data privacy statement\.?$/i.test(names[0]) ? names[0] : '';
@@ -279,26 +320,28 @@
     // "Agree" on a privacy notice only closes it, as long as the page says more steps follow.
     if (kind === 'unknown' && dialog && names.every((name) => /^agree$/i.test(name)) && !sendsForm(element) &&
         /\bprivacy (?:notice|policy|statement|agreement)\b/i.test(dialogText) && hasMoreSteps()) kind = 'other';
+    const notice = !cookie && !policyLink && ['apply', 'finish', 'submit', 'next', 'sign_in', 'start'].includes(kind) ? form.noticeOn(element, kind) : undefined;
+    const implied = notice?.text;
+    if (implied) policy = implied;
     const doubtful = !isCode && sendsForm(element) && kind === 'other' && !/\b(save|cancel|reset|close)\b/i.test(names.join(' '));
     return {
       id: idOf(element),
       cookie: Boolean(cookie),
       // Autofill can expand a single empty section, never a submit control or an existing record.
-      ...(/^Add (?:Work Experience|Education)$/i.test(addLabel) && element.matches('button[type=button]') &&
+      ...(/^Add (?:Work Experience|Education)$/i.test(addLabel) && element.matches('button[type=button], [role=button], button:not([type])') && !sendsForm(element) &&
         section && !section.querySelector('input:not([type=hidden]), textarea, select, [role=combobox], [data-automation-id^=delete], [aria-label^=Edit]') &&
-        /^(?:work experience|education)\s*(?:[*✱]|\(required\))?\s+(?:no (?:work experience|education|items|entries) (?:added|available|to display)\.?\s+)?add(?: work experience| education)?$/i
-          .test(clean(/** @type {HTMLElement} */ (section).innerText)) && { emptySection: true }),
+        isEmptySection(/** @type {HTMLElement} */ (section), heading) && { emptySection: true }),
       policyLink,
       ...(mandatoryPolicy && { required: true }),
       closeDialog,
-      ...(/\bprivacy (?:consent )?(policy|notice|statement|agreement)\b/i.test(policy) && { privacy: true, description: policy.length > 4000 ? policy.slice(0, 3999) + '…' : policy }),
+      ...((implied || /\bprivacy (?:consent )?(policy|notice|statement|agreement)\b/i.test(policy)) && { privacy: true, ...(implied && { implicitConsent: true, ...(notice?.onSubmit && { onSubmit: true }) }), description: policy.length > 4000 ? policy.slice(0, 3999) + '…' : policy }),
       label: (addLabel || (closeDialog && (!names.length || /^[×x]$/i.test(names[0])) ? 'Close dialog' : names[0]) || '').slice(0, MAX_LABEL) || 'Button with no name',
       kind: doubtful ? 'unknown' : kind,
       disabled: [element, buttonIn(element)].some((part) => part?.matches(':disabled, [disabled], [aria-disabled=true]')) || undefined,
       sends: sendsForm(element),
       link: goesToPage(element),
       opens: element.matches('[aria-haspopup]:not([aria-haspopup=false]), [data-toggle=dropdown], [data-bs-toggle=dropdown], [role=menuitem]') || undefined,
-      unproven: (kind === 'next' || kind === 'start') && !methodChoice && !waysIn && !goesToPage(element) && !names.every((name) => LEADS_ON.test(name)) && !hasMoreSteps(),
+      unproven: (kind === 'next' || kind === 'start') && !methodChoice && !waysIn && !contactWay && !goesToPage(element) && !names.every((name) => LEADS_ON.test(name)) && !hasMoreSteps(),
     };
   };
 
@@ -308,6 +351,8 @@
   form.sections.buttons = () =>
     /** @type {Element[]} */ (buttonsWithin(document, BUTTONS))
       .filter((element) => visible(element) && !inChat(element) && !form.isJobSearch(element) && !isCovered(element) && !element.parentElement?.closest('button, a[href], [role=button]') && !element.matches('[role=option], [role=combobox], [role=radio], [role=checkbox], [role=switch]'))
+      .filter((element) => !element.matches('div,span') || element.matches('[role=button],[class*=btn i],[class*=button i]') ||
+        /^(?:continue with (?:e-?mail|phone)|use e-?mail instead|type it in myself|use my r[eé]sum[eé])$/i.test(clean(element.textContent)))
       .map((element) => ({ element, item: describe(element) }))
       .filter(({ element, item: { kind, label, sends, cookie, privacy, policyLink, closeDialog } }) => {
         // The calendar beside a date only offers another way to fill that date.
@@ -400,6 +445,7 @@
       applicationHeading: [...document.querySelectorAll('h1,h2,[role=heading]')].filter(visible)
         .map((heading) => clean(heading.textContent)).find((name) =>
           /^(?:my information|my experience|application questions|voluntary disclosures|self identify)$/i.test(name)),
+      jobCountry: jobCountry(),
       isApplication: questions().length > 0 || isReview() || asksInside(),
       confirmations: confirmations(),
       dialogs: inDialogs(),
@@ -565,13 +611,15 @@
 
   /**
    * Presses a button, as long as it's still what the command read.
-   * @param {string} id @param {{label: string, kind: string, maySend: boolean}} expected
+   * @param {string} id @param {{label: string, kind: string, maySend: boolean, accepted?: string}} expected
+   * `accepted` is the notice beside the button, once the Applicant has agreed to it
    */
-  form.press = async (id, { label, kind, maySend }) => {
+  form.press = async (id, { label, kind, maySend, accepted }) => {
     const element = /** @type {HTMLElement | undefined} */ (elementOf(id));
     if (!element || !visible(element) || isCovered(element)) return 'changed';
     const now = describe(element);
     const isSame = now.kind === kind || kind === 'submit' || kind === 'unknown' || (kind === 'start' && now.kind === 'apply') || (kind === 'other' && now.kind === 'unknown');
+    if (now.implicitConsent && !(now.onSubmit && kind === 'start') && now.description !== accepted) return 'changed';
     if (now.label !== label || !isSame) return 'changed';
     if (now.disabled) return 'disabled';
     pressed = element;

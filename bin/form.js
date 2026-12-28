@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Form's setup commands: setup, extension, check, uninstall, tools and call. */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -9,12 +9,13 @@ import { FormError } from '../extension/shared/peer.js';
 import { AGENTS, agentName, agentNamed, agentRestart, OTHER } from '../src/install/agents.js';
 import { checkExtension, checkNode, runChecks } from '../src/install/check.js';
 import { dataDescription, deleteData } from '../src/install/data.js';
-import { command as formCommand, findPlaces, root, SKILLS } from '../src/install/places.js';
+import { command as formCommand, findPlaces, readJson, root, SKILLS } from '../src/install/places.js';
 import { isSupportedPlatform } from '../src/install/platform.js';
 import {
-  connectAgent, connectChrome, connectedAgents, entry, installPackages, installSkills, openExtensionsPage, refuseConflicts,
-  removeEverything, saveRecord,
+  connectAgent, connectChrome, connectedAgents, entry, installPackages, installSkills, openExtensionsPage, openStorePage,
+  refuseConflicts, removeEverything, saveRecord,
 } from '../src/install/steps.js';
+import { storeId } from '../src/shared/paths.js';
 
 const say = console.log;
 const places = findPlaces();
@@ -34,6 +35,16 @@ You can name more than one: --agent claude --agent cursor. Codex also accepts --
 
 To delete your answers as well: ${localForm} uninstall --delete-data`;
 
+/** Whether someone already uses Form here, so this is an update and not a first install. */
+function isUpdate() {
+  if (!readJson(places.record)?.root) return false;
+  try {
+    return readdirSync(join(places.formFolder, 'facts')).some((name) => name.endsWith('.json'));
+  } catch {
+    return false;
+  }
+}
+
 /** @param {string[]} asked the agents named this time, if any */
 function install(asked) {
   if (!isSupportedPlatform()) throw new FormError('not_supported', 'Form works on macOS, Linux and Windows.');
@@ -41,6 +52,7 @@ function install(asked) {
   const node = checkNode(places.platform);
   if (!node.ok) throw new FormError('old_node', node.fix);
 
+  const updating = isUpdate();
   const agents = [...new Set([...connectedAgents(places), ...asked.map(agentNamed)])];
   if (agents.length === 0) agents.push('chatgpt');
 
@@ -82,6 +94,20 @@ ${Object.values(SKILLS).map((folder) => `  ${join(root, folder, 'SKILL.md')}`).j
   }
 
   const restarts = agents.map((id) => (id === OTHER ? 'Restart your agent.' : agentRestart(id, places.platform)));
+  if (updating) {
+    return say(`
+Form is up to date. Your answers, passwords, documents and applications are as you left them.
+
+To finish:
+
+1. If you loaded Form from this folder, open chrome://extensions and choose the reload button on Form.
+   A copy from the Chrome Web Store updates by itself.
+2. ${restarts.join('\n   ')}
+
+Agents: Form is already set up, so don't ask the setup questions again. After step 1, run:
+
+   ${formCommand} check`);
+  }
   say(`
 Two steps left.
 
@@ -118,8 +144,19 @@ async function call(name, input) {
   process.stdout.write(`${text}\n`, () => process.exit(isError ? 1 : 0));
 }
 
-async function extension() {
+/** @param {boolean} fromFolder load this folder's copy, even if Form is in the Chrome Web Store */
+async function extension(fromFolder) {
   if ((await checkExtension(places)).ok) return say('✓ The Form extension is already connected.');
+  const id = storeId();
+  if (id && !fromFolder) {
+    const { url, opened } = await openStorePage(places, id);
+    return say(`${opened ? "Form's page in the Chrome Web Store should be open now." : `Open this page in Chrome: ${url}`} On that page:
+
+1. Choose Add to Chrome.
+2. Choose Add extension.
+
+Form's memory page opens when it's added. To make sure it worked, run ${formCommand} check.`);
+  }
   const { folder, copied, opened } = await openExtensionsPage(places);
   const folderShortcut = places.platform === 'darwin' ? 'Command-Shift-G' : 'Ctrl+L';
   const pasteShortcut = places.platform === 'darwin' ? 'Command-V' : 'Ctrl+V';
@@ -180,12 +217,12 @@ async function uninstall(options) {
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { agent: { type: 'string', multiple: true }, 'delete-data': { type: 'boolean' }, yes: { type: 'boolean' }, help: { type: 'boolean' } },
+    options: { agent: { type: 'string', multiple: true }, unpacked: { type: 'boolean' }, 'delete-data': { type: 'boolean' }, yes: { type: 'boolean' }, help: { type: 'boolean' } },
   });
   const [command] = positionals;
   if (values.help || command === undefined) say(help);
   else if (command === 'setup') install(values.agent ?? []);
-  else if (command === 'extension') await extension();
+  else if (command === 'extension') await extension(values.unpacked ?? false);
   else if (command === 'check') await check();
   else if (command === 'tools') say((await import('../src/mcp/call.js')).describeTools(positionals[1]));
   else if (command === 'call') await call(positionals[1], positionals[2]);

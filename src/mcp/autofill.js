@@ -1,11 +1,20 @@
 /** Fills in what Form can answer from Memory, and learns from what the Bot fills in. */
 import { listFacts } from '../store/facts.js';
 import { learnMatch, recallMatch } from '../store/matches.js';
-import { answerKnown, isBlank, likelyAnswer, localPhone, optionsOf, plain } from './known-questions.js';
+import { findConflicts } from './conflicts.js';
+import { answerKnown, choose, isBlank, likelyAnswer, localPhone, optionsOf, plain } from './known-questions.js';
+import { stateNames } from './places.js';
 import { needsDecision } from './sensitive.js';
 
 /** An answer can bring up more questions, so look again, but not forever. */
 const ROUNDS = 4;
+/** How long to wait for a site that's still reading the résumé it was given. */
+const PARSING_MS = 12_000;
+/** Each skill takes a search of its own. */
+const MAX_SKILLS = 12;
+
+/** Nothing has been answered here: it's empty, or a list still shows the choice it opened with. @param {any} field */
+const isOpen = (field) => isBlank(field.value) || field.untouched === true;
 
 // Applicants can name their own facts. Only use an alias if it gives one unambiguous answer.
 const aliases = /** @type {Record<string, string[]>} */ ({
@@ -24,6 +33,11 @@ const aliases = /** @type {Record<string, string[]>} */ ({
   graduation_month: ['expected_graduation_month'],
   graduation_year: ['expected_graduation_year'],
   phone_type: ['phone_device_type', 'contact_phone_type'],
+  us_citizen: ['us_citizenship', 'is_us_citizen', 'united_states_citizen', 'u_s_citizen'],
+  portfolio: ['website', 'personal_website', 'portfolio_url', 'website_url'],
+  availability_start: ['available_from', 'internship_start_date', 'earliest_start_date'],
+  availability_end: ['available_until', 'internship_end_date'],
+  full_time_hours: ['full_time_availability', 'can_work_full_time'],
 });
 
 const factsByKey = () => new Map(listFacts().map((fact) => [fact.key, fact]));
@@ -86,16 +100,49 @@ async function findCity(tab, field, fact, link) {
     if (optionsTotal) continue;
     const places = options.filter((/** @type {string} */ option) => {
       const [first, ...rest] = option.split(',').map(plain);
-      return first === plain(city) && rest.includes(plain(state));
+      return first === plain(city) && stateNames(state).some((name) => rest.includes(name));
     });
     if (places.length) return places.length === 1 ? places[0] : undefined;
   }
   return undefined;
 }
 
-/** @param {number} tab @param {import('./link.js').Link} link */
-export async function autofill(tab, link) {
-  const facts = factsByKey();
+/**
+ * Looks for a school, degree or subject in a list that doesn't take it as it's saved.
+ * @param {number} tab @param {any} field @param {{value: any, fact?: string}} saved @param {import('./link.js').Link} link
+ * @returns {Promise<{value?: string, suggested?: string}>}
+ */
+async function findStudy(tab, field, { value, fact = '' }, link) {
+  const wanted = String([value].flat()[0]);
+  const words = plain(wanted).split(' ');
+  const level = /^b(?:achelor|\s?s\b|\s?a\b)/.test(plain(wanted)) ? 'Bachelor' : /^m(?:aster|\s?s\b|\s?a\b)/.test(plain(wanted)) ? 'Master' : '';
+  const queries = fact === 'degree' ? [level] : fact === 'field_of_study' ? [wanted, wanted.split(/\s+/)[0]] : [wanted];
+  for (const query of new Set(queries.filter(Boolean))) {
+    const reply = /** @type {any} */ (await link.request('form.search', { tab, field: field.id, query }).catch(() => undefined));
+    const options = reply?.options ?? [];
+    const exact = choose(fact, wanted, options);
+    if (exact) return { value: exact };
+    // "Computer and Information Science" is close to "Computer Science", which is for the Bot to judge.
+    const near = fact === 'field_of_study' ? options.filter((/** @type {string} */ option) => words.every((word) => plain(option).split(' ').includes(word))) : [];
+    if (near.length === 1) return { suggested: near[0] };
+  }
+  return {};
+}
+const STUDIES = ['school', 'degree', 'field_of_study'];
+
+/** Waits while a site reads the résumé, which keeps its boxes turned off and would overwrite them. @param {number} tab @param {any} form @param {import('./link.js').Link} link */
+async function afterParsing(tab, form, link) {
+  const isParsing = (/** @type {any} */ page) => !page.submitted && page.uploads?.some((/** @type {any} */ { file }) => file) &&
+    page.fields?.filter((/** @type {any} */ { disabled }) => disabled).length >= 3;
+  for (const deadline = Date.now() + PARSING_MS; isParsing(form) && Date.now() < deadline; ) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    form = await link.request('form.read', { tab });
+  }
+  return form;
+}
+
+/** Reads a Saved Fact by its key, or by another name the Applicant gave it. @param {ReturnType<typeof factsByKey>} facts */
+function reader(facts) {
   const source = (/** @type {string} */ key) => {
     if (facts.has(key)) return key;
     const numbered = /^work_(\d+)_(company|title|description|current|start_date|end_date)$/.exec(key);
@@ -109,7 +156,21 @@ export async function autofill(tab, link) {
     const keys = alternatives.filter((alias) => facts.has(alias));
     return new Set(keys.map((alias) => facts.get(alias)?.value)).size === 1 ? keys[0] : key;
   };
-  const fact = (/** @type {string} */ key) => facts.get(source(key))?.value;
+  return { source, fact: (/** @type {string} */ key) => facts.get(source(key))?.value };
+}
+
+/** What a page holds that differs from Memory. @param {any} form @param {Set<string>} [given] what Form just answered */
+export function conflictsIn(form, given = new Set()) {
+  if (form?.submitted || !Array.isArray(form?.fields)) return [];
+  const isOnly = usedOnce(form.fields);
+  const page = { fact: reader(factsByKey()).fact, labels: form.fields.map((/** @type {any} */ { label }) => plain(label)) };
+  return findConflicts(form.fields, page, (field) => given.has(field.id) || !isOnly(field));
+}
+
+/** @param {number} tab @param {import('./link.js').Link} link */
+export async function autofill(tab, link) {
+  const facts = factsByKey();
+  const { source, fact } = reader(facts);
   const employers = [...facts].flatMap(([key, item]) => {
     const match = /^(?:(?:work|work_experience|employment)_(\d+)_(?:company|employer)|employer_(\d+))$/.exec(key);
     if (!match) return [];
@@ -120,9 +181,11 @@ export async function autofill(tab, link) {
     /^(?:(?:work|work_experience|employment)_\d+_(?:company|employer)|employer_\d+|current_company)$/.test(key) ? [value] : []);
   // One current job alone isn't a work history.
   const hasHistory = Boolean(fact('work_1_company'));
-  let form = /** @type {any} */ (await link.request('form.read', { tab }));
+  let form = await afterParsing(tab, /** @type {any} */ (await link.request('form.read', { tab })), link);
   const tried = new Set();
   const betterChoices = new Map();
+  /** Close, but not the same as what's saved. @type {Map<string, string>} */
+  const near = new Map();
   if (!form.submitted && !form.login?.length && !form.checks?.length) {
     for (const section of ['Work Experience', 'Education']) {
       const ready = section === 'Education' ? fact('school') && fact('degree') : fact('work_1_company') && fact('work_1_title');
@@ -146,7 +209,7 @@ export async function autofill(tab, link) {
   for (let round = 0; round < ROUNDS && !form.submitted && Array.isArray(form.fields); round++) {
     const isOnly = usedOnce(form.fields);
     const page = {
-      fact, employers, workedAt: hasHistory ? workedAt : [],
+      fact, employers, workedAt: hasHistory ? workedAt : [], jobCountry: form.jobCountry,
       labels: form.fields.map((/** @type {any} */ { label }) => plain(label)),
       currentJob: form.fields.some((/** @type {any} */ field) =>
         field.type === 'checkbox' && field.value === true && isOnly(field) && plain(field.label) === 'i currently work here'),
@@ -154,10 +217,10 @@ export async function autofill(tab, link) {
     const work = workAnswers(form.fields, fact);
     // A Workday group is navigation, never an answer. Search it without selecting a leaf.
     for (const field of form.fields) {
-      if (round || !isOnly(field) || needsDecision(field) || !isBlank(field.value) ||
-          !['search', 'multi_choice'].includes(field.type) || !/^how did you hear about us$/.test(plain(field.label)) ||
+      if (round || !isOnly(field) || needsDecision(field) || !isOpen(field) || field.disabled ||
+          !['search', 'multi_choice'].includes(field.type) || !/^(?:how|where) did you (?:first )?(?:hear|learn|find out) about (?:us|(?:this|the|our) (?:job|role|position|opportunity|opening|internship|company))$/.test(plain(field.label)) ||
           !/^(?:company|corporate|employer) (?:careers? )?websites?$/.test(plain(fact('heard_about') ?? ''))) continue;
-      const groups = (field.options ?? []).filter((/** @type {string} */ option) => /^(?:job sites|career websites)$/i.test(option));
+      const groups = (field.options ?? []).filter((/** @type {string} */ option) => /^(?:job sites|career websites?|company websites?)$/i.test(option));
       if (!groups.length && !answerKnown({ ...field, type: 'choice' }, page)) {
         // The categories can have any name, so look for the website itself.
         const found = /** @type {any} */ (await link.request('form.search', { tab, field: field.id, query: 'website' }));
@@ -170,13 +233,33 @@ export async function autofill(tab, link) {
       const children = /** @type {any} */ (await link.request('form.search', { tab, field: field.id, query: group }));
       if (!children.options?.length || children.optionsTotal) continue;
       const child = answerKnown({ ...field, type: 'choice', options: children.options }, page);
-      const single = children.options.length === 1 && /^career websites$/i.test(group) &&
-        /^(?!.*\b(?:other|college|university|external|third party|internal)\b).+ website$/i.test(children.options[0]);
+      const single = children.options.length === 1 && /^(?:career|company) websites?$/i.test(group) &&
+        /^(?!.*\b(?:other|college|university|external|third party|internal)\b).+ (?:web)?site$/i.test(children.options[0]);
       const value = child?.value ?? (single ? children.options[0] : undefined);
       if (value && value !== group) betterChoices.set(field.id, { value: field.type === 'multi_choice' ? [value] : value, fact: 'heard_about' });
     }
+    // A long list only shows part of itself, and some lists of skills nothing at all.
+    for (const field of form.fields) {
+      if (round || !isOnly(field) || needsDecision(field) || !isOpen(field) || field.disabled || field.workEntry) continue;
+      if (/^(?:type to add )?skills$/.test(plain(field.label)) && ['multi_choice', 'search'].includes(field.type) && (field.optionsTotal || !field.options?.length)) {
+        const skills = (fact('skills') ?? '').split(/[,;\n]/).map((skill) => skill.trim()).filter(Boolean).slice(0, MAX_SKILLS);
+        const found = new Set();
+        for (const skill of skills) {
+          const reply = /** @type {any} */ (await link.request('form.search', { tab, field: field.id, query: skill }).catch(() => undefined));
+          const same = reply?.options?.filter((/** @type {string} */ option) => plain(option) === plain(skill)) ?? [];
+          if (same.length === 1) found.add(same[0]);
+        }
+        if (found.size) betterChoices.set(field.id, { value: field.type === 'search' ? [...found][0] : [...found], fact: 'skills' });
+      } else if (field.type === 'choice' && field.optionsTotal && !answerKnown(field, page)) {
+        const saved = answerKnown({ ...field, type: 'text', options: undefined, optionsTotal: undefined }, page);
+        if (!saved?.fact || !STUDIES.includes(saved.fact)) continue;
+        const { value, suggested } = await findStudy(tab, field, saved, link);
+        if (value) betterChoices.set(field.id, { value, fact: saved.fact });
+        else if (suggested) near.set(field.id, suggested);
+      }
+    }
     const answers = form.fields.flatMap((/** @type {any} */ field) => {
-      if (tried.has(field.id) || needsDecision(field) || !isBlank(field.value) || (!isOnly(field) && !work.has(field.id))) return [];
+      if (tried.has(field.id) || field.disabled || needsDecision(field) || !isOpen(field) || (!isOnly(field) && !work.has(field.id))) return [];
       if (field.workEntry && !work.has(field.id) && (fact('work_' + field.workEntry + '_company') || !page.currentJob)) return [];
       const answer = work.get(field.id) ?? betterChoices.get(field.id) ??
         (field.workEntry ? undefined : recallMatch({ ...field, options: optionsOf(field) }, facts)) ?? answerKnown(field, page);
@@ -212,9 +295,19 @@ export async function autofill(tab, link) {
             continue;
           }
         }
+        if (STUDIES.includes(fact) && result.status === 'no_match' && !betterChoices.has(field.id) && round + 1 < ROUNDS) {
+          const listed = result.options?.length ? choose(fact, String([value].flat()[0]), result.options) : undefined;
+          const { value: found, suggested } = listed ? { value: listed } : await findStudy(tab, field, { value, fact }, link);
+          if (found) {
+            betterChoices.set(field.id, { value: field.type === 'multi_choice' ? [found] : found, fact });
+            tried.delete(field.id);
+            continue;
+          }
+          if (suggested) near.set(field.id, suggested);
+        }
         const digits = fact === 'phone' && result.status === 'rejected' && typeof value === 'string' ? localPhone(value)?.replace(/\D/g, '') : undefined;
         if (digits && digits !== value) refusedPhone = { field: field.id, question: field.label, value: digits, fact: source(fact) };
-        else results.push({ question: field.label, ...result });
+        else results.push({ question: field.label, ...result, ...(near.has(field.id) && { suggested: near.get(field.id) }) });
       }
     }
     const changed = reply.form.tab !== tab || reply.form.url !== form.url;
@@ -240,7 +333,11 @@ export async function autofill(tab, link) {
   }
   const fields = (form.fields ?? []).filter((/** @type {any} */ { id }) => !filled.has(id));
   for (const field of fields) {
-    if (!isBlank(field.value) || results.some((item) => item.field === field.id)) continue;
+    if (!isOpen(field) || results.some((item) => item.field === field.id)) continue;
+    if (near.has(field.id)) {
+      results.push({ field: field.id, question: field.label, status: 'unanswered', suggested: near.get(field.id), message: 'The list doesn’t have the saved answer. This is the closest one. Check that it fits.' });
+      continue;
+    }
     const likely = needsDecision(field) ? undefined : likelyAnswer(field, { fact, labels: [], workedAt: hasHistory ? workedAt : [] });
     if (likely) {
       results.push({ field: field.id, question: field.label, status: 'unanswered', suggested: likely.value, message: likely.reason });
@@ -248,8 +345,11 @@ export async function autofill(tab, link) {
     }
     if (!field.required) continue;
     results.push({ field: field.id, question: field.label, status: 'unanswered',
-      message: needsDecision(field) ? 'This requires the Applicant’s decision.' : 'Required field left blank. Check the question and available choices.' });
+      message: needsDecision(field) ? 'This requires the Applicant’s decision.'
+        : field.disabled ? 'The page has this turned off. An earlier answer may turn it on.'
+        : /\bexperience\b/i.test(field.label) ? 'Answer this from the résumé and the saved jobs. Ask only if they don’t say.' : 'Required field left blank. Check the question and available choices.' });
   }
+  results.push(...conflictsIn(form, new Set(filled.keys())));
   return { filled: [...filled.values()], results, form: { ...form, fields } };
 }
 

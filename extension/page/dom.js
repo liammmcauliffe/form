@@ -23,6 +23,24 @@
    * job and aren't part of applying. A search inside another form may well be a question.
    */
   const isJobSearch = (/** @type {Element} */ element) => {
+    if (element.matches('input[readonly], textarea[readonly]') &&
+        /link to this job/i.test([element.getAttribute('aria-label'), ...[...(/** @type {HTMLInputElement} */ (element).labels ?? [])].map((label) => label.textContent)].join(' '))) return true;
+    if (element.matches('input,select,[role=checkbox],[role=switch]') &&
+        element.closest('[id*=cookie i], [class*=cookie i], [id*=onetrust i], [id*=language-switch i], [class*=language-switch i], [class*=share-job i]')) return true;
+    const area = /** @type {HTMLElement | null} */ (element.closest('form,[role=form],[class*=job-alert i],[id*=jobAlert i],[class*=newsletter i]'));
+    if (area && !area.querySelector('input[type=file],input[type=password],[autocomplete=given-name][required] ~ [autocomplete=family-name][required]')) {
+      const copy = clean(area.innerText);
+      if (area.matches('form[action*="auto_join" i], [class*=job-alert i], [id*=jobAlert i], [class*=newsletter i]') ||
+          /^(?:sign up for job alerts?|join our mailing list|subscribe to (?:our |the )?newsletter|create (?:a )?job alert)\b|\bsend me jobs!?\s*$/i.test(copy) ||
+          /\b(?:talk to us about|contact us)\b/i.test(copy) && /\b(?:what can we help you with|comments ?\/ ?questions|send message)\b/i.test(copy) ||
+          area.querySelector('input[type=search]') && !area.querySelector('textarea,input:not([type=hidden],[type=search],[type=submit],[type=button])')) return true;
+    }
+    if (element.matches('input[type=search]') && element.closest('header,nav,[role=banner]')) return true;
+    const names = [element.getAttribute('aria-label'), ...[...(/** @type {HTMLInputElement} */ (element).labels ?? [])].map(textOf)].map(clean).filter(Boolean);
+    if (element.matches('input[type=checkbox]') && names.some((name) => /^show (?:the )?map$/i.test(name))) return true;
+    // The language the site is shown in. One that's asked beside other questions is a question.
+    if (element.matches('select') && (names.length ? names : [element.getAttribute('name') ?? '']).every((name) => /^(?:(?:select|choose|change|site|page) )?(?:your )?(?:language|locale)$/i.test(name)) &&
+        !element.closest('form,[role=form],fieldset')?.querySelector('textarea, input:not([type=hidden], [type=submit], [type=button], [type=search])')) return true;
     if (/^(?:kwopt|fbcs_locales(?:SelectAll)?|customFilter_filter\d+)$/i.test(element.getAttribute('name') ?? '') &&
         element.closest('form[action*="search" i], #search-wrapper, [id*="jobsearch" i], [class*="jobsearch" i]')) return true;
     if (element.matches('input[type=file]:not([required]):not([aria-required=true])') && !visible(element) &&
@@ -303,6 +321,37 @@
     input.dispatchEvent(new Event('change', { bubbles: true }));
     blur(input);
   };
+
+  const NOTICE = /\b(?:by (?:clicking|pressing|tapping|selecting|continuing|applying|submitting|signing (?:up|in)|registering|creating)|al (?:continuar|enviar|aplicar|hacer clic|registrarte))\b.{0,170}?\b(?:agree|acknowledge|accept|consent|(?=processed as per)|aceptas?|consientes?)\b.{0,150}?(?:privacy|terms (?:of|and)|data protection|processed as per|privacidad|términos|datos personales)[^.!?]{0,180}[.!?]?/gi;
+  /** The button a notice names, as in "By clicking “Submit application”, you agree…". */
+  const NAMED = /^[Bb]y (?:clicking|pressing|tapping|selecting)(?: on)?(?: the)? (?:["“'‘]([^"”’]{2,60})["”'’]|([A-Z][\w-]*(?: [\w-]+){0,4}?)(?= button\b|,| (?:below|above|you|I)\b))/;
+  const spoken = (/** @type {string} */ text) => clean(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  /**
+   * The notice that pressing a button accepts, if any. A policy link beside a button grants nothing,
+   * and a notice that names one button says nothing about the others.
+   * @param {HTMLElement | undefined} button @param {string} [kind] what the button does, as far as this frame can tell
+   * @returns {{text: string, onSubmit: boolean}} `onSubmit`: it only counts if the button sends the application
+   */
+  form.noticeOn = (button, kind = '') => {
+    if (!button) return { text: '', onSubmit: false };
+    const scope = /** @type {HTMLElement} */ (button.closest('form,dialog,[role=dialog],[role=form],main') ?? document.body);
+    const label = spoken(buttonText(button) || /** @type {any} */ (button).value || button.getAttribute('aria-label') || '');
+    const labels = [...scope.querySelectorAll('button, input[type=submit], input[type=button], a, [role=button]')]
+      .filter((other) => other !== button && visible(other)).map((/** @type {any} */ other) => spoken(buttonText(other) || other.value || ''));
+    for (const [text] of clean(scope.innerText).matchAll(NOTICE)) {
+      const match = NAMED.exec(text);
+      const named = spoken(match?.[1] ?? match?.[2] ?? '');
+      if (named && named !== label && !` ${label} `.includes(` ${named} `) && labels.includes(named)) continue;
+      const isNamed = named !== '' && (named === label || ` ${label} `.includes(` ${named} `));
+      if (!isNamed && /^by (?:signing|registering|creating)/i.test(text) && kind !== 'sign_in') continue;
+      const onSubmit = !isNamed && (/^(?:by (?:applying|submitting)|al (?:enviar|aplicar))/i.test(text) || /^(?:submit|send|apply)\b/.test(named));
+      if (onSubmit && ['next', 'sign_in', 'start', 'back'].includes(kind)) continue;
+      return { text, onSubmit };
+    }
+    return { text: '', onSubmit: false };
+  };
+  form.actionPolicy = (/** @type {HTMLElement | undefined} */ button, kind = '') => form.noticeOn(button, kind).text;
 
   Object.assign(form, {
     clean, visible, inChat, isJobSearch, shown, layerOver, isCovered, deep, everywhere, partIn, choiceIn, innerText, boxOf, buttonIn, buttonsWithin, buttonText, uploadIn, shadowOf, nameOf, isError, lines, textOf, targets, referenced, focus, blur, key, press, type, setText,

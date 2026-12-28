@@ -6,7 +6,13 @@ import {
 } from 'node:fs';
 
 export const HOST_NAME = 'com.form.host';
+/** The Extension's id when it's loaded from this folder. The key in its manifest keeps it the same everywhere. */
 export const EXTENSION_ID = 'bfpnghgobfgdoencbjfckmchcmnlmchj';
+/** The id the Chrome Web Store gave the Extension, once it's published there. See store/README.md. @type {string | null} */
+const STORE_EXTENSION_ID = null;
+
+/** The store's id for the Extension, or null while it isn't published. Tests set FORM_STORE_ID. */
+export const storeId = () => process.env.FORM_STORE_ID || STORE_EXTENSION_ID;
 
 /** Token file inside Form's folder that names the local Windows pipe. */
 const PIPE_TOKEN_FILE = 'pipe-token';

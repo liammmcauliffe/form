@@ -4,12 +4,14 @@
  * twist, such as "without sponsorship", isn't here on purpose.
  */
 import { DECLINE } from '../../extension/shared/catalogue.js';
+import { canWork } from './availability.js';
+import { stateNames } from './places.js';
 import { needsDecision, onlyAcknowledges } from './sensitive.js';
 
 /**
  * @typedef {{id: string, label: string, type: string, required?: boolean, value: any, options?: string[], optionsTotal?: number, description?: string}} Field
  * @typedef {{value: any, fact?: string}} Answer
- * @typedef {{fact: (key: string) => string | undefined, labels: string[], currentJob?: boolean, employers?: {name:string, key:string}[], workedAt?: string[]}} Page
+ * @typedef {{fact: (key: string) => string | undefined, labels: string[], currentJob?: boolean, employers?: {name:string, key:string}[], workedAt?: string[], jobCountry?: string, label?: string}} Page
  */
 
 /** @param {string} text */
@@ -33,11 +35,12 @@ const WORDED = {
 };
 
 /** @param {string} key @param {string} value @param {string[]} options */
-function choose(key, value, options) {
+export function choose(key, value, options) {
   const wanted = plain(value);
   const exact = only(options, (option) => option === wanted);
   if (exact) return exact;
   if (value === DECLINE) return only(options, (option) => DECLINES.test(option));
+  if (key === 'us_citizen' && wanted === 'u s citizen') return only(options, (option) => /^(?:yes )?(?:i am )?(?:an? )?(?:u s|us|usa|united states) citizen\b/.test(option) && !/\b(?:not|non|no)\b/.test(option));
   // Beside "I am not a protected veteran", the plain words are the saved answer.
   if (key === 'veteran_status' && value === 'Not a veteran') {
     const plainly = only(options, (option) => /^i am not a veteran$/.test(option));
@@ -47,10 +50,15 @@ function choose(key, value, options) {
   if (key === 'phone_type' && /^(?:cell|mobile|cellular)(?: phone)?$/.test(wanted))
     return only(options, (option) => /^(?:cell|mobile|cellular)(?: phone)?$/.test(option)) ??
       only(options, (option) => /^(?:home|personal) (?:cell|mobile|cellular)(?: phone)?$/.test(option));
+  if (key === 'school') {
+    // Some lists add the country and the school's web address to its name.
+    return only(options, (option) => option.replace(/(?: united states(?: of america)?| usa?)?(?: [a-z0-9]+ (?:edu|org|com))?$/, '') === wanted);
+  }
   if (key === 'degree') {
     // A specific degree can answer a broader level, never the reverse.
-    const specific = /^(bachelor|master)s? of (science|arts)(?: (?:b|m) ?(?:s|a))?(?: in .+)?$/.exec(wanted);
-    const short = /^([bm]) ?([sa])(?: in .+)?$/.exec(wanted);
+    const specific = /^(bachelor|master)s? of (science|arts)(?: (?:b|m) ?(?:s|a))?(?: in .+| (?!and\b|or\b|education\b|nursing\b|engineering\b).+)?$/.exec(wanted);
+    // "B.S. Computer Science", but not "B.S.E." or "B.S.N.", which are degrees of their own.
+    const short = /^([bm]) ?([sa])(?: in .+| (?![a-z]\b|and\b|or\b|ed\b|education\b|nursing\b|engineering\b).+)?$/.exec(wanted);
     if (specific || short) {
       const level = (specific?.[1] ?? short?.[1])?.startsWith('b') ? 'bachelor' : 'master';
       const subject = (specific?.[2] ?? short?.[2])?.startsWith('s') ? 'science' : 'arts';
@@ -63,7 +71,7 @@ function choose(key, value, options) {
       });
       if (matches.length) return matches.length === 1 ? matches[0] : undefined;
     }
-    const broader = /^(b ?s|b ?a|m ?a|m ?s)(?: in .+)?$/.exec(wanted)?.[1] ?? specific?.[1];
+    const broader = short?.[1] ?? specific?.[1];
     if (broader) {
       const name = broader.startsWith('b') ? 'bachelor' : 'master';
       return only(options, (option) => option.replace(/s?(?: degree)?$/, '') === name);
@@ -78,7 +86,8 @@ function choose(key, value, options) {
   if (key === 'race_ethnicity') return only(options, (option) => option.replace(/ united states(?: of america)?$/, '').replace(/ not hispanic or latino$/, '') === wanted);
   if (key === 'state_region') {
     // "FL - Florida" or "Florida (FL)"
-    const found = options.filter((option) => option.split(/\s+[-–—]\s+|[()]/).some((part) => plain(part) === wanted));
+    const names = stateNames(value);
+    const found = options.filter((option) => option.split(/\s+[-–—]\s+|[()]/).some((part) => names.includes(plain(part))));
     return found.length === 1 ? found[0] : undefined;
   }
   if (/^(yes|no)$/.test(wanted)) {
@@ -93,10 +102,13 @@ const NOT = /\b(not|non|without|except|unless|no|pending|expired|until)\b/;
 const YN = /^(yes|no)$/i;
 
 /** @param {Page} page */
-const inUs = ({ fact, labels }) => {
+const inUs = ({ fact, labels, jobCountry }) => {
   const allowed = plain(fact('work_authorization') ?? '');
-  return US.test(allowed) && !NOT.test(allowed) && labels.some((label) => /\b(united states|u s( a)?|usa|in (?:the )?us|us work authorization)\b/.test(label));
+  return US.test(allowed) && !NOT.test(allowed) && (jobCountry === 'US' || labels.some((label) => /\b(united states|u s( a)?|usa|in (?:the )?us|us work authorization)\b/.test(label)));
 };
+/** The Applicant is a US citizen, so has the right to work there for good. @param {Page} page */
+const isCitizen = ({ fact }) => fact('us_citizen') === 'Yes' || /^(?:us|u s|usa|united states|american)(?: citizen)?$/.test(plain(fact('citizenship') ?? ''));
+const US_NAME = '(?:the )?(?:united states(?: of america)?|u s(?: a)?|usa?)';
 /** A lone city or state between the Applicant's name and anything about a job or a school is where they live. @param {string[]} labels */
 const isContact = (labels) => {
   const name = labels.findIndex((label) => /^(legal )?(first|last) name$/.test(label));
@@ -128,11 +140,13 @@ const QUESTIONS = [
   [/^(your )?(legal )?(first|given) names?$/, 'first_name'],
   [/^(your )?(legal )?(last|family) name$|^(legal )?surname$/, 'last_name'],
   [/^(your )?(legal )?middle name$/, 'middle_name'],
-  [/^(your )?preferred( first)? name$/, 'preferred_name'],
+  [/^(your )?(preferred( first)? name|first name preferred|nickname)$/, 'preferred_name'],
   [/^(your )?((full|legal) )*name$/, 'first_name', ({ fact }) => fact('first_name') && fact('last_name') && `${fact('first_name')} ${fact('last_name')}`],
-  [/^(confirm )?(your )?e ?mail( address)?$/, 'email'],
+  [/^((re ?)?(confirm|enter|type) |verify |repeat )?(your )?e ?mail( address)?( again)?$/, 'email'],
   [/^(contact )?phone (device )?type$/, 'phone_type'],
-  [/^(your )?(mobile |cell |primary )?(phone|telephone|mobile|cell)( number)?$/, 'phone', ({ fact, labels }) =>
+  [/^(your )?(mobile |cell |primary )?(phone|telephone|mobile|cell)( number)?$/, 'phone', ({ fact, labels, label }) =>
+    // A number saved as a landline doesn't belong in a box for a mobile.
+    /\b(mobile|cell)\b/.test(label ?? '') && fact('phone_type') && !/\b(mobile|cell|cellular)\b/.test(plain(fact('phone_type') ?? '')) ? undefined :
     // The code has a box of its own on some sites.
     labels.some((label) => /\bcountry\b.*\b(code|phone)\b|\bphone\b.*\bcode\b/.test(label)) ? localPhone(fact('phone')) : fact('phone')],
   [/^(home |street )*address( line)?( 1)?$/, 'street_address'],
@@ -141,10 +155,10 @@ const QUESTIONS = [
   [/^(home )?city( or town)?$/, 'city', (page) => (hasAddress(page) ? page.fact('city') : undefined)],
   [/^(home )?(state|province|region|state (or )?(province|region|territory)|state province region)$/, 'state_region', (page) => (hasAddress(page) ? page.fact('state_region') : undefined)],
   [/^(home )?country$/, 'country', (page) => (hasAddress(page) ? page.fact('country') : undefined)],
-  [/^country (region )?of residence$|^(what|which) country do you (currently )?(live|reside) in$/, 'country'],
+  [/^(what is your )?(current )?country (region )?of residence$|^(what is )?(your )?current country$|^((what|which) )?country do you (currently )?(live|reside) in$|^in (what|which) country do you (currently )?(live|reside)$/, 'country'],
   [/^((please )?(provide|enter|share) )?(your )?linked ?in( profile)?( url| link| address| site)?$/, 'linkedin'],
   [/^(your )?git ?hub( profile)?( url| link| address)?$/, 'github'],
-  [/^(your )?(personal )?(website|portfolio|website or portfolio|portfolio website)( url| link| address)?$/, 'portfolio'],
+  [/^(link to )?(your )?(personal )?(web ?site|portfolio|(web ?site|portfolio)( or| and)? (portfolio|web ?site)|(web ?site|portfolio) or blog|blog or (web ?site|portfolio))( url| link| address)?$/, 'portfolio'],
   [/^(school or university|college or university|university name|college name|college|(?:what is your )?current university)$/, 'school'],
   [/^school(?: name)?$|^name of (?:the )?school$/, 'school'],
   [/^degree(?: level)?$/, 'degree'],
@@ -153,19 +167,35 @@ const QUESTIONS = [
   [/^(current or most recent|most recent) (job )?title$/, 'current_title'],
   [/^(?:what is your )?(?:current |primary )?(field of study|major)$/, 'field_of_study'],
   [/^(what is your )?current academic (level|year)$|^what year are you currently in school$/, 'academic_level'],
-  [/^are you a (citizen of the (united states( of america)?|u s)|u s citizen)$/, 'us_citizen', yesNo('us_citizen')],
+  [/^are you a (citizen of the (united states( of america)?|u s)|(u s|us|united states) citizen)$/, 'us_citizen', yesNo('us_citizen')],
+  // A list of statuses that includes citizenship. Only a citizen's yes is certain.
+  [/^are you (?:currently )?an? (?=.*\b(?:citizen|person)\b)(?:(?:an?|u|s|us|united|states|citizen|national|person|lawful|legal|lawfully|admitted|permanent|resident|green|card|holder|or|refugee|asylee|protected|individual|under|as|defined|by|in|the|itar|ear|export|control|regulations|laws|22|cfr|120|15) ?)+$/, 'us_citizen', (page) => (isCitizen(page) ? 'Yes' : undefined)],
+  [/^((u s|us|united states) )?citizenship( status)?( (employment|work) (eligibility|authorization))?$/, 'us_citizen', (page) => (isCitizen(page) ? 'U.S. citizen' : undefined)],
   [/^(?:what is your )?(?:current )?(?:college major|academic major|major field of study)$/, 'field_of_study'],
   [/^(?:what is your )?(?:current degree|degree you are pursuing|degree program)$/, 'degree'],
   [/^(?:what is your )?(?:current school year|year in school|class standing)$/, 'academic_level'],
   [/^(?:overall result gpa|gpa overall|cumulative grade point average|overall gpa out of 4 0|gpa 4 0 scale)$/, 'gpa'],
   [/^(what is your )?(current |cumulative |overall )*gpa$/, 'gpa'],
-  [/^how did you (first )?(hear|learn|find out) about (us|this (job|role|position|opportunity|opening)|the (job|role|position|opportunity))$/, 'heard_about'],
+  [/^(how|where) did you (first )?(hear|learn|find out|find) (about )?(us|(this|the|our) (job |internship |career )?(job|role|position|opportunity|opening|internship|posting|company|program))$/, 'heard_about'],
 
   [/^(?:are you |do you have )(?:legally |currently )?(?:eligible|authorized|authorised|authorization|permission) to work in (?:the )?(?:united states(?: of america)?|u s(?: a)?|usa?)$/, 'work_authorization', (page) => inUs(page) ? 'Yes' : undefined],
   [/^(?:are you )?(currently |legally |lawfully )*(authorized|authorised|eligible|permitted) to (legally |lawfully )?work (lawfully |legally )?in (?:the )?(united states( of america)?|u s( a)?|usa?)( for (?:any employer|our company))?$/, 'work_authorization', (page) => (inUs(page) ? 'Yes' : undefined)],
+  [new RegExp(`^(?:are you )?(?:currently |legally |lawfully )*(?:authorized|authorised|eligible|permitted) to (?:legally |lawfully )?work (?:for (?:any|all) employers? )?in (?:the country (?:where|in which) (?:this|the) (?:job|role|position) (?:is (?:based|located)|resides)|${US_NAME})(?: for (?:any|all) employers?)?$`), 'work_authorization',
+    // The question doesn't name the country, so the job's own page has to.
+    (page) => (inUs(page) && (page.jobCountry === 'US' || US.test(page.label ?? '')) ? 'Yes' : undefined)],
+  [/^are you on (?:an? )?ead opt or cpt or (?:do you )?need an? h ?1b visas? transfer$/, 'us_citizen', (page) =>
+    isCitizen(page) && page.fact('sponsorship_now') === 'No' && page.fact('sponsorship_future') === 'No' ? 'No' : undefined],
   [/^(will|do) you (now or in the future|now or at any time in the future|currently or in the future) (require|need) (employer |employment |visa |immigration |company )*sponsorship( for (an )?(employment|work|immigration)( based)?( visa)?( status)?| to work in the (united states|u s|us))?( e g h ?1b( visa)?( status)?)?$/, 'sponsorship_future', (page) => {
     const both = [page.fact('sponsorship_now'), page.fact('sponsorship_future')];
     if (!inUs(page) || both.some((value) => !YN.test(value ?? ''))) return undefined;
+    return both.includes('Yes') ? 'Yes' : 'No';
+  }],
+  // The same question in more words, as long as every one of them is about sponsorship.
+  [/^(?:will|do|would) you (?=.*\b(?:now|currently)\b)(?=.*\bfuture\b)(?=.*\b(?:require|need)\b)(?=.*\bsponsor(?:ship|ed)?\b)(?:(?:now|currently|or|and|will|you|in|the|future|at|any|time|require|need|to|be|an|a|our|us|by|from|company|employer|employment|work|working|job|based|immigration|visa|visas|sponsor|sponsorship|sponsored|support|for|case|order|obtain|maintain|extend|continue|continued|authorization|eligibility|legally|status|united|states|u|s|usa|eg|e|g|ie|i|such|as|h|1b|h1b|b|1|tn|o1|e3|opt|cpt|stem|f1|etc|other|including|but|limited|example) ?)+$/, 'sponsorship_future', (page) => {
+    const both = [page.fact('sponsorship_now'), page.fact('sponsorship_future')];
+    if (!inUs(page) || both.some((value) => !YN.test(value ?? ''))) return undefined;
+    // Some people working on a student's permit don't count that as sponsorship.
+    if (/\b(?:opt|cpt)\b/.test(page.label ?? '') && !isCitizen(page)) return undefined;
     return both.includes('Yes') ? 'Yes' : 'No';
   }],
   [/^(?:do you (?:now |currently )?require|are you currently in need of) (?:employer |visa |immigration )*sponsorship(?: (?:now|at this time|to work in the united states))?$/, 'sponsorship_now', (page) => inUs(page) ? yesNo('sponsorship_now')(page) : undefined],
@@ -178,8 +208,10 @@ const QUESTIONS = [
   // A rule about using the posted pay depends on the job, so then it's the Bot's to answer.
   [/^what is your desired compensation including base bonus stock etc$/, 'salary_expectation', ({ fact }) =>
     !fact('salary_based_on_posted_range') && /^negotiable$/i.test(fact('salary_expectation') ?? '') ? fact('salary_expectation') : undefined],
-  [/^(what (is|are) your )?(desired|expected) (salary|compensation|pay)( expectations?)?$|^(what (is|are) your )?(salary|compensation|pay) (expectations?|requirements?)$/, 'salary_expectation', ({ fact }) => (fact('salary_based_on_posted_range') ? undefined : fact('salary_expectation'))],
-  [/^are you (at least |over )?(the age of )?18( years)?( of age| old)?( or (older|over))?$/, 'over_18', onlyIf('over_18', 'Yes')],
+  [/^(what (is|are) your )?(desired|expected|target) (annual |yearly |base )*(salary|compensation|pay)( range| expectations?)?( for this (job|role|position))?$|^(what (is|are) your )?(annual |base )*(salary|compensation|pay) (range |rate )?(expectations?|requirements?)( for this (job|role|position))?$/, 'salary_expectation', ({ fact, label }) =>
+    fact('salary_based_on_posted_range') || (/\b(annual|yearly)\b/.test(label ?? '') && /\bhour|\/ ?hr?\b/i.test(fact('salary_expectation') ?? '')) ? undefined : fact('salary_expectation')],
+  [/^(what is your |when is your )?((earliest|available|desired|preferred|possible|anticipated) )*start date$|^when (can|could|would|are) you (be )?(available |able )?(to )?start( work(ing)?)?$|^how soon (can|could) you start$/, 'start_date'],
+  [/^(are you |i am )?(currently |legally )?(at least |over )?(the age of )?(18|eighteen)( years)?( of age| old)?( or (older|over|above))?( at the time of (application|applying|hire|employment))?$/, 'over_18', onlyIf('over_18', 'Yes')],
   // "No" to any crime is "No" to each kind of crime. "Yes" needs the Bot.
   [/^have you ever been convicted of a (crime|felony|misdemeanor|felony or (a )?misdemeanor|misdemeanor or (a )?felony|criminal offense)$/, 'criminal_history', onlyIf('criminal_history', 'No')],
 
@@ -189,14 +221,16 @@ const QUESTIONS = [
   [/^(are you willing to|will you|would you be willing to|do you agree to) (undergo|submit to|complete|consent to|take) a (pre employment )?drug (test|screen|screening)$/, 'drug_test', yesNo('drug_test')],
   [/^(are you willing to|will you|would you be willing to|do you agree to) (undergo|submit to|complete|consent to|take) (a )?(pre employment )?background (check|screening|investigation) and (a )?(pre employment )?drug (test|screen|screening)$/, 'background_check',
     ({ fact }) => fact('background_check') === 'Yes' && fact('drug_test') === 'Yes' ? 'Yes' : undefined],
-  [/^(?:are you|would you be) (willing|open|able) to relocate( for this (job|role|position|opportunity))?$/, 'relocation', yesNo('relocation')],
+  [/^(?:are you|would you be) (willing|open|able)( (and|or) (willing|able|open))? to relocate( for this (job|role|position|opportunity|internship))?$/, 'relocation', yesNo('relocation')],
+  // Anything after the place could be a condition, such as "at your own expense".
+  [/^(?:are you|would you be) (?:willing|open|able)(?: (?:and|or) (?:willing|able|open))? to relocate to (?!.*\b(?:expense|expenses|cost|costs|without|with|if|own|assistance|within|by|before|and|or|permanently|immediately)\b)(?:[a-z]+ ?){1,5}(?: for this (?:job|role|position|opportunity|internship))?$/, 'relocation', onlyIf('relocation', 'Yes')],
 
-  [/^(what is your )?gender( identity)?$|^sex$/, 'gender'],
+  [/^(what is your )?gender( identity)?$|^sex$|^(?:please )?select the gender which most accurately describes (?:you|how you identify(?: yourself)?)$/, 'gender'],
   [/^(what are your |your )?pronouns$/, 'pronouns'],
   [/^(what is your )?sexual orientation$/, 'sexual_orientation'],
   [/^(are you |do you identify as )transgender$/, 'transgender'],
   [/^(are you |do you identify as )?hispanic (or )?latino( a)?$/, 'hispanic_latino'],
-  [/^(what is your )?(race|ethnicity|race (or )?ethnicity|race and ethnicity)$/, 'race_ethnicity', ({ fact }) => (fact('hispanic_latino') === 'Yes' ? undefined : fact('race_ethnicity'))],
+  [/^(what is your )?(race|ethnicity|race (or |and )?ethnicity|ethnicity (or |and )?race)$|^(?:please )?select the (?:race|ethnicity|race (?:or )?ethnicity|ethnicity (?:or )?race) which most accurately describes (?:you|how you identify(?: yourself)?)$/, 'race_ethnicity', ({ fact }) => (fact('hispanic_latino') === 'Yes' ? undefined : fact('race_ethnicity'))],
   [/^(what is your )?(protected )?veterans? status$|^are you a protected veteran$|^(?:please )?select the veteran status which most accurately describes (?:you|your status|how you identify(?: yourself)?)$|^veteran self identification$/, 'veteran_status'],
   [/^(what is your )?disability status$|^do you have a disability$/, 'disability_status'],
 ];
@@ -243,10 +277,43 @@ export function likelyAnswer(field, page) {
 }
 
 /** @param {any} value */
-export const isBlank = (value) => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && !value.length);
+export const isBlank = (value) => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && !value.some((item) => item !== ''));
 
 /** @param {Field} field */
 export const optionsOf = (field) => field.options ?? (field.type === 'yes_no' ? ['Yes', 'No'] : undefined);
+
+/**
+ * "Are you authorized to work for Formlabs in the U.S.?" names the employer, which changes nothing.
+ * Only a name is written with a capital, and a place or a kind of visa isn't an employer.
+ * @param {string} label
+ */
+const withoutEmployer = (label) =>
+  /\b(?:authori[sz]ed|eligible|sponsor(?:ship)?)\b/i.test(label)
+    ? label.replace(/\s(?:for|with|by) (?!(?:the )?(?:U\.?S|United|States|America|Canad|Europe|EU\b|UK\b|Mexic|India|H-?1|TN\b|OPT|CPT|EAD|F-?1|Visa|Work|Employment|Immigration|Any|All)\b)(?:[A-Z][\w&’'-]*)(?: (?:[A-Z][\w&’'-]*|&)){0,3}(?=\s*(?:\?|\*|$|,? in (?:the )?(?:U\.?S|United)))/, '')
+    : label;
+
+/** Whether a "Degree" or an "End date" here is about studying. Beside a job's boxes, it could be the job's. @param {Page} page */
+const aboutSchool = ({ labels }) => labels.includes('school') && labels.includes('degree') && !labels.some((name) => /\b(?:company|employer|job title)\b/.test(name));
+
+const SENIOR = /^(?:are you )?(?:currently )?in your (?:final|last|senior) year(?: of (?:your )?(?:undergraduate|undergrad|bachelors)(?: (?:degree|studies|program|education))?)?$/;
+const STUDENT = /^(?:are you )?(?:currently |still )*(?:a )?(?:current )?student$|^are you currently (?:enrolled|studying|pursuing) (?:in |at )?(?:an? )?(?:accredited )?(?:college|university|college or university|(?:undergraduate |bachelors )?(?:degree|program|degree program))$/;
+
+/** What saved studies say about whether the Applicant is a student now. @param {Field} field @param {string} label @param {Page} page @returns {Answer | undefined} */
+function studying(field, label, { fact }) {
+  const pick = (/** @type {string} */ word) => optionsOf(field) && only(optionsOf(field) ?? [], (option) => option === word);
+  const level = plain(fact('academic_level') ?? '').replace(/ year$/, '');
+  if (SENIOR.test(label) && /^(?:freshman|sophomore|junior|senior)$/.test(level)) {
+    const value = pick(level === 'senior' ? 'yes' : 'no');
+    return value ? { value, fact: 'academic_level' } : undefined;
+  }
+  if (!STUDENT.test(label)) return undefined;
+  const date = fact('graduation_date') ?? '';
+  const ends = Date.parse(/^\d{4}-\d{2}$/.test(date) ? date + '-01' : date);
+  if (!fact('school') || Number.isNaN(ends) || ends <= Date.now()) return undefined;
+  if (/\b(?:undergraduate|bachelors)\b/.test(label) && !/^b(?:achelor| ?s\b| ?a\b)/.test(plain(fact('degree') ?? ''))) return undefined;
+  const value = field.type === 'checkbox' ? true : pick('yes');
+  return value ? { value, fact: 'graduation_date' } : undefined;
+}
 
 /** @param {Field} field @param {Page} page @returns {Answer | undefined} */
 export function answerKnown(field, page) {
@@ -258,10 +325,13 @@ export function answerKnown(field, page) {
     return yes ? { value: field.type === 'multi_choice' ? [yes] : yes } : undefined;
   }
   // "How did you hear about Podium?" names the employer. More words than a name could be asking something else.
-  const label = plain(field.label.replace(/^(how did you (?:first )?hear about) (?:[A-Z][\w&.'’-]*\s?){1,4}(?=\W*$)/i, (all, start) =>
+  const label = plain(withoutEmployer(field.label).replace(/^((?:how|where) did you (?:first )?hear about) (?:[A-Z][\w&.'’-]*\s?){1,4}(?=\W*$)/i, (all, start) =>
     /about (?:[A-Z][\w&.'’-]*\s?)+$/.test(all) ? start + ' us' : all).replace(/^\s*\d{1,2}\s*[.)]\s+/, ''))
     .replace(/^(do|will) you (require|need) ((?:visa |employer |immigration )*sponsorship) (now or in the future|currently or in the future)$/, '$1 you $4 $2 $3')
-    .replace(/^(?:please )?(?:select|indicate|specify|provide) (?:your )?(?=(?:gender|ethnicity|race|veterans? status|protected veterans? status|hispanic or latino|degree|highest level of education|school or university|field of study|gpa)$)/, '');
+    .replace(/^(?:please )?(?:select|indicate|specify|provide) (?:your )?(?=(?:gender|ethnicity|race|veterans? status|protected veterans? status|hispanic or latino|degree|highest level of education|school or university|field of study|gpa)$)/, '')
+    .replace(/^(?:what|when) is your (?=(?:expected |anticipated |intended )?graduation\b)/, '')
+    .replace(/^when (?:do|will|are|did) you (?:(?:expect(?:ed|ing)?|plan(?:ning)?|anticipate|intend) (?:to )?)?graduat(?:e|ing)$|^(?:expected |anticipated )?graduation month (?:and |or )?year$|^((?:expected |anticipated )?graduation date) (?:month year|mm yyyy)$/, 'graduation date');
+  page = { ...page, label };
   // The US government's disability form only says "Please check one of the boxes below". Its choices say what it asks.
   if (/^(?:please )?(?:check|select) one of the boxes below$/.test(label) && options &&
       only(options, (option) => /^yes i have a disability\b/.test(option)) && only(options, (option) => /^no i (?:do not|dont) have a disability\b/.test(option))) {
@@ -288,11 +358,25 @@ export function answerKnown(field, page) {
     if (label.endsWith('date') && options && year && month >= 0 && year === (iso?.[1] ?? named?.[2])) {
       const choice = only(options, (option) => [months[month], months[month].slice(0, 3)].some((name) => option === name + ' ' + year));
       if (choice) return { value: choice, fact: 'graduation_date' };
+      // "May/June 2028" covers the month, and spring is when a May graduation is.
+      const either = only(options, (option) => {
+        const words = option.split(' ');
+        return words.pop() === year && words.length > 1 && words.every((word) => months.some((name) => name === word || name.slice(0, 3) === word)) &&
+          words.some((word) => word === months[month] || word === months[month].slice(0, 3));
+      }) ?? (month === 4 ? only(options, (option) => option === 'spring ' + year) : month === 11 ? only(options, (option) => option === 'fall ' + year) : undefined);
+      if (either) return { value: either, fact: 'graduation_date' };
     } else if (!label.endsWith('date') && value && (field.type === 'text' || field.type === 'choice')) {
       const picked = options ? only(options, (option) => option === plain(value) ||
         (key === 'graduation_month' && months.includes(plain(value)) && (option === plain(value).slice(0, 3) || Number(option) === months.indexOf(plain(value)) + 1))) : value;
       if (picked) return { value: picked, fact: saved ? key : 'graduation_date' };
     }
+  }
+  const student = studying(field, label, page);
+  if (student) return student;
+  if (options && ['yes_no', 'choice'].includes(field.type)) {
+    const settles = canWork(label, page.fact);
+    const yes = settles && choose(settles, 'Yes', options);
+    if (yes) return { value: yes, fact: settles };
   }
   // An exact saved employer proves a positive answer. A negative needs every employer to be known.
   const previous = PREVIOUS.exec(label);
@@ -303,7 +387,7 @@ export function answerKnown(field, page) {
     const no = only(options, (option) => option === 'no');
     if (no && neverWorkedAt(field.label, previous[1], page) === 'named') return { value: no, fact: 'unlisted_employers' };
   }
-  if (label === 'skills' && field.type === 'multi_choice' && options && !field.optionsTotal) {
+  if (/^(?:type to add )?skills$/.test(label) && field.type === 'multi_choice' && options && !field.optionsTotal) {
     const skills = page.fact('skills')?.split(/[,;\n]/).map(plain).filter(Boolean) ?? [];
     const choices = skills.map((skill) => only(options, (option) => skill === option)).filter(Boolean);
     if (choices.length) return { value: [...new Set(choices)], fact: 'skills' };
@@ -317,6 +401,11 @@ export function answerKnown(field, page) {
     const parts = ['city', 'state_region', 'country'].map(page.fact);
     if (field.type === 'text') return { value: parts[0], fact: 'city' };
     if (field.type === 'search' && parts.every(Boolean)) return { value: parts.join(', '), fact: 'city' };
+  }
+  if (/^(?:(?:your |what is your )?(?:current )?location(?: city state| city and state)?|city (?:and )?state|where are you (?:currently )?(?:located|based)|(?:your |what is your )?current city(?: and state)?)$/.test(label) && page.fact('city') && page.fact('state_region') &&
+      page.labels.includes('first name') && !page.labels.some((name) => /\b(?:company|employer|job title)\b/.test(name))) {
+    if (field.type === 'text') return { value: page.fact('city') + ', ' + page.fact('state_region'), fact: 'city' };
+    if (field.type === 'search' && page.fact('country')) return { value: ['city', 'state_region', 'country'].map(page.fact).join(', '), fact: 'city' };
   }
   if (label === 'full permanent address' && ['text', 'long_text'].includes(field.type)) {
     const address = page.fact('permanent_address');
@@ -348,10 +437,14 @@ export function answerKnown(field, page) {
     if (fact && page.fact(fact)) return { value: page.fact(fact), fact };
   }
   // Greenhouse's education dates. Beside a job's boxes, an end date could be the job's.
-  if (/^end (?:date )?year$/.test(label) && field.type === 'text' && page.labels.includes('school') && page.labels.includes('degree') &&
-      !page.labels.some((name) => /\b(?:company|employer|job title)\b/.test(name))) {
+  if (/^end (?:date )?month$/.test(label) && aboutSchool(page)) return answerKnown({ ...field, label: 'Graduation month' }, page);
+  if (/^end (?:date )?year$/.test(label) && aboutSchool(page)) {
     const year = page.fact('graduation_year') ?? /\b(?:19|20)\d{2}\b/.exec(page.fact('graduation_date') ?? '')?.[0];
-    if (year) return { value: year, fact: page.fact('graduation_year') ? 'graduation_year' : 'graduation_date' };
+    if (year && options) {
+      const choice = only(options, (option) => option === year);
+      return choice ? { value: choice, fact: page.fact('graduation_year') ? 'graduation_year' : 'graduation_date' } : undefined;
+    }
+    if (year && field.type === 'text') return { value: year, fact: page.fact('graduation_year') ? 'graduation_year' : 'graduation_date' };
   }
   const education = page.labels.some((name) => ['school or university', 'college name', 'college or university', 'university name'].includes(name)) && page.labels.includes('degree');
   if (education && label === 'average grade' && field.type === 'text' && page.fact('gpa')) return { value: page.fact('gpa'), fact: 'gpa' };

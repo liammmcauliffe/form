@@ -11,7 +11,7 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 - macOS, plus Linux and Windows previews until verified, with regular desktop Google Chrome and any Bot that supports MCP. Setup connects the ChatGPT desktop app, Codex, Claude Code, Cursor and Gemini CLI, and shows what to add for any other. Codex uses the `chatgpt` agent id. Nothing the Applicant sees should assume ChatGPT.
 - Linux and Windows previews require Node 20 or later and `npm` on PATH. Passwords stay in the OS credential store: macOS Keychain, Linux Secret Service through `secret-tool` with the keyring unlocked, or Windows DPAPI.
 - Has to work on Greenhouse, Lever, Ashby and Workday. Other sites are attempted, not guaranteed.
-- Installed from a public GitHub repo, with the Extension loaded in Chrome's developer mode. A Chrome Web Store listing comes after v1.
+- Installed from a public GitHub repo, with the Extension loaded in Chrome's developer mode. A Chrome Web Store listing is being prepared in [store](../store/README.md), and replaces developer mode for most people once it's published.
 - The Applicant installs Form by sending their Bot one message, which points it to [INSTALL.md](../INSTALL.md). A Bot that can't control the screen gives them the steps for Chrome.
 - No hosted server, and no AI inside the **Extension**.
 - One résumé for every job, and any number of other documents, such as transcripts and certificates, for employers that ask for them. Form sorts them by file name, the Applicant can correct that, and the Bot picks the one that fits.

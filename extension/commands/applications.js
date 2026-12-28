@@ -47,6 +47,9 @@ async function snapshot(tab) {
       sections[name].push(...items.map((/** @type {any} */ item) => ({ ...item, id: `${frame}-${item.id}` })));
     }
   }
+  if (url && /^\/(?:[^/]+\/)?404(?:-page)?\/?$/i.test(new URL(url).pathname)) {
+    return { tab, url, title, pageProblem: 'Page not found (404)', fields: [], uploads: [], buttons: [], login: [], checks: [] };
+  }
   const form = await noteApplication({ tab, url, title, fields: [], ...sections });
   if (form.submitted === true) await clearHandoff(tab);
   // For the host, which says whether a login is saved.
@@ -70,7 +73,7 @@ export async function readForm(tab) {
   const page = await snapshot(tab);
   if (!page.fields.length && !page.login?.length && !page.submitted && !page.pageProblem &&
       (page.buttons.some((/** @type {any} */ item) => item.disabled && /^(save and continue|next)$/i.test(item.label)) ||
-       /\/apply(?:Manually\b|\/?(?:[?#]|$))/i.test(page.url) && !page.buttons.some((/** @type {any} */ item) => !item.disabled && ['start', 'next', 'submit'].includes(item.kind)))) {
+       /\/apply(?:Manually\b|\/?(?:[?#]|$))/i.test(page.url) && !page.buttons.some((/** @type {any} */ item) => !item.disabled && ['start', 'next', 'submit', 'sign_in'].includes(item.kind)))) {
     page.loading = true;
   }
   return page;
@@ -85,7 +88,7 @@ export async function readNewForm(tab) {
     const isReady = form.pageProblem || form.submitted || form.login?.length || form.fields?.length
       || form.uploads?.some((/** @type {any} */ upload) => upload.file || upload.required || upload.label !== 'File upload')
       || form.checks?.some((/** @type {any} */ check) => check.kind === 'bot_check')
-      || form.buttons.some((/** @type {any} */ button) => button.kind === 'start' || button.privacy);
+      || form.buttons.some((/** @type {any} */ button) => button.kind === 'start' || button.kind === 'sign_in' && !button.disabled || button.privacy);
     if (isReady) return form;
     if (!checkedPosting && /\/jobs?\//i.test(form.url)) {
       checkedPosting = true;
