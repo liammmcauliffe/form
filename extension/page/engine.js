@@ -64,6 +64,29 @@
     return id;
   };
 
+  /** What has been found on the page since it was last able to change. @type {Map<() => any, any> | null} */
+  let found = null;
+  /**
+   * Runs `work`, which only looks at the page and never waits. Nothing can change meanwhile, so
+   * going over the page once is enough. On a long form that's most of what filling it costs.
+   * @template T @param {() => T} work @returns {T}
+   */
+  const looking = (work) => {
+    if (found) return work();
+    found = new Map();
+    try {
+      return work();
+    } finally {
+      found = null;
+    }
+  };
+  /** Makes `find` run once inside looking(), and every time outside it. @template T @param {() => T} find @returns {() => T} */
+  const onceWhileLooking = (find) => () => {
+    if (!found) return find();
+    if (!found.has(find)) found.set(find, find());
+    return found.get(find);
+  };
+
   /** @type {(() => unknown)[]} */
   const finders = [];
   const refresh = () => finders.forEach((find) => find());
@@ -96,10 +119,12 @@
   };
 
   const fill = async (/** @type {string} */ id, /** @type {any} */ value) => {
-    refresh();
-    const element = elementOf(id);
+    const { element, filler } = looking(() => {
+      refresh();
+      const element = elementOf(id);
+      return { element, filler: element && fillers.find((candidate) => candidate.matches(element)) };
+    });
     if (!element) return undefined;
-    const filler = fillers.find((candidate) => candidate.matches(element));
     return filler
       ? filler.fill(element, value)
       : { status: 'not_understood', message: "Form doesn't know how to fill this field. Ask the Applicant to fill it." };
@@ -114,6 +139,15 @@
     return filler?.check ? filler.check(element, value, filled) : filled;
   };
 
+  /** Checks many at once. One that goes wrong says so by itself. @param {{id: string, value: any, filled: Outcome}[]} answers @returns {(Outcome | null)[]} */
+  const checkAll = (answers) => looking(() => answers.map(({ id, value, filled }) => {
+    try {
+      return check(id, value, filled);
+    } catch {
+      return null;
+    }
+  }));
+
   /** Waits until the page stops changing. */
   const settle = async (quietMs = 300, limitMs = 8000) => {
     let last = Date.now();
@@ -125,6 +159,6 @@
   };
 
   globalThis.__form = {
-    sleep, until, idOf, elementOf, present, sections, fillers, finders, read, fill, check, settle,
+    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, onceWhileLooking, read, fill, check, checkAll, settle,
   };
 })();

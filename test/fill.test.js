@@ -323,6 +323,13 @@ test('an answer undone by a later one is not reported as filled', async () => {
   assert.deepEqual(field(second, 'State or province').options, ['Ontario', 'Quebec']);
 });
 
+test('a question answered twice in one go is checked against each answer', async () => {
+  const page = await open('plain/P-twice');
+  const town = field(page, 'Town').id;
+  const { results } = await form.call('fill_form', { tab: page.tab, answers: [{ field: town, value: 'Leeds' }, { field: town, value: 'York' }] });
+  assert.deepEqual(results.map((/** @type {any} */ { field: id, status }) => [id, status]), [[town, 'rejected'], [town, 'filled']]);
+});
+
 test('ids from an earlier page never reach a field on the next one', async () => {
   const page = await open('plain/PL-ids');
   await form.page('PL-ids').goto(`${practice.url}/lever/LV-ids`);
