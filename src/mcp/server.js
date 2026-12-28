@@ -5,7 +5,7 @@ import { Link } from './link.js';
 import { runTool } from './run-tool.js';
 import { tools } from './tools/index.js';
 
-const server = new McpServer({ name: 'form', version: '0.9.0' });
+const server = new McpServer({ name: 'form', version: '0.9.1' });
 const link = new Link();
 
 /** @returns {import('./tools/index.js').ConfirmAgreement | undefined} */

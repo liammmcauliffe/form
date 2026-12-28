@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Form",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Completes job applications for you, in your browser.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp9YgFFRDVuUdnQWpsTXzS3cn0z/Dxg6dSwtd7yZSUnM8B1Om9fAvyi3FrwsQFCGdf8JrehFc/i9HAs7FkFgu6H1943VlCRvU+ag3la+/lVjQGK9Vlhu7NS2WXj5vy8yxSvmEzF6nTHrU9LT2hCyKd7J/M5Z119z08qC9vyf1DWn8IqwdhK/PpC1eNUiK5Fuk9uLM2eH8eFLrwmes8qPDef/hTGquyUeE1nREU+Wsc1A6k8fLJ94RCedwdste58rVE3yR75vreC6nq3sTNmW9qxLYIjnR7Pu/PdtkG/Xq/DHzkflgarKCSJXmFSVW9w9VcSHn/NXXkvy+HU6JJLmVAQIDAQAB",
   "minimum_chrome_version": "120",
