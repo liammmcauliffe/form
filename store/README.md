@@ -4,7 +4,7 @@ Once Form is in the store, people choose **Add to Chrome** instead of turning on
 
 ## Before you submit
 
-1. Check that https://liammmcauliffe.github.io/form/privacy.html opens.
+1. Check that https://applywithform.com/privacy.html opens.
 2. Run `npm run store`. It makes `dist/form-extension-VERSION.zip`.
 
 ## Submit it
@@ -67,7 +67,7 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 
 **Images**, all in this folder: `icon-128.png` for the icon, `screenshot-1.png` to `screenshot-5.png` in that order, `promo-440x280.png` for the small tile and `marquee-1400x560.png` for the marquee. They use the website's example. Ada and her applications are made up, and the companies are real.
 
-**Website:** https://liammmcauliffe.github.io/form/ **Support:** https://github.com/liammmcauliffe/form/issues
+**Website:** https://applywithform.com/ **Support:** https://github.com/liammmcauliffe/form/issues
 
 ## Privacy tab
 
@@ -97,7 +97,7 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 
 Leave the rest unticked. Read the three declarations below the list yourself before ticking them. Form is built to meet them, but you're the one making the promise.
 
-**Privacy policy:** https://liammmcauliffe.github.io/form/privacy.html
+**Privacy policy:** https://applywithform.com/privacy.html
 
 ## Test instructions tab
 

@@ -4,7 +4,7 @@ Tell your agent what kind of jobs you want. Form opens each application in your 
 
 Works with **ChatGPT's desktop app, Codex, Claude Code, Cursor and Gemini CLI**, and with other agents that support MCP. Runs on **macOS**, with previews for **Linux** and **Windows**. Free and open source.
 
-[Website](https://liammmcauliffe.github.io/form/) · [Install](#install) · [Your first run](#your-first-run) · [Your data](#your-data) · [What to expect](#what-to-expect) · [Help](#if-something-isnt-working)
+[Website](https://applywithform.com/) · [Install](#install) · [Your first run](#your-first-run) · [Your data](#your-data) · [What to expect](#what-to-expect) · [Help](#if-something-isnt-working)
 
 > [!NOTE]
 > This is version 0.9, an early release, tested most on macOS. Start with a job or two and check what it sends.
