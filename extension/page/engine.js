@@ -120,7 +120,8 @@
     const observer = new MutationObserver(() => (last = Date.now()));
     observer.observe(document, { childList: true, subtree: true, attributes: true });
     const start = Date.now();
-    while (Date.now() - last < quietMs && Date.now() - start < limitMs) await sleep(60);
+    // Asks again only when the page could first have been quiet for long enough.
+    for (let left = quietMs; left > 0 && Date.now() - start < limitMs; left = last + quietMs - Date.now()) await sleep(left);
     observer.disconnect();
   };
 
