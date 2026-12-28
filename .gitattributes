@@ -2,6 +2,6 @@
 *.cmd text eol=crlf
 *.sh text eol=lf
 form text eol=lf
-# The page behind the private link is only for the website. Its files are links, which the Windows installer refuses.
-/site/live export-ignore
-/site/vendor export-ignore
+# The website and the store's pictures aren't part of an install. Some of the website's files are links, which the Windows installer refuses.
+/site export-ignore
+/store export-ignore
