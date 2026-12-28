@@ -12,7 +12,7 @@
     "form": "./bin/form.js"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=4 \"test/**/*.test.js\"",
+    "test": "node test/all.js",
     "typecheck": "tsc -p .",
     "replay": "node test/replay.js",
     "store": "node store/package.js"
