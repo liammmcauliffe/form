@@ -62,8 +62,10 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 > • Your agent reads your answers and the application pages through Form, so the company that runs it, such as OpenAI for ChatGPT, can see them too. It never sees your passwords.
 >
 > Form has no server, no accounts, no ads and no tracking. Its makers never receive your information. It's free and open source: https://github.com/liammmcauliffe/form
+>
+> Form isn't affiliated with the companies or agents shown. The applications in the pictures are examples.
 
-**Images:** `icon-128.png`, `screenshot-1.png`, `screenshot-2.png`, `screenshot-3.png` and `promo-440x280.png` in this folder. The person and employers in them are made up.
+**Images**, all in this folder: `icon-128.png` for the icon, `screenshot-1.png` to `screenshot-5.png` in that order, `promo-440x280.png` for the small tile and `marquee-1400x560.png` for the marquee. They use the website's example. Ada and her applications are made up, and the companies are real.
 
 **Website:** https://liammmcauliffe.github.io/form/ **Support:** https://github.com/liammmcauliffe/form/issues
 
