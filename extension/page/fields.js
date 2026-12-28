@@ -362,7 +362,7 @@
    * Describes each question: its label, help text, error and whether it's required.
    * @returns {Field[]}
    */
-  const scan = () => {
+  const scan = form.onceWhileLooking(() => {
     if (isCaptcha || (window !== top && (innerWidth < 10 || innerHeight < 10))) return [];
     const questions = gather();
     /** Which question each control, and each choice's label, belongs to. @type {Map<Element, number>} */
@@ -706,9 +706,9 @@
       counts.set(name, (counts.get(name) ?? 0) + 1);
       return [{ ...field, id: idOf(field.element, name, `${counts.get(name)} of ${totals.get(name)}`) }];
     });
-  };
+  });
 
-  const fieldOf = (/** @type {Element} */ element) => scan().find((field) => field.element === element);
+  const fieldOf = (/** @type {Element} */ element) => scan().find((/** @type {Field} */ field) => field.element === element);
 
   form.captchaBoxes = () => {
     scan();
@@ -741,7 +741,7 @@
   form.questions = () => {
     const numberedJobs = [...document.querySelectorAll('legend,h2,h3,h4,[role=heading]')].some((node) =>
       /^(?:work experience|employment history) \d+$/i.test(clean(node.textContent)));
-    return scan().map((field) => {
+    return scan().map((/** @type {Field} */ field) => {
       const { id, label, type, required, description, error } = field;
       let value = form.valueOf(field);
       // Some phone boxes show the dialing code twice.

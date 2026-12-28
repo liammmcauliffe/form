@@ -14,6 +14,7 @@ export function splitId(id) {
   return match ? { frame: Number(match[1]), local: match[2] } : null;
 }
 
+const IN_THE_WAY = { status: 'not_understood', message: 'Something on the page got in the way of this field. Ask the Applicant to fill it.' };
 const GONE = { status: 'not_found', message: 'That field is no longer on the page. Read the form again.' };
 
 /** Calls a page engine function for one field. @param {number} tab @param {string} field @param {string} name @param {any[]} args */
@@ -26,8 +27,35 @@ async function callField(tab, field, name, ...args) {
     if (error.code === 'page_busy') throw error;
     // Anything else means the frame has gone, and the field with it.
     if (error.code !== 'page_error') return undefined;
-    return { status: 'not_understood', message: 'Something on the page got in the way of this field. Ask the Applicant to fill it.' };
+    return IN_THE_WAY;
   }
+}
+
+/**
+ * What the page holds for each answer Form filled in. Asking about them together lets the page
+ * go over its questions once instead of once for each.
+ * @typedef {{field: string, value: any, filled: any}} Filled
+ * @param {number} tab @param {Filled[]} answers @returns {Promise<Map<Filled, any>>}
+ */
+async function checkFields(tab, answers) {
+  /** @type {Map<number, Filled[]>} */
+  const byFrame = new Map();
+  for (const answer of answers) {
+    const id = splitId(answer.field);
+    if (id) byFrame.set(id.frame, [...(byFrame.get(id.frame) ?? []), answer]);
+  }
+  const held = new Map();
+  for (const [frame, asked] of byFrame) {
+    let results;
+    try {
+      results = (await callPage(tab, 'checkAll', [asked.map(({ field, value, filled }) => ({ id: splitId(field)?.local, value, filled }))], frame))[0]?.result ?? [];
+    } catch (/** @type {any} */ error) {
+      if (error.code === 'page_busy') throw error;
+      results = error.code === 'page_error' ? asked.map(() => null) : []; // Otherwise the frame has gone.
+    }
+    results.forEach((/** @type {any} */ result, /** @type {number} */ index) => held.set(asked[index], result ?? IN_THE_WAY));
+  }
+  return held;
 }
 
 /** What's on the page right now. @param {number} tab */
@@ -161,17 +189,15 @@ export const applicationCommands = {
     inTab(tab, async () => {
       await requireTab(tab);
       const before = await fieldIds(tab);
-      const outcomes = [];
+      /** @type {Filled[]} */
+      const filled = [];
       for (const { field, value } of answers) {
-        outcomes.push((await callField(tab, field, 'fill', value)) ?? GONE);
+        filled.push({ field, value, filled: (await callField(tab, field, 'fill', value)) ?? GONE });
       }
       // A later answer can change an earlier one, so only trust what's there at the end.
       await settle(tab);
-      const results = [];
-      for (const [index, { field, value }] of answers.entries()) {
-        const outcome = outcomes[index];
-        results.push({ field, ...(outcome.status === 'filled' ? ((await callField(tab, field, 'check', value, outcome)) ?? GONE) : outcome) });
-      }
+      const held = await checkFields(tab, filled.filter((answer) => answer.filled.status === 'filled'));
+      const results = filled.map((answer) => ({ field: answer.field, ...(answer.filled.status === 'filled' ? held.get(answer) ?? GONE : answer.filled) }));
       const form = await snapshot(tab);
       const appeared = form.fields.filter((/** @type {any} */ { id }) => !before.has(id)).map((/** @type {any} */ { id }) => id);
       return { results, ...(appeared.length ? { appeared } : {}), form };

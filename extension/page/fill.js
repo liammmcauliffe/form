@@ -386,8 +386,10 @@
       }
       const before = { error: field.error, value: JSON.stringify(form.valueOf(field)) };
       const outcome = await fillKind[field.kind](field, value);
-      form.forgetOptions();
-      form.forgetFinders();
+      form.looking(() => {
+        form.forgetOptions();
+        form.forgetFinders();
+      });
       return { ...outcome, before };
     },
 
