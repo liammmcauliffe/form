@@ -61,8 +61,8 @@ export function startHostConnection(onRequest, onReady) {
   void remembered.then(connect);
 }
 
-/** Asks the host for something it keeps. @param {string} method @param {any} [params] */
-export function askHost(method, params) {
+/** Asks the host for something it keeps. @param {string} method @param {any} [params] @param {number} [timeoutMs] */
+export async function askHost(method, params, timeoutMs) {
   if (!peer) throw problem;
-  return peer.request(method, params);
+  return peer.request(method, params, timeoutMs);
 }

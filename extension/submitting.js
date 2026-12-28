@@ -1,9 +1,9 @@
-/** The Applicant's on and off choices: Auto-submit, here and in the toolbar popup, optional cover letters and reading Gmail. */
+/** The Applicant's on and off choices: Auto-submit, here and in the side panel, optional cover letters, reading Gmail, privacy notices and the phone link. */
 import { ask } from './shared/ask.js';
 
 const RETRY_MS = 2000;
 
-/** @param {string} id @param {'autoSubmit' | 'coverLetters' | 'readEmail'} name */
+/** @param {string} id @param {'autoSubmit' | 'coverLetters' | 'readEmail' | 'acceptPrivacy' | 'phoneLink'} name */
 function connect(id, name) {
   const control = /** @type {HTMLInputElement | null} */ (document.querySelector(`#${id}`));
   const state = /** @type {HTMLElement} */ (document.querySelector(`#${id}-state`));
@@ -56,3 +56,23 @@ function connect(id, name) {
 connect('auto-submit', 'autoSubmit');
 connect('cover-letters', 'coverLetters');
 connect('read-email', 'readEmail');
+connect('accept-privacy', 'acceptPrivacy');
+connect('phone-link', 'phoneLink');
+
+/** The private link's own buttons, on the memory page. */
+const tools = /** @type {HTMLElement | null} */ (document.querySelector('#link-tools'));
+if (tools) {
+  const said = /** @type {HTMLElement} */ (document.querySelector('#link-state'));
+  const showTools = async () => {
+    tools.hidden = !(await ask('live.read').catch(() => ({}))).link;
+  };
+  document.querySelector('#link-copy')?.addEventListener('click', async () => {
+    const { link } = await ask('live.read');
+    await navigator.clipboard.writeText(link).then(() => (said.textContent = 'Copied'), () => window.prompt('Copy your link', link));
+  });
+  document.querySelector('#link-new')?.addEventListener('click', async () => {
+    said.textContent = await ask('live.replace').then(() => 'Done. The old link no longer works.', () => 'That didn’t work. Try again in a moment.');
+  });
+  document.querySelector('#phone-link')?.addEventListener('change', () => setTimeout(showTools, 500));
+  void showTools();
+}

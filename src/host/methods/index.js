@@ -11,8 +11,10 @@
 
 import { emailMethods } from './email.js';
 import { handoffMethods } from './handoffs.js';
+import { liveMethods } from './live.js';
 import { loginMethods } from './logins.js';
 import { memoryMethods } from './memory.js';
+import { reportMethods } from './reports.js';
 import { submitMethods } from './submit.js';
 
 /** @type {HostMethods} */
@@ -25,7 +27,9 @@ export const hostMethods = {
   ...core,
   ...emailMethods,
   ...handoffMethods,
+  ...liveMethods,
   ...loginMethods,
   ...memoryMethods,
+  ...reportMethods,
   ...submitMethods,
 };

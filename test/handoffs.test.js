@@ -202,50 +202,88 @@ test('finished tabs can be closed, but not one that waits for the Applicant or t
   assert.equal((await form.call('close_tabs', { tabs: [waiting.tab] })).results[0].status, 'closed');
 });
 
-test('the list shows what is waiting, and choosing one opens its tab', async () => {
+test('the panel shows one thing at a time, takes the answer and moves on', async () => {
   await clear();
-  const popup = await form.formPage('popup.html');
-  await popup.getByText('Nothing needs you right now.').waitFor();
+  const panel = await form.formPage('panel.html');
+  await panel.getByText('Nothing needs you right now.').waitFor();
 
-  const one = await open('hcaptcha/One');
-  const two = await open('none/Two');
+  const [one, two, three] = [await open('hcaptcha/One'), await open('none/Two'), await open('none/Three')];
+  const { id } = await setAside(two.tab, { reason: 'question', question: 'When could you start?', choices: ['Now', 'In a month'], job: 'Writer', employer: 'Globex' });
   await setAside(one.tab, { job: 'Product Designer', employer: 'Acme' });
-  await setAside(two.tab, { reason: 'question', question: 'When could you start?', job: 'Writer', employer: 'Globex' });
-  await eventually(async () => assert.equal(await popup.locator('li').count(), 2));
-  assert.deepEqual(await popup.locator('.open').allInnerTexts(), [
-    'Product Designer\nAcme\nSolve a CAPTCHA',
-    'Writer\nGlobex\nWhen could you start?',
-  ]);
-  assert.equal(await badge(), '2');
+  const signing = await setAside(three.tab, { reason: 'agreement', question: 'Do you agree to sign Initech’s terms?', job: 'Editor', employer: 'Initech', deferPrompt: true });
+  await panel.getByRole('heading', { name: '3 jobs need you' }).waitFor();
+  assert.deepEqual(await panel.locator('.list .open').allInnerTexts(), ['Product Designer\nAcme\nSolve a CAPTCHA', 'Editor\nInitech\nDo you agree to sign Initech’s terms?']);
+  assert.equal(await badge(), '3');
 
-  await popup.locator('.open', { hasText: 'Writer' }).click();
-  await eventually(async () => assert.equal(await activeTab(), two.tab));
-});
+  // A half-typed answer survives the list changing underneath it.
+  const box = panel.getByRole('textbox', { name: 'When could you start?' });
+  await box.fill('In two');
+  await form.call('finish_handoff', { id: signing.id });
+  await panel.getByRole('heading', { name: '2 jobs need you' }).waitFor();
+  assert.equal(await box.inputValue(), 'In two');
+  await box.fill('In two weeks');
+  await box.press('Enter');
+  await panel.getByRole('heading', { name: '1 job needs you' }).waitFor();
+  assert.equal((await handoff(id)).answer, 'In two weeks');
+  await badgeIs('1');
 
-test('dismissing works from the keyboard and leaves the tab alone', async () => {
-  const popup = await form.formPage('popup.html');
-  await popup.locator('li').nth(1).waitFor();
-  await popup.getByRole('button', { name: 'Dismiss Product Designer at Acme' }).focus();
-  await popup.keyboard.press('Enter');
-  await eventually(async () => assert.equal(await popup.locator('li').count(), 1));
-  await eventually(async () => assert.equal(await popup.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Dismiss Writer at Globex'));
-  await popup.keyboard.press('Enter');
-  await popup.getByText('Nothing needs you right now.').waitFor();
+  await panel.getByRole('button', { name: 'Solve it' }).click();
+  await eventually(async () => assert.equal(await activeTab(), one.tab));
+  await run('hcaptcha/One', 'solve()');
+  await panel.getByText('Nothing needs you right now.').waitFor();
   await badgeIs('');
-  assert.equal(form.page('hcaptcha/One').isClosed(), false);
-  await popup.close();
+  const { ready } = await form.call('wait_for_applicant');
+  assert.equal(ready.length, 2);
+  await panel.close();
 });
 
-test('the popup opens the memory page and can turn off Auto-submit', async () => {
+test('an agreement answered in the panel counts as the explicit answer, once', async () => {
+  await clear();
+  const { tab } = await open('none/Sign');
+  const ask = () => setAside(tab, { reason: 'agreement', question: 'Do you agree to sign?', job: 'Sign', deferPrompt: true });
+  const { id } = await ask();
+  assert.equal('can_sign' in (await handoff(id)), false);
+  const panel = await form.formPage('panel.html');
+  await panel.getByRole('button', { name: 'Yes', exact: true }).click();
+  await eventually(async () => assert.equal((await handoff(id)).can_sign, true));
+  await ask();
+  assert.equal('can_sign' in (await handoff(id)), false);
+  await panel.getByRole('button', { name: 'No', exact: true }).click();
+  await eventually(async () => assert.equal((await handoff(id)).can_sign, false));
+  await panel.close();
+  await clear();
+});
+
+test('skipping and dismissing work from the keyboard and leave the tab alone', async () => {
+  await clear();
+  const [one, two] = [await open('hcaptcha/First'), await open('none/Second')];
+  await setAside(one.tab, { job: 'First', employer: 'Acme' });
+  await setAside(two.tab, { reason: 'other', note: 'Upload your portfolio.', job: 'Second', employer: 'Globex' });
+  const panel = await form.formPage('panel.html');
+  await panel.getByRole('button', { name: 'Skip for now' }).focus();
+  await panel.keyboard.press('Enter');
+  await panel.locator('.focus .job', { hasText: 'Second' }).waitFor();
+  await panel.getByRole('button', { name: 'Dismiss Second at Globex' }).focus();
+  await panel.keyboard.press('Enter');
+  await panel.locator('.focus .job', { hasText: 'First' }).waitFor();
+  await panel.getByRole('button', { name: 'Dismiss First at Acme' }).focus();
+  await panel.keyboard.press('Enter');
+  await panel.getByText('Nothing needs you right now.').waitFor();
+  await badgeIs('');
+  assert.equal(form.page('hcaptcha/First').isClosed(), false);
+  await panel.close();
+});
+
+test('the panel opens the memory page and can turn off Auto-submit', async () => {
   for (const page of form.browser.pages().filter((candidate) => candidate.url().endsWith('/memory.html'))) await page.close();
-  const popup = await form.formPage('popup.html');
-  await popup.getByRole('button', { name: 'Memory' }).click();
+  const panel = await form.formPage('panel.html');
+  await panel.getByRole('button', { name: 'Memory' }).click();
   await eventually(() => assert.ok(form.browser.pages().some((page) => page.url().endsWith('/memory.html'))));
-  await popup.getByRole('switch', { name: 'Submit applications for me' }).setChecked(false);
+  await panel.getByRole('switch', { name: 'Submit applications for me' }).setChecked(false);
   await eventually(async () => assert.equal((await form.call('form_status')).autoSubmit, false));
-  await popup.getByRole('switch', { name: 'Submit applications for me' }).setChecked(true);
+  await panel.getByRole('switch', { name: 'Submit applications for me' }).setChecked(true);
   await eventually(async () => assert.equal((await form.call('form_status')).autoSubmit, true));
-  await popup.close();
+  await panel.close();
 });
 
 test('if a tab is gone, choosing its Handoff opens the application again', async () => {
@@ -255,8 +293,8 @@ test('if a tab is gone, choosing its Handoff opens the application again', async
   await eventually(async () => assert.equal((await handoff(id)).tab_open, false));
   assert.equal('tab' in (await handoff(id)), false);
 
-  const popup = await form.formPage('popup.html');
-  await popup.locator('.open', { hasText: 'Lost' }).click();
+  const panel = await form.formPage('panel.html');
+  await panel.getByRole('button', { name: 'Solve it' }).click();
   await eventually(async () => assert.equal((await handoff(id)).tab_open, true));
   const { tab } = await handoff(id);
   assert.equal(await activeTab(), tab);
@@ -273,7 +311,7 @@ test('the number on the toolbar button is right after the service worker restart
   const { targetInfos } = await session.send('Target.getTargets');
   const target = targetInfos.find((info) => info.type === 'service_worker' && info.url.endsWith('/background.js'));
   await session.send('Target.closeTarget', { targetId: target?.targetId ?? '' });
-  const page = await form.formPage('popup.html');
+  const page = await form.formPage('panel.html');
   await eventually(async () => assert.equal(await page.evaluate(() => chrome.action.getBadgeText({})), '1'));
   await page.close();
   assert.equal((await form.call('list_handoffs')).handoffs[0].tab_open, true);
@@ -301,19 +339,19 @@ test('Handoffs survive a restart of Chrome and never point at another tab', asyn
 });
 
 test('if the connector stops, the list says so and comes back by itself', async () => {
-  const popup = await form.formPage('popup.html');
-  await popup.locator('.open', { hasText: 'Survivor' }).waitFor();
-  const { result } = await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'form.ask', method: 'host.ping' }));
+  const panel = await form.formPage('panel.html');
+  await panel.locator('.focus .job', { hasText: 'Survivor' }).waitFor();
+  const { result } = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'form.ask', method: 'host.ping' }));
   const wrapper = join(dirname(form.formHome), 'host.sh');
   renameSync(wrapper, `${wrapper}.off`);
   process.kill(result.pid);
-  await popup.getByText('Form can’t show your list right now').waitFor();
-  assert.match((await popup.locator('#offline').textContent()) ?? '', /\.\/form check/);
-  assert.equal(await popup.locator('#list').isVisible(), false);
+  await panel.getByText('Form can’t show your list right now').waitFor();
+  assert.match((await panel.locator('#offline').textContent()) ?? '', /\.\/form check/);
+  assert.equal(await panel.locator('#mine').isVisible(), false);
   renameSync(`${wrapper}.off`, wrapper);
-  await popup.locator('.open', { hasText: 'Survivor' }).waitFor({ timeout: 60_000 });
-  assert.equal(await popup.locator('#offline').isVisible(), false);
-  await popup.close();
+  await panel.locator('.focus .job', { hasText: 'Survivor' }).waitFor({ timeout: 60_000 });
+  assert.equal(await panel.locator('#offline').isVisible(), false);
+  await panel.close();
 });
 
 test('the Bot can list and finish Handoffs while Chrome is closed', async () => {

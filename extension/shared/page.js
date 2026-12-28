@@ -4,7 +4,7 @@ import { formTabs } from './tabs.js';
 /** Scripts that make up the page engine, in load order. */
 const ENGINE = [
   'page/engine.js', 'page/dom.js', 'page/lists.js', 'page/finders.js', 'page/calendar.js', 'page/fields.js', 'page/fill.js',
-  'page/upload.js', 'page/buttons.js', 'page/login.js', 'page/checks.js',
+  'page/upload.js', 'page/buttons.js', 'page/login.js', 'page/checks.js', 'page/report.js',
 ];
 
 /** How long a page may take over one call. Sites can take a while to accept a file. */

@@ -35,7 +35,12 @@ export const memoryMethods = {
   'document.remove': applicantOnly(({ name }) => removeDocument(name)),
 
   'settings.read': () => readSettings(),
-  'settings.save': applicantOnly((changes) => saveSettings(changes)),
+  async 'settings.save'(changes, context) {
+    const saved = applicantOnly(() => saveSettings(changes))(changes, context);
+    // Turning the phone link off has to work at once.
+    if ('phoneLink' in changes) await context.extension('live.settle').catch(() => {});
+    return saved;
+  },
 
   'resume.attach': ({ tab, field }, { extension }) => {
     const file = getResume();

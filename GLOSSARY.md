@@ -57,5 +57,13 @@ A **Saved Fact** that only the **Applicant** can supply and the **Bot** never gu
 _Avoid_: Private question
 
 **Application Log**:
-The **Bot**'s record of every **Application** and how it ended.
+The record of every **Application**, how it ended and, if it failed, why. **Form** keeps it and the **Bot** adds to it.
 _Avoid_: Tracker, results
+
+**Private Link**:
+The address that lets the **Applicant** deal with **Handoffs** from a phone or another computer. It belongs to them, never to the **Bot**.
+_Avoid_: Magic link, share link
+
+**Problem Report**:
+A copy of how a page **Form** couldn't work is built, without anything about the **Applicant**. It stays on their computer until they send it.
+_Avoid_: Crash report, telemetry

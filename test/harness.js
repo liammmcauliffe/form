@@ -13,8 +13,8 @@ import { EXTENSION_ID, HOST_NAME } from '../src/shared/paths.js';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const extensionDir = join(root, 'extension');
 
-/** @param {{chromeArgs?: string[], autoSubmit?: boolean}} [options] `autoSubmit` is what the Applicant has chosen, if anything */
-export async function startForm({ chromeArgs = [], autoSubmit } = {}) {
+/** @param {{chromeArgs?: string[], autoSubmit?: boolean, env?: Record<string, string>}} [options] `autoSubmit` is what the Applicant has chosen, if anything */
+export async function startForm({ chromeArgs = [], autoSubmit, env: extra = {} } = {}) {
   // Socket paths have a short length limit, so this can't live in the default temp folder.
   const dir = mkdtempSync('/tmp/form-test-');
   const formHome = join(dir, 'home');
@@ -22,6 +22,9 @@ export async function startForm({ chromeArgs = [], autoSubmit } = {}) {
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter((entry) => entry[1] !== undefined)),
     FORM_HOME: formHome,
+    // Nothing in a test may reach the public relays.
+    FORM_RELAYS: 'none',
+    ...extra,
     FORM_KEYCHAIN_SERVICE: `Form test ${dir}`,
   };
 

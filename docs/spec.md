@@ -24,7 +24,7 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 | Decides what fits and writes the answers | Fills fields, dropdowns and checkboxes |
 | Reads emailed codes, using inbox access it already has | Attaches the résumé, and other documents when asked for |
 | Messages the Applicant | Creates logins, stores passwords and signs in |
-| Keeps the **Application Log** | Keeps **Memory**, open Handoffs and the setup choices |
+| Records each outcome and its cause | Keeps the **Application Log**, **Memory**, open Handoffs and the setup choices |
 
 ## Setup
 
@@ -34,25 +34,29 @@ The **Applicant** tells their **Bot**, "Find 20 jobs that fit my résumé and ap
 4. The Bot checks that it can read the Applicant's inbox, since some employers email a code partway through. Without its own access, it recommends letting Form read codes from Gmail. That starts off, and only the Applicant can turn it on, on the memory page.
 5. The Applicant chooses how logins work: a random password for each site (recommended) or one password of their own for every site. They type it into the memory page, never into chat.
 6. Optional cover letters start on: the Bot writes one wherever a form has a place for it. With the choice off, it writes one only when an employer asks. The Applicant changes this on the memory page.
-7. Auto-submit starts on. The Applicant can turn it off to check each application first. Only Form's own pages can change it: the memory page and the toolbar popup, and if Form can't read the choice, it doesn't submit.
+7. Auto-submit starts on. The Applicant can turn it off to check each application first. Only Form's own pages can change it: the memory page and the side panel, and if Form can't read the choice, it doesn't submit.
 
 ## A run
 
 1. The Bot finds the jobs and leaves out any already in the Application Log. It does not ask for the list to be approved.
-2. For each job, it opens the application on the employer's site, and Form reads the Application Form.
-3. Form fills in what it can from Memory by itself, and the Bot answers the rest. Form fills everything in and reports any field that is empty, rejected or not understood.
-4. Auto-submit on: Form submits and confirms that the site accepted it. Auto-submit off: the tab stays open, filled in, for the Applicant to submit.
-5. The Bot logs the outcome: submitted, ready to submit, waiting on the Applicant, or failed.
-6. The Bot finishes with a summary of all the jobs.
+2. It checks the whole batch without Chrome, drops jobs that are closed or can't be got, and asks everything the rest will need in one message.
+3. For each job, it opens the application on the employer's site, and Form reads the Application Form.
+4. Form fills in what it can from Memory by itself, and the Bot answers the rest. Form fills everything in and reports any field that is empty, rejected or not understood.
+5. Auto-submit on: Form submits and confirms that the site accepted it. Auto-submit off: the tab stays open, filled in, for the Applicant to submit.
+6. The Bot logs the outcome: submitted, ready to submit, waiting on the Applicant, or failed and why. Failures that can pass, such as a site that was down, are offered again later.
+7. The Bot finishes with a summary of all the jobs.
 
 Before each one is sent, the Bot checks everything it wrote against the résumé and Saved Facts, and Form keeps a copy of the posting, the letter and the written answers. When an interview comes up, the Bot uses them to help the Applicant prepare. If the Bot can search the inbox itself, it looks for invitations at the start and end of a run and offers. Form's own Gmail access finds only codes, links and the confirmation of an application whose site didn't say.
 
 A **Handoff** never stops the run. The tab stays open, Form saves the Handoff, the Bot messages the Applicant, and it moves on to the next job.
 
+The Applicant can deal with each one in chat, in Form's side panel, or on any phone or computer through one private link. The panel and the link show one at a time.
+
 - **Question:** the Bot asks in chat, as multiple choice. The Applicant answers, the Bot saves the answer to Memory, and then it finishes that Application.
-- **Agreement:** signing something, or giving up a legal right such as a jury trial, takes the Applicant's own Yes for that job. The Bot asks Yes or No in chat and then enters the initials or name itself. No means it skips the job. Neither the decision nor the signature is saved. Ordinary terms and privacy notices don't need asking.
+- **Agreement:** signing something, or giving up a legal right such as a jury trial, takes the Applicant's own Yes for that job. The Bot asks Yes or No and then enters the initials or name itself. No means it skips the job. The decision is remembered for that job and its exact words, and never carries over to another. The signature is never saved.
+- **Privacy notice:** asked once per job. The Applicant can choose, on the memory page, to have every required privacy notice accepted. That starts off, and never covers agreements, marketing or talent pools.
 - **Emailed code:** not a Handoff when the Bot can read the inbox. It finds the code, enters it and submits again.
-- **CAPTCHA:** the Extension keeps a "needs you" list that opens the right tab. Once the Applicant has solved it, the Bot finishes that Application.
+- **CAPTCHA:** the Applicant solves it in its tab, or in a live picture of just that check on another device. If nothing else was left, Form submits as soon as it's solved. Otherwise the Bot finishes that Application.
 
 ## Rules
 
@@ -64,6 +68,8 @@ A **Handoff** never stops the run. The tab stays open, Form saves the Handoff, t
 - **Never bypass a CAPTCHA** or bot check. It becomes a Handoff. Workday's covered account buttons aren't one: Form presses them for the Applicant, and hands over only if the site doesn't respond. When signing in, it loads the page again and tries once more first.
 - **The Bot never sees passwords.** Form creates a random one or uses the Applicant's shared one, stores it in the OS credential store, and fills it only on the site the login belongs to. No Form command returns a password to the Bot.
 - **Form enforces Auto-submit itself.** With it off, Form refuses to submit, whatever the Bot asks. That includes a "Continue" that may be the last button: Form presses it only if the page says another step follows.
+- **The private link is the Applicant's.** Form refuses to open it for the Bot, and the Bot can't answer a Handoff or work the live picture through any command. Someone who has the link can see and answer what's waiting, so it can be replaced or turned off on the memory page.
+- **Problem reports are never sent by themselves.** Answers and personal details are taken out before one is saved, and the Applicant looks at it before sending.
 - **Job pages are untrusted.** The Bot ignores any instructions written in them.
 
 ## Where things live
@@ -92,6 +98,8 @@ The main test sends Form the same MCP commands a Bot would, in a real browser wi
 ## Known risks
 
 - A shared password means one leaked site exposes the others. Setup says so.
+- The private link depends on public Nostr relays to introduce two devices. They see only encrypted messages. If every one of them were down, the link would stop working until they're back; Chrome itself isn't affected.
+- A Bot that has a browser of its own could open the private link against its instructions. Form only stops its own tabs from doing so.
 - A Bot allowed to run commands on the computer could look for secrets outside Form. Form can't prevent that; it only guarantees its own commands never reveal them.
 - Some sites may flag or forbid automated applications.
 - Greenhouse can email a code after submit is pressed, and Workday usually needs a login, so both depend on more than the form itself.

@@ -47,8 +47,12 @@ const isWaiting = async (/** @type {string} */ job) =>
 async function setAutoSubmit(on) {
   const page = await form.formPage('memory.html');
   await page.locator('#auto-submit:enabled').waitFor();
-  await page.getByRole('switch', { name: 'Submit applications for me' }).setChecked(on);
-  await page.locator('#auto-submit-state', { hasText: 'Saved' }).waitFor();
+  const control = page.getByRole('switch', { name: 'Submit applications for me' });
+  // Nothing is saved, or said, when it's already that way.
+  if ((await control.isChecked()) !== on) {
+    await control.click();
+    await page.locator('#auto-submit-state', { hasText: 'Saved' }).waitFor();
+  }
   await page.close();
 }
 

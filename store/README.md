@@ -26,7 +26,7 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 
 ## Every release after that
 
-1. Raise the version in `package.json`, `package-lock.json`, `extension/manifest.json` and `src/mcp/server.js`.
+1. Raise the version in `package.json`, `package-lock.json` and `extension/manifest.json`.
 2. If the extension changed, submit the new zip and wait for approval. The store's copy can trail the rest of Form by days, so a new command in the extension has to be live there before anything on `main` relies on it.
 3. If Form starts handling information differently, update `PRIVACY.md`, `site/privacy.html` and the privacy tab, and tell people inside Form.
 
@@ -50,7 +50,7 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 > • Remembers each answer, so you give it once
 > • Makes the account when an employer needs one, and keeps the password in your computer's secure password store
 > • Leaves CAPTCHAs and questions only you can answer for you
-> • Keeps a list of the jobs that need you
+> • Shows the jobs that need you one at a time, in Chrome or on your phone
 >
 > YOU'RE IN CONTROL
 > Form sends finished applications by itself. To check each one first, turn off "Submit applications for me".
@@ -60,6 +60,7 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 > • The application pages it opens for you. It works only in tabs it opened, and tabs those pages open.
 > • Emailed codes. Some employers email a code before they accept an application. When a job is waiting for one, Form can look for it in the Gmail you're signed in to. This is off unless you turn it on, on Form's memory page.
 > • Your agent reads your answers and the application pages through Form, so the company that runs it, such as OpenAI for ChatGPT, can see them too. It never sees your passwords.
+> • Your private link, if you use it. It connects your phone to your computer. Public relays introduce the two, and can't read what passes between them.
 >
 > Form has no server, no accounts, no ads and no tracking. Its makers never receive your information. It's free and open source: https://github.com/liammmcauliffe/form
 >
@@ -81,7 +82,10 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 | `scripting` | Reads the questions on a job application page and fills in the answers. All the code it runs is in the package. |
 | `tabs` | Opens each application in a tab, returns to the ones waiting for the user, and notices when one closes. |
 | `webNavigation` | Follows an application from page to page and into tabs it opens, so Form works only in tabs that belong to an application. |
-| `storage` | Remembers which tabs are applications, and whether the app on the computer has connected before. |
+| `storage` | Remembers which tabs are applications, whether the app on the computer has connected before, and the key that links the user's own devices. |
+| `sidePanel` | Shows the user what's waiting for them, one question or CAPTCHA at a time, beside the page. |
+| `offscreen` | Keeps the encrypted WebRTC connection to the user's own phone or other computer, which a service worker can't hold. It's open only while something is waiting for the user. |
+| `debugger` | Lets the user solve a CAPTCHA themselves from their own phone. While they're looking at one, it takes a picture of just that check and passes on their own taps, which the check accepts only as real input. It attaches to that one tab, only while they're looking, and Chrome shows its bar meanwhile. The user's agent can't use it. |
 | `alarms` | Reconnects to the app on the computer if the connection drops. |
 | Access to all websites | Employers take applications on their own sites and on many different services, so the addresses can't be listed ahead of time. Form acts only in tabs it opened for an application, and tabs those pages open. It also reads mail.google.com for an emailed code, only while a job is waiting for one and the setting is on. |
 

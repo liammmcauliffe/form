@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="memory.css">
     <script type="module" src="memory.js"></script>
     <script type="module" src="submitting.js"></script>
+    <script type="module" src="reports.js"></script>
     <script type="module" src="passwords.js"></script>
   </head>
   <body>
@@ -126,6 +127,38 @@
               </div>
               <input id="read-email" class="switch" type="checkbox" role="switch" aria-describedby="read-email-hint" disabled>
             </div>
+          </section>
+
+          <section aria-labelledby="accept-privacy-title">
+            <h2 id="accept-privacy-title">Privacy notices</h2>
+            <div class="setting">
+              <div>
+                <label for="accept-privacy">Accept every privacy notice for me</label>
+                <p class="hint" id="accept-privacy-hint">Off unless you turn it on. With this on, Form accepts any privacy notice an employer requires, without asking you, whatever it says. It still asks before it signs an agreement, and before it accepts marketing, texts or keeping your details for other jobs. With it off, you’re asked once for each job.</p>
+                <span class="state" id="accept-privacy-state" role="status"></span>
+              </div>
+              <input id="accept-privacy" class="switch" type="checkbox" role="switch" aria-describedby="accept-privacy-hint" disabled>
+            </div>
+          </section>
+
+          <section aria-labelledby="phone-link-title">
+            <h2 id="phone-link-title">Your phone</h2>
+            <div class="setting">
+              <div>
+                <label for="phone-link">Answer from your phone or another computer</label>
+                <p class="hint" id="phone-link-hint">Your agent gives you a private link when something needs you. Open it anywhere to answer questions and solve CAPTCHAs. There’s nothing to install. Your devices connect to each other, and everything between them is encrypted. Anyone with the link can see and answer what’s waiting, so keep it to yourself.</p>
+                <span class="state" id="phone-link-state" role="status"></span>
+              </div>
+              <input id="phone-link" class="switch" type="checkbox" role="switch" aria-describedby="phone-link-hint" disabled>
+            </div>
+            <p id="link-tools" hidden><button type="button" id="link-copy">Copy my link</button> <button type="button" id="link-new">Make a new link</button> <span id="link-state" role="status"></span></p>
+          </section>
+
+          <section aria-labelledby="reports-title" id="reports" hidden>
+            <h2 id="reports-title">Problem reports</h2>
+            <p class="hint">Pages Form couldn’t work, saved so they can be fixed. Your answers and details are taken out, and nothing is sent unless you send it. Reports on GitHub are public, so look through the file first.</p>
+            <ul></ul>
+            <p id="reports-state" class="hint" role="status"></p>
           </section>
 
           <section aria-labelledby="passwords-title" id="passwords">

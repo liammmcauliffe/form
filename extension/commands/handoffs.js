@@ -9,6 +9,7 @@ import { askHost } from '../shared/host.js';
 import { callPage, inTab } from '../shared/page.js';
 import { openTab, requireTab } from '../shared/tabs.js';
 import { loginProgress, waitingLogin } from './logins.js';
+import { isWatched } from './view.js';
 
 /** @typedef {import('../../src/store/handoffs.js').Handoff} Handoff */
 
@@ -29,11 +30,14 @@ function currentSession() {
   })());
 }
 
+/** Whether this still waits for the Applicant. @param {Handoff} handoff */
+export const needsApplicant = ({ answer, result }) => !answer && !result;
+
 /** @returns {Promise<Handoff[]>} */
-const list = () => askHost('handoffs.list');
+export const list = () => askHost('handoffs.list');
 
 /** The tab a Handoff waits in, if it's still open. @param {Handoff} handoff */
-async function tabOf(handoff) {
+export async function tabOf(handoff) {
   if (handoff.session !== (await currentSession())) return null;
   return requireTab(handoff.tab).catch(() => null);
 }
@@ -44,10 +48,86 @@ export async function waitingTabs() {
   return new Set((await list()).filter(({ session }) => session === current).map(({ tab }) => tab));
 }
 
+/** The Handoffs waiting now, as last read. @type {Handoff[]} */
+let waiting = [];
+/** CAPTCHAs and sign-ins the Applicant has done, which the Bot hasn't picked up yet. @type {Set<string>} */
+const done = new Set();
+/** Handoffs whose application Form is sending. @type {Set<string>} */
+const sending = new Set();
+/** @type {Set<() => void>} */
+const listeners = new Set();
+/** @param {() => void} listener runs when something starts or stops waiting */
+export const onChange = (listener) => void listeners.add(listener);
+
+/** What the Applicant sees of each, in Form's panel and on their other devices. */
+export async function cards() {
+  return (await list()).filter((handoff) => needsApplicant(handoff) && !done.has(handoff.id))
+    .map(({ id, reason, note, question, choices, employer, job, check, sendWhenSolved }) => ({ id, reason, note, question, choices, employer, job, check, sendWhenSolved }));
+}
+
 export async function refreshBadge() {
-  const count = (await list()).length;
+  waiting = (await list()).filter(needsApplicant);
+  for (const id of done) if (!waiting.some((handoff) => handoff.id === id)) done.delete(id);
+  const count = waiting.filter(({ id }) => !done.has(id)).length;
   await chrome.action.setBadgeText({ text: count ? String(count) : '' });
   await chrome.action.setTitle({ title: count ? `Form: ${count} waiting for you` : 'Form' });
+  watchSolved();
+  for (const listener of listeners) listener();
+}
+
+const LOOK_MS = 1000;
+/** Only a tab in view can change, so the others are looked at just now and then. */
+const LOOK_AT_ALL = 15;
+const SEND_MS = 150_000;
+/** @type {any} */
+let watching;
+let round = 0;
+
+/** Notices when a CAPTCHA is solved or a sign-in is pressed, and sends what was only waiting for that. */
+function watchSolved() {
+  const isNeeded = waiting.some(({ reason, check }) => check && (reason === 'captcha' || reason === 'sign_in'));
+  if (!isNeeded) {
+    clearInterval(watching);
+    watching = undefined;
+    return;
+  }
+  watching ??= setInterval(() => {
+    const all = ++round % LOOK_AT_ALL === 0;
+    for (const { id } of waiting) void lookNow(id, all).catch(() => {});
+  }, LOOK_MS);
+}
+
+/** @type {Set<string>} */
+const looking = new Set();
+/** @param {string} id @param {boolean} [always] even if nobody can see its tab */
+export async function lookNow(id, always = false) {
+  const handoff = waiting.find((candidate) => candidate.id === id);
+  if (!handoff?.check || looking.has(id) || sending.has(id) || !['captcha', 'sign_in'].includes(handoff.reason)) return;
+  looking.add(id);
+  try {
+    const tab = await tabOf(handoff);
+    if (!tab || !(always || tab.active || isWatched(handoff.tab))) return;
+    const isDone = handoff.reason === 'captcha' ? await captchaSolved(handoff) : await signInDone(handoff);
+    if (isDone === null || isDone === done.has(id)) return;
+    if (isDone) done.add(id);
+    else done.delete(id);
+    if (isDone && handoff.sendWhenSolved) void send(handoff);
+    await refreshBadge();
+  } finally {
+    looking.delete(id);
+  }
+}
+
+/** Sends an application that only waited for its CAPTCHA. The host decides whether Form may. @param {Handoff} handoff */
+async function send({ id }) {
+  sending.add(id);
+  try {
+    await askHost('handoffs.send', { id }, SEND_MS);
+  } catch (error) {
+    console.warn("Form couldn't send an application after its CAPTCHA", error);
+  }
+  sending.delete(id);
+  await refreshBadge().catch(() => {});
 }
 
 /** The checks on show in a tab. @param {number} tab @returns {Promise<{id: string, kind: 'captcha' | 'bot_check', name: string, solved: boolean}[]>} */
@@ -68,7 +148,8 @@ export async function clearHandoff(tab) {
   try {
     const current = await currentSession();
     const handoff = (await list()).find((candidate) => candidate.tab === tab && candidate.session === current);
-    if (handoff) await askHost('handoffs.remove', { id: handoff.id });
+    // When Form sent it by itself, the Bot still has to hear about it.
+    if (handoff && !sending.has(handoff.id)) await askHost('handoffs.remove', { id: handoff.id });
   } catch (error) {
     console.warn("Form couldn't clear a Handoff", error);
   }
@@ -111,7 +192,7 @@ async function showHandoff(id) {
 }
 
 /** Whether the CAPTCHA a Handoff waits for has been solved, or null if Form can't tell. @param {Handoff} handoff */
-async function captchaSolved({ tab, check }) {
+export async function captchaSolved({ tab, check }) {
   if (!check) return null;
   const answer = callPage(tab, 'checkPassed', [check]).then(
     (frames) => (frames.length ? frames.every(({ result }) => result) : null),
@@ -138,6 +219,10 @@ async function signInDone({ tab, check, url }) {
 /** Lets the "needs you" list open a tab. The list closes as Chrome moves on, so the work happens here. */
 export function watchHandoffs() {
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message?.type === 'form.cards' && fromFormPage(sender)) {
+      cards().then((result) => reply({ result }), (error) => reply({ error: { code: error.code ?? 'internal', message: error.message } }));
+      return true;
+    }
     if (message?.type !== 'form.show_handoff' || !fromFormPage(sender)) return false;
     showHandoff(message.id).then(
       () => reply({}),
@@ -149,15 +234,16 @@ export function watchHandoffs() {
 
 /** @type {import('./index.js').Commands} */
 export const handoffCommands = {
-  async 'handoff.set_aside'({ tab, reason, note, question, employer, job }) {
+  async 'handoff.set_aside'({ tab, reason, note, question, employer, job, choices, sendWhenSolved }) {
     const { url } = await requireTab(tab);
     const checks = reason === 'captcha' ? await readChecks(tab).catch(() => []) : [];
     const login = reason === 'sign_in' ? await waitingLogin(tab).catch(() => null) : null;
     await keepLoaded(tab);
     const handoff = await askHost('handoffs.save', {
-      tab, session: await currentSession(), url, reason, note, question, employer, job,
+      tab, session: await currentSession(), url, reason, note, question, employer, job, choices, sendWhenSolved,
       check: login ?? checks.find((check) => !check.solved)?.name,
     });
+    done.delete(handoff.id);
     await refreshBadge();
     return { id: handoff.id, tab, message: 'Saved. Tell the Applicant what you need, then carry on with the next job.' };
   },

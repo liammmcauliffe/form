@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pressWithNotice } from '../decisions.js';
 
 const noticeAccepted = z.boolean().optional().describe('Only after sign_in came back as "needs_applicant" for its notice, the Applicant has seen the notice\'s words and said Yes to it for this job. Never reuse a Yes from another job, and never decide it yourself.');
 const tab = z.number().int().describe('The tab number returned by open_application');
@@ -17,7 +18,7 @@ export const loginTools = [
       mode: z.enum(['create', 'existing', 'recover']).describe('"create" for a new account, "existing" to sign in to one, "recover" when a new account never let Form in and no confirmation email came'),
       noticeAccepted,
     },
-    run: (input, link) => link.request('login.signIn', input, options),
+    run: (input, link) => pressWithNotice(link, 'login.signIn', input, options),
   },
   {
     name: 'confirm_account',

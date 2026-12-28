@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { FormError } from '../../extension/shared/peer.js';
 import { looksSensitive } from '../../extension/shared/catalogue.js';
-import { companyName, postingKey } from '../mcp/history.js';
+import { companyName, postingKey } from '../shared/postings.js';
 import { folder, readJson, writeAtomic } from './files.js';
 
 /**

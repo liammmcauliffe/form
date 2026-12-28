@@ -50,6 +50,12 @@ export function isPrivacyField(field) {
   return privacy.test(label) || ((ASSENT.test(label) || field.type === 'checkbox') && privacy.test(field.description ?? ''));
 }
 
+/** Being sent texts, marketing or other jobs is an offer, not a notice about how data is used. */
+const OFFERS = /\b(?:sms|texts?|text messag(?:es?|ing)|marketing|newsletters?|promotion(?:s|al)?|talent (?:pool|network|community)|(?:other|future) (?:[a-z]+ ){0,3}(?:jobs?|roles?|positions?|openings?|opportunities)|contact(?:ed|ing)? (?:me|you)|(?:be|being) contacted|send (?:me|you))\b/i;
+
+/** Whether this is only a privacy notice: it signs nothing, gives up no right and signs nobody up for messages. @param {any} field */
+export const isPrivacyNotice = (field) => isPrivacyField(field) && !isAgreementField(field) && !OFFERS.test(`${field.label ?? ''} ${field.description ?? ''}`);
+
 /** @param {any} field */
 export const needsDecision = (field) => isPrivacyField(field) || isAgreementField(field);
 

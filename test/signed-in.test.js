@@ -20,7 +20,7 @@ before(async () => {
   await setup.getByLabel('One password of my own').check();
   await setup.locator('#shared-password').fill('Practice-only-77');
   await setup.locator('#shared').getByRole('button').click();
-  await setup.locator('#shared-state', { hasText: 'Saved in Keychain' }).waitFor();
+  await setup.locator('#shared-state', { hasText: /Saved in (?:Keychain|your keyring|Windows secure storage)/ }).waitFor();
   await setup.close();
 });
 after(async () => {

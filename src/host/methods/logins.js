@@ -125,7 +125,7 @@ function formFor(look, mode) {
 }
 
 /**
- * @param {{tab: number, mode: 'create' | 'existing', noticeAccepted?: boolean}} input
+ * @param {{tab: number, mode: 'create' | 'existing', noticeAccepted?: boolean | string}} input
  * @param {import('./index.js').HostContext['extension']} extension
  * @returns {Promise<Answer>}
  */
@@ -153,7 +153,7 @@ async function signIn({ tab, mode, noticeAccepted }, extension) {
     return needsApplicant('This page\'s connection isn\'t private (http), so Form won\'t enter a password. Look for an https address for this job.');
   }
   // Agreeing covers this notice only, not one a later page shows.
-  const accepted = noticeAccepted ? target.policy : undefined;
+  const accepted = noticeAccepted === true || noticeAccepted === target.policy ? target.policy : undefined;
   if (target.policy && !accepted) return noticeNeeded(target.policy);
   if (target.missing.length) return fieldsNeeded(target.missing);
 
@@ -240,7 +240,7 @@ async function signIn({ tab, mode, noticeAccepted }, extension) {
 /**
  * Helps with an account Form made that has never let it in. On the page where the site asks for a
  * new password, it gives it one. Anywhere else it asks the site to send its email.
- * @param {{tab: number, noticeAccepted?: boolean}} input @param {import('./index.js').HostContext['extension']} extension @returns {Promise<Answer>}
+ * @param {{tab: number, noticeAccepted?: boolean | string}} input @param {import('./index.js').HostContext['extension']} extension @returns {Promise<Answer>}
  */
 async function recover({ tab, noticeAccepted }, extension) {
   const look = await extension('internal.login.look', { tab });
@@ -274,9 +274,9 @@ async function askForEmail(tab, extension, login, origin) {
   return needsApplicant('Form couldn\'t press the button that asks for a password reset. Call set_aside with reason "sign_in" and the note: use "Forgot password" on the sign-in page. Then start the next job.');
 }
 
-/** @param {{tab: number, noticeAccepted?: boolean}} input @param {import('./index.js').HostContext['extension']} extension @param {Login} login @param {any} target @param {string} origin @returns {Promise<Answer>} */
+/** @param {{tab: number, noticeAccepted?: boolean | string}} input @param {import('./index.js').HostContext['extension']} extension @param {Login} login @param {any} target @param {string} origin @returns {Promise<Answer>} */
 async function resetPassword({ tab, noticeAccepted }, extension, login, target, origin) {
-  const accepted = noticeAccepted ? target.policy : undefined;
+  const accepted = noticeAccepted === true || noticeAccepted === target.policy ? target.policy : undefined;
   if (target.policy && !accepted) return noticeNeeded(target.policy);
   if (target.missing.length) return fieldsNeeded(target.missing);
   const old = await loginPassword(login);
@@ -325,9 +325,9 @@ async function hasOpenCheck(tab, extension) {
 }
 
 /** @param {string} notice @returns {Answer} */
-const noticeNeeded = (notice) => needsApplicant(
+const noticeNeeded = (notice) => ({ ...needsApplicant(
   'Pressing the login button accepts a notice, which is the Applicant\'s to decide. Show them its words and ask. If they agree for this job, call sign_in again with noticeAccepted: true.' +
-  (notice ? ` The notice: "${notice}"` : ' Read the form to see it.'));
+  (notice ? ` The notice: "${notice}"` : ' Read the form to see it.')), ...(notice && { notice }) });
 
 /** @param {{id: string, label: string}[]} missing @returns {Answer} */
 const fieldsNeeded = (missing) => ({
@@ -452,7 +452,7 @@ async function recoverCode(tab, code, extension) {
 /** @type {import('./index.js').HostMethods} */
 export const loginMethods = {
   async 'login.signIn'({ tab, mode, noticeAccepted }, { extension }) {
-    const answer = await (mode === 'recover' ? recover : signIn)({ tab, mode, noticeAccepted: noticeAccepted === true }, extension);
+    const answer = await (mode === 'recover' ? recover : signIn)({ tab, mode, noticeAccepted }, extension);
     const form = await extension('form.read', { tab });
     if (['press_needed', 'unclear', 'signed_in', 'missing_fields'].includes(answer.status) && form.checks?.some((/** @type {any} */ check) => !check.solved)) {
       return { status: 'needs_applicant', message: 'The site is checking that a person is there. Call set_aside with reason "captcha", then start the next job.', form };

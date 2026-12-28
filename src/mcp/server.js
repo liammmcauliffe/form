@@ -1,11 +1,12 @@
 /** Form's MCP server. The agent's app, such as ChatGPT, starts it and talks to it over stdin and stdout. */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { VERSION } from '../shared/version.js';
 import { Link } from './link.js';
 import { runTool } from './run-tool.js';
 import { tools } from './tools/index.js';
 
-const server = new McpServer({ name: 'form', version: '0.9.1' });
+const server = new McpServer({ name: 'form', version: VERSION });
 const link = new Link();
 
 /** @returns {import('./tools/index.js').ConfirmAgreement | undefined} */

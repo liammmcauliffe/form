@@ -2,6 +2,7 @@
 import { FormError } from './shared/peer.js';
 import { commands } from './commands/index.js';
 import { refreshBadge, watchHandoffs } from './commands/handoffs.js';
+import { watchLive } from './commands/live.js';
 import { watchMemory } from './commands/memory.js';
 import { answerFormPages } from './shared/form-pages.js';
 import { startHostConnection } from './shared/host.js';
@@ -12,6 +13,8 @@ watchTabs();
 watchEmployers();
 watchMemory();
 watchHandoffs();
+watchLive();
+void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 answerFormPages();
 startHostConnection(
   (method, params) => {

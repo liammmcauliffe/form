@@ -9,6 +9,7 @@ import { askHost } from './host.js';
  * - `codeAsked`: the site wanted an emailed code after submit was pressed, so "Verify" may be what sends the application.
  * - `ready`: everything is filled in and the Applicant is the one to submit it.
  * - `refusals` and `step`: what the page said was missing, and which step it was on, just before submit was pressed.
+ * - `jobUrl`: the address the job was opened with, which says which job this is on every later page.
  * - `jobCountry`: 'US' once a page in this tab said the job is there. The form itself often doesn't say.
  * - `addresses` and `confirmations`: what the page showed while the Application Form was still there.
  *
@@ -23,6 +24,7 @@ import { askHost } from './host.js';
  *   pressedAt?: number,
  *   refusals?: string[],
  *   step?: number,
+ *   jobUrl?: string,
  *   jobCountry?: string,
  * }} TabRecord
  */
@@ -181,6 +183,7 @@ export async function noteApplication({ application: frames = [], buttons = [], 
       ...(item.button.disabled && { disabled: true }),
       ...(item.button.calendar && { calendar: true }),
     })),
+    ...(record.jobUrl && { jobUrl: record.jobUrl }),
     ...(record.jobCountry && { jobCountry: record.jobCountry }),
     ...(record.sent === 'submitted' && { submitted: true, evidence: record.evidence }),
   };

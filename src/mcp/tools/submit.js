@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { pressWithNotice } from '../decisions.js';
 
-const noticeAccepted = z.boolean().optional().describe('Only after this button came back as "needs_applicant" for its notice, the Applicant has seen the notice\'s words and said Yes to it for this job. Never reuse a Yes from another job, and never decide it yourself.');
+const noticeAccepted = z.boolean().optional().describe('Only after this button came back as "needs_applicant" for its notice, the Applicant has seen the notice\'s words and said Yes to it for this job. Never reuse a Yes from another job, and never decide it yourself. Form remembers a Yes for this job, and accepts privacy notices by itself if the Applicant chose that on the memory page.');
 const tab = z.number().int().describe('The tab number returned by open_application');
 
 /** @type {import('./index.js').Tool[]} */
@@ -11,7 +12,7 @@ export const submitTools = [
     description:
       'Presses a button from the form\'s "buttons" list and returns the page that follows. Use it to start an application, go to the next page, go back or add another entry. Buttons of kind "submit" or "unknown" are refused, so use submit_application for those. "Verify" beside an emailed code is of kind "sign_in" and yours to press, before going on with "Continue". "mayBeLast" on a button means the page doesn\'t say whether another step follows, so pressing it may send the application: with Auto-submit off Form refuses it, and if the Applicant asked you not to submit this one, leave it to them. A button with "implicitConsent": true accepts the notice in its description: pressing it returns "needs_applicant" until the Applicant agrees. "rejected" means the page refused to move on: the message names the questions it still wants, so answer them and press again. If the message names a new tab number, use that one from then on.',
     input: { tab, button: z.string().describe('The id from the form\'s "buttons" list'), noticeAccepted },
-    run: (input, link) => link.request('form.press', input),
+    run: (input, link) => pressWithNotice(link, 'form.press', input),
   },
   {
     name: 'submit_application',
@@ -24,7 +25,7 @@ export const submitTools = [
       noticeAccepted,
     },
     run: async (input, link) => {
-      const result = await link.request('application.submit', input);
+      const result = await pressWithNotice(link, 'application.submit', input);
       if (result.status === 'unclear') {
         result.nextAction = 'Call read_form on this tab once. If the page names something missing, fix it and submit again. Otherwise look for the employer\'s confirmation email: call check_email with this tab and the employer\'s name, or search with your own email access. If one says they got the application, log it as submitted. If none has come within two minutes, leave the tab open, log it, ask the Applicant whether they got a confirmation, and start the next eligible job now. If they say it was not sent, finish it with notSent: true.';
       } else if (['needs_applicant', 'ready_to_submit'].includes(result.status)) {

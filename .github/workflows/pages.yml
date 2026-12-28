@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      # The page behind the private link uses the Extension's own files.
+      - 'extension/live/**'
+      - 'extension/vendor/**'
+      - 'extension/look.css'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

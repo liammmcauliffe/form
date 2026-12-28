@@ -2,6 +2,7 @@
 import { listFacts } from '../store/facts.js';
 import { learnMatch, recallMatch } from '../store/matches.js';
 import { findConflicts } from './conflicts.js';
+import { decided, rememberDecisions } from './decisions.js';
 import { firstDay } from './dates.js';
 import { answerKnown, choose, isBlank, likelyAnswer, localPhone, optionsOf, plain } from './known-questions.js';
 import { stateNames } from './places.js';
@@ -160,6 +161,9 @@ function reader(facts) {
   return { source, fact: (/** @type {string} */ key) => facts.get(source(key))?.value };
 }
 
+/** Reads Memory as it is now. */
+export const factReader = () => reader(factsByKey());
+
 /** What a page holds that differs from Memory. @param {any} form @param {Set<string>} [given] what Form just answered */
 export function conflictsIn(form, given = new Set()) {
   if (form?.submitted || !Array.isArray(form?.fields)) return [];
@@ -260,7 +264,10 @@ export async function autofill(tab, link) {
       }
     }
     const answers = form.fields.flatMap((/** @type {any} */ field) => {
-      if (tried.has(field.id) || field.disabled || needsDecision(field) || !isOpen(field) || (!isOnly(field) && !work.has(field.id))) return [];
+      if (tried.has(field.id) || field.disabled || !isOpen(field)) return [];
+      const settled = decided(field, form.jobUrl);
+      if (settled) return settled.value === undefined ? [] : [{ field, value: settled.value, why: settled.why }];
+      if (needsDecision(field) || !isOpen(field) || (!isOnly(field) && !work.has(field.id))) return [];
       if (field.workEntry && !work.has(field.id) && (fact('work_' + field.workEntry + '_company') || !page.currentJob)) return [];
       const answer = work.get(field.id) ?? betterChoices.get(field.id) ??
         (field.workEntry ? undefined : recallMatch({ ...field, options: optionsOf(field) }, facts)) ?? answerKnown(field, page);
@@ -273,8 +280,8 @@ export async function autofill(tab, link) {
     for (const { field } of answers) tried.add(field.id);
     const reply = /** @type {any} */ (await link.request('form.fill', { tab, answers: answers.map((/** @type {any} */ { field, value }) => ({ field: field.id, value })) }));
     for (const [index, result] of reply.results.entries()) {
-      const { field, value, fact } = answers[index];
-      if (result.status === 'filled') filled.set(field.id, { field: field.id, question: field.label, value, ...(fact ? { fact: source(fact) } : {}) });
+      const { field, value, fact, why } = answers[index];
+      if (result.status === 'filled') filled.set(field.id, { field: field.id, question: field.label, value, ...(fact ? { fact: source(fact) } : {}), ...(why && { why }) });
       else {
         // Workday can show the saved source as a group. Use a single matching
         // child only, and only after the page reports the original choice failed.
@@ -374,6 +381,7 @@ export async function fillAndLearn({ tab, answers }, link) {
     reply = { ...reply, ...again, results, ...((reply.appeared || again.appeared) && { appeared: [...(reply.appeared ?? []), ...(again.appeared ?? [])] }) };
   }
   try {
+    rememberDecisions(reply.form.fields, answers, reply.results, reply.form.jobUrl);
     const facts = factsByKey();
     const isOnly = usedOnce(reply.form.fields);
     for (const [index, { status, message }] of reply.results.entries()) {

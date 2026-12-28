@@ -485,14 +485,14 @@ test("the Applicant's own password is asked for once, never shown, and used for 
     await setup.locator('#shared-state', { hasText: answer }).waitFor();
   };
   await save('Short1!', /at least 8 characters/);
-  await save('Short12!', /Saved in Keychain/);
+  await save('Short12!', /Saved in (?:Keychain|your keyring|Windows secure storage)/);
   assert.equal(await box.inputValue(), '');
-  await save(OWN, /Saved in Keychain/);
+  await save(OWN, /Saved in (?:Keychain|your keyring|Windows secure storage)/);
   assert.equal(await box.inputValue(), '');
   assert.equal((await signIn(await open('shared1', 'join'), 'create')).status, 'signed_in');
   assert.equal(sentTo('shared1')[0].password, OWN);
 
-  await save('Another-one-77', /Saved in Keychain/);
+  await save('Another-one-77', /Saved in (?:Keychain|your keyring|Windows secure storage)/);
   assert.equal((await signIn(await open('shared1', 'login'), 'existing')).status, 'signed_in');
   assert.equal(sentTo('shared1')[1].password, OWN);
   await signIn(await open('shared2', 'join'), 'create');
@@ -501,7 +501,10 @@ test("the Applicant's own password is asked for once, never shown, and used for 
   await setup.reload();
   await setup.locator('#shared-detail', { hasText: 'One is saved, but can’t be shown' }).waitFor();
   const everything = await setup.evaluate(() => document.documentElement.outerHTML + [...document.querySelectorAll('input')].map((input) => input.value).join());
-  for (const { password } of practice.received) assert.equal(everything.includes(password), false);
+  // Asking for an email sends no password.
+  const passwords = practice.received.filter(({ path }) => !['/api/forgot', '/api/resend'].includes(path)).map(({ password }) => password);
+  assert.ok(passwords.length > 2 && passwords.every(Boolean));
+  for (const password of passwords) assert.equal(everything.includes(password), false);
   await setup.close();
 });
 
@@ -552,7 +555,8 @@ test('deleting everything empties Keychain too', async () => {
   assert.notEqual(await saved('acme'), null);
   assert.notEqual(await readPassword('shared password'), null);
   await deleteData({ ...findPlaces(), formFolder: form.formHome });
-  assert.equal(spawnSync('/usr/bin/security', ['find-generic-password', '-s', form.env.FORM_KEYCHAIN_SERVICE]).status, 44);
+  if (process.platform === 'darwin') assert.equal(spawnSync('/usr/bin/security', ['find-generic-password', '-s', form.env.FORM_KEYCHAIN_SERVICE]).status, 44);
+  else assert.deepEqual([await saved('acme'), await readPassword('shared password')], [null, null]);
   assert.equal(existsSync(form.formHome), false);
 });
 

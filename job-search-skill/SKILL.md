@@ -53,7 +53,7 @@ Send only job words and places in a search. Never include the Applicant's name, 
 
 ## 3. Read each posting
 
-Read the full posting before you keep a job. Titles mislead.
+Read the full posting before you keep a job. Titles mislead. `check_jobs` reads up to 40 at once without opening Chrome, and gives the lines that say who can apply. With `full: true` it gives the whole text, for a few at a time.
 
 Drop it if any of these is true:
 
@@ -62,7 +62,7 @@ Drop it if any of these is true:
 - It says it won't sponsor, and the Applicant needs that. If it says nothing about sponsorship, keep it.
 - It misses one of their musts. If the posting doesn't give the pay, keep it. Check the text as well as the labels: a job marked remote can still ask for three days a week in an office, and an "entry level" one for five years.
 - It isn't the kind of employment they asked for. "1099", "independent contractor" or "invoice us" means contract work without the usual benefits.
-- It's in the Application Log at `~/.form/applications.md`, whatever its outcome. The same employer, title and place is the same job, even at another address.
+- It's in the Application Log (`list_applications`), whatever its outcome, unless that says it's worth trying again. The same employer, title and place is the same job, even at another address.
 - It asks for a file the Applicant doesn't have, and a saved fact says to skip those.
 - It looks fake: no employer named, no such job on the employer's own site, pay far above similar jobs, a fee, or a request for bank details or a chat app interview.
 

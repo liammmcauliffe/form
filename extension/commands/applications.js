@@ -1,6 +1,6 @@
 import { employerOf } from '../shared/employers.js';
 import { callPage, inTab } from '../shared/page.js';
-import { noteApplication } from '../shared/submission.js';
+import { noteApplication, updateRecord } from '../shared/submission.js';
 import { clearHandoff, followHandoff } from './handoffs.js';
 import { FormError } from '../shared/peer.js';
 import { openTab, requireTab, waitForLoad } from '../shared/tabs.js';
@@ -128,7 +128,10 @@ export const applicationCommands = {
   async 'application.open'({ url }) {
     const tab = await openTab(url);
     try {
-      const page = await inTab(tab, () => readNewForm(tab, true));
+      const page = await inTab(tab, async () => {
+        await updateRecord(tab, { jobUrl: url });
+        return readNewForm(tab, true);
+      });
       await followHandoff(url, tab);
       if (!page.pageProblem && !page.submitted && !page.login?.length && !page.fields?.length &&
           /\/jobs?\/[^/]+/i.test(new URL(url).pathname) && /^\/(?:careers|lp\/careers-update)?\/?$/i.test(new URL(page.url).pathname) &&

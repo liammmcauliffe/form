@@ -10,19 +10,23 @@ const SETTINGS = {
   autoSubmit: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   // Off until they choose it on Form's own page: reading someone's inbox needs their clear yes.
   readEmail: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  // Off until they choose it on Form's own page: it accepts notices they haven't read.
+  acceptPrivacy: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  // Only links the Applicant's own devices, and only while something waits for them.
+  phoneLink: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   coverLetters: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   passwords: { initial: 'random', accepts: (/** @type {any} */ value) => value === 'random' || value === 'shared' },
 };
 
-/** @typedef {{autoSubmit: boolean, readEmail: boolean, coverLetters: boolean, passwords: 'random' | 'shared'}} Settings */
+/** @typedef {{autoSubmit: boolean, readEmail: boolean, acceptPrivacy: boolean, phoneLink: boolean, coverLetters: boolean, passwords: 'random' | 'shared'}} Settings */
 
 const path = () => join(ensureFormHome(), 'settings.json');
 
 /** Only what the Applicant has chosen, so a default isn't mistaken for a choice. @returns {Partial<Settings>} */
 function readChoices() {
   // If the choices were saved but can't be read, don't send anything or open an inbox the Applicant might have said no to.
-  const saved = readJson(path()) ?? (existsSync(path()) ? { autoSubmit: false, readEmail: false } : {});
-  for (const name of ['autoSubmit', 'readEmail']) {
+  const saved = readJson(path()) ?? (existsSync(path()) ? { autoSubmit: false, readEmail: false, acceptPrivacy: false, phoneLink: false } : {});
+  for (const name of ['autoSubmit', 'readEmail', 'acceptPrivacy', 'phoneLink']) {
     if (name in saved && typeof saved[name] !== 'boolean') saved[name] = false;
   }
   return Object.fromEntries(Object.entries(SETTINGS).filter(([name, { accepts }]) => accepts(saved[name])).map(([name]) => [name, saved[name]]));

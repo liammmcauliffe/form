@@ -12,7 +12,7 @@ The Applicant should walk in knowing what this job needs, which of their own sto
 Look things up before you ask. Then ask for everything still missing in one message.
 
 1. **What was sent.** Call `get_jobs` with the employer. It returns the posting, the cover letter and the written answers. If several jobs come back, use the invitation to tell which one, or ask.
-2. **If nothing was saved,** find the job in `~/.form/applications.md` and open its address. If the posting is gone, ask for a copy. Don't rebuild it from memory: say what you don't have.
+2. **If nothing was saved,** find the job with `list_applications` and open its address. If the posting is gone, ask for a copy. Don't rebuild it from memory: say what you don't have.
 3. **The Applicant.** Read `get_memory` and the résumé. Look for facts whose keys start with `story_` and `never_claim_`, and for `interview_history`.
 4. **The interview.** Its stage, date, time zone, length, format, and who's in it. Read the invitation if you can reach their email. If a recorded video or an AI runs it, find out the time per answer, the number of retakes and the deadline.
 5. **The employer.** Look at its own site for what this team makes, plus one recent thing worth knowing. A few pages is enough. Say where each fact came from.

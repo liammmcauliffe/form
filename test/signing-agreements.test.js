@@ -1,7 +1,7 @@
 /** Application agreements: explicit Yes in chat, no Chrome handoff, no reuse. */
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,7 +70,7 @@ let url = '';
 const server = createServer((request, response) => {
   if (request.url === '/submitted') submissions++;
   response.setHeader('content-type', 'text/html');
-  response.end(pages[request.url ?? ''] ?? '');
+  response.end(pages[(request.url ?? '').split('?')[0]] ?? '');
 });
 
 before(async () => {
@@ -182,12 +182,22 @@ test('autofill and learning never reuse agreement fields, while informational ac
   assert.deepEqual(existsSync(matches) ? readdirSync(matches) : [], []);
   assert.deepEqual((await form.call('get_memory')).facts.map((/** @type {any} */ fact) => fact.key), ['first_name', 'last_name']);
 
-  const second = await open('/agreement');
-  const again = await form.call('autofill', { tab: second.tab });
+  // Another job with the same words is a new decision.
+  const other = await open('/agreement?job=2');
+  const elsewhere = await form.call('autofill', { tab: other.tab });
   assert.deepEqual(
-    ['Initials', 'Full name', 'I acknowledge.'].map((label) => field(again.form, label).value),
-    ['', '', false],
+    ['Initials', 'Full name', 'I acknowledge.'].map((label) => [field(elsewhere.form, label).value, 'decided' in field(elsewhere.form, label)]),
+    [['', false], ['', false], [false, false]],
   );
+
+  // The same job opened again isn't asked about twice, but a signature is never kept.
+  const second = await open('/agreement');
+  await form.call('autofill', { tab: second.tab });
+  const again = await form.call('read_form', { tab: second.tab });
+  assert.deepEqual(['Initials', 'Full name', 'I acknowledge.'].map((label) => field(again, label).value), ['', '', true]);
+  assert.match(field(again, 'Initials').decided.why, /already agreed to sign/);
+  const kept = readdirSync(join(form.formHome, 'decisions')).map((name) => readFileSync(join(form.formHome, 'decisions', name), 'utf8')).join();
+  assert.doesNotMatch(kept, /A\.L\.|Ada Lovelace/);
   assert.equal(submissions, 0);
 });
 
@@ -210,12 +220,12 @@ test('without native elicitation, set_aside persists the exact agreement questio
   assert.equal(field(await form.call('read_form', { tab: page.tab }), 'Initials').value, '');
   assert.equal(submissions, 0);
 
-  const popup = await form.formPage('popup.html');
+  const panel = await form.formPage('panel.html');
   try {
-    await popup.locator('.open', { hasText: question }).waitFor();
-    assert.equal(await popup.locator('#next').innerText(), 'Answer questions in your agent’s chat.');
+    await panel.locator('.focus', { hasText: question }).waitFor();
+    assert.deepEqual(await panel.locator('.answers button').allInnerTexts(), ['Yes', 'No']);
   } finally {
-    await popup.close();
+    await panel.close();
   }
 
   await assert.rejects(

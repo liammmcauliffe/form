@@ -39,6 +39,8 @@
   if (window !== window.top && PROVIDERS.some(({ address }) => address.test(location.href))) {
     form.checks = async () => [];
     form.checkPassed = async () => true;
+    form.checkPlace = async () => null;
+    form.typeCheck = () => false;
     form.read = () => ({});
     form.look = () => null;
     return;
@@ -101,10 +103,14 @@
     return memory;
   };
 
+  /** What a person has to look at to pass each check. The whole page, for one that has nothing else on it. @type {Map<string, Element | null>} */
+  const places = new Map();
+
   /** @returns {{checks: {id: string, kind: 'captcha' | 'bot_check', name: string, solved: boolean}[], mayPass: boolean}} */
   const look = () => {
     const page = botCheckPage();
     if (page) {
+      places.set('check-page', null);
       return {
         checks: [{ id: 'check-page', kind: 'bot_check', name: page, solved: false }],
         mayPass: performance.now() < PASSES_ITSELF_MS,
@@ -132,18 +138,25 @@
           }
         }
         memory.neededPerson = true;
+        places.set(memory.id, challenges[0] ?? frame);
         return [{ id: memory.id, kind: /** @type {const} */ ('captcha'), name, solved }];
       });
       // A widget and the challenge it opened are one check.
       return found.length
         ? found
-        : challenges.slice(0, 1).map((frame) => ({ id: remember(frame).id, kind: /** @type {const} */ ('captcha'), name, solved: false }));
+        : challenges.slice(0, 1).map((frame) => {
+          places.set(remember(frame).id, frame);
+          return { id: remember(frame).id, kind: /** @type {const} */ ('captcha'), name, solved: false };
+        });
     });
     if (!checks.length && (document.body?.innerText ?? '').split('\n').some((line) =>
       /^\s*(?:please )?confirm (?:that )?you are not a robot\s*(?:\(required\)|[*])\s*[.!]?\s*$/i.test(line))) {
       checks.push({ id: 'check-robot', kind: 'captcha', name: 'Confirm you are not a robot', solved: false });
     }
-    for (const box of form.captchaBoxes()) checks.push({ id: remember(box).id, kind: 'captcha', name: 'Text CAPTCHA', solved: Boolean(box.value) });
+    for (const box of form.captchaBoxes()) {
+      places.set(remember(box).id, box);
+      checks.push({ id: remember(box).id, kind: 'captcha', name: 'Text CAPTCHA', solved: Boolean(box.value) });
+    }
     return { checks, mayPass };
   };
 
@@ -165,6 +178,85 @@
     const selector = PROVIDERS.find((provider) => provider.name === name)?.response;
     const answers = selector ? /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(selector)]) : [];
     return !answers.length || answers.some((field) => field.value);
+  };
+
+  /** A Text CAPTCHA's box together with its picture, but never another question. @param {Element} box */
+  const withPicture = (box) => {
+    let best = box;
+    for (let parent = parentOf(box), up = 0; parent && up < 6; parent = parentOf(parent), up++) {
+      if ([...parent.querySelectorAll('input, select, textarea')].some((other) => other !== box && form.visible(other))) break;
+      if (parent.getBoundingClientRect().height > 420) break;
+      best = parent;
+      if (parent.querySelector('img, canvas, svg')) break;
+    }
+    return best;
+  };
+
+  /** Tells the frames inside this one where they are, since they can't see that themselves. */
+  let isTelling = false;
+  const tellFrames = () => {
+    if (isTelling) return;
+    isTelling = true;
+    addEventListener('message', async ({ data, source }) => {
+      if (typeof data?.formAsksPlace !== 'string') return;
+      const frame = roots().flatMap((root) => [...root.querySelectorAll('iframe')]).find(({ contentWindow }) => contentWindow === source);
+      const mine = frame && (await myPlace());
+      if (!frame || !mine) return;
+      const { x, y } = frame.getBoundingClientRect();
+      /** @type {Window} */ (source).postMessage({ formPlace: data.formAsksPlace, x: mine.x + x + frame.clientLeft, y: mine.y + y + frame.clientTop }, '*');
+    });
+  };
+
+  /** Where this frame starts in the tab. @returns {Promise<{x: number, y: number} | null>} */
+  const myPlace = async () => {
+    if (window === window.top) return { x: 0, y: 0 };
+    const id = String(Math.random());
+    /** @type {{x: number, y: number} | null} */
+    let place = null;
+    const hear = (/** @type {MessageEvent} */ { data, source }) => {
+      if (source === window.parent && data?.formPlace === id && Number.isFinite(data.x) && Number.isFinite(data.y)) place = { x: data.x, y: data.y };
+    };
+    addEventListener('message', hear);
+    for (let tries = 0; tries < 20 && !place; tries++) {
+      // The page around this one may not be listening yet.
+      window.parent.postMessage({ formAsksPlace: id }, '*');
+      await form.sleep(50);
+    }
+    removeEventListener('message', hear);
+    return place;
+  };
+
+  /**
+   * Where in the tab the check is that needs a person, so it can be shown to the Applicant on another
+   * device. Only that part of the page is ever shown there.
+   */
+  form.checkPlace = async () => {
+    tellFrames();
+    const check = look().checks.find(({ solved }) => !solved);
+    if (!check || !places.has(check.id)) return null;
+    const page = { top: window === window.top, viewWidth: innerWidth, viewHeight: innerHeight, pageX: scrollX, pageY: scrollY };
+    const element = places.get(check.id);
+    if (!element) return { name: check.name, text: false, x: 0, y: 0, width: innerWidth, height: innerHeight, ...page };
+    const text = check.name === 'Text CAPTCHA';
+    const shownPart = text ? withPicture(element) : element;
+    const inView = () => {
+      const box = shownPart.getBoundingClientRect();
+      return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+    };
+    if (!inView()) shownPart.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    const place = await myPlace();
+    if (!place) return null;
+    const { x, y, width, height } = shownPart.getBoundingClientRect();
+    return { name: check.name, text, x: place.x + x, y: place.y + y, width, height, ...page, pageX: scrollX, pageY: scrollY };
+  };
+
+  /** Puts the keyboard in a Text CAPTCHA's box, for what the Applicant typed on another device. */
+  form.typeCheck = () => {
+    const box = /** @type {HTMLInputElement | undefined} */ (form.captchaBoxes()[0]);
+    if (!box) return false;
+    box.focus();
+    box.select();
+    return document.activeElement === box;
   };
 
   const { read } = form;

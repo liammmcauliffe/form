@@ -35,7 +35,7 @@ test('someone who starts from the store is told how to install the rest', async 
       await first.page.addInitScript(() => {
         Object.defineProperty(navigator.clipboard, 'writeText', { value: async (/** @type {string} */ text) => { document.body.dataset.copied = text; } });
       });
-      for (const path of ['memory.html', 'popup.html']) {
+      for (const path of ['memory.html', 'panel.html']) {
         await first.page.goto(first.base + path);
         await first.page.getByText('One more step').waitFor();
         assert.equal(await first.page.locator('#offline').isVisible(), false, path);

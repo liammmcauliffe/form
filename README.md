@@ -72,7 +72,7 @@ Use Form to find 3 product design jobs in Chicago that fit my résumé and apply
 1. **Your agent finds the jobs** and opens each application in your browser.
 2. **Form fills it out** from your résumé and saved answers, then checks that the page holds what it entered.
 3. **Form sends it** and keeps a record of where you've applied.
-4. **If one needs you, your agent moves on to the next.** Click Form in Chrome's toolbar to see what's waiting, and choose one to open its tab.
+4. **If one needs you, your agent moves on to the next.** Click Form in Chrome's toolbar to answer one after another in its side panel. Or open the private link your agent gives you, and answer questions and solve CAPTCHAs from your phone or another computer. There's nothing to install or set up.
 
 > [!IMPORTANT]
 > Form sends each application as soon as it's finished. To check them first, click Form in Chrome's toolbar and turn off **Submit applications for me**. Each one then stays open in its tab for you to submit.
@@ -80,6 +80,8 @@ Use Form to find 3 product design jobs in Chicago that fit my résumé and apply
 With that setting off, Form presses "Continue" on a longer application only if the page shows that more steps follow. Otherwise, it leaves that button to you too.
 
 To see or change your saved answers, click Form in Chrome's toolbar and choose **Memory**.
+
+If Form can't work a page, it saves a problem report without your answers or details. You can look at it under **Problem reports** in Memory and send it from there. Nothing is sent by itself.
 
 ### Emailed codes
 

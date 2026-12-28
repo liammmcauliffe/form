@@ -42,7 +42,10 @@ async function look(tab) {
 const noticeNeeded = (button, tool) =>
   `Pressing "${button.label}" accepts a notice, which is the Applicant's to decide. Show them its words and ask. If they agree for this job, call ${tool} again with noticeAccepted: true. The notice: "${button.description}"`;
 
-/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean} [noticeAccepted] @returns {Promise<'pressed' | 'changed' | 'disabled'>} */
+/** An earlier Yes covers only the words it was given for. @param {boolean | string} accepted @param {any} button */
+const accepts = (accepted, button) => accepted === true || (typeof accepted === 'string' && accepted === button.description);
+
+/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean | string} [noticeAccepted] @returns {Promise<'pressed' | 'changed' | 'disabled'>} */
 async function press(tab, button, maySend, noticeAccepted = false) {
   const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
   notePress(tab);
@@ -85,7 +88,7 @@ function heldBy(old, now, before, after) {
     .map(({ label, error }) => `"${label.slice(0, 200)}"${error ? ` (${error.slice(0, 200)})` : ' (required and still empty)'}`);
 }
 
-/** @param {number} tab @param {string} id @param {boolean} noticeAccepted the Applicant agreed to the notice beside the button */
+/** @param {number} tab @param {string} id @param {boolean | string} noticeAccepted the Applicant agreed to the notice beside the button, or to these words */
 async function pressButton(tab, id, noticeAccepted) {
   const form = await readForm(tab);
   const button = form.buttons.find((/** @type {any} */ candidate) => candidate.id === id);
@@ -99,7 +102,7 @@ async function pressButton(tab, id, noticeAccepted) {
       form,
     };
   }
-  if (button.implicitConsent && !noticeAccepted) return { status: 'needs_applicant', message: noticeNeeded(button, 'press_button'), form };
+  if (button.implicitConsent && !accepts(noticeAccepted, button)) return { status: 'needs_applicant', message: noticeNeeded(button, 'press_button'), notice: button.description, form };
   if (button.disabled) return { status: 'disabled', message: `"${button.label}" is turned off. Fill in what the page still needs first.`, form };
 
   const before = await look(tab);
@@ -112,6 +115,8 @@ async function pressButton(tab, id, noticeAccepted) {
 
   const opened = newestTabFrom(tab);
   if (opened !== undefined && opened !== oldTab) {
+    const { jobUrl } = await recordOf(tab);
+    if (jobUrl) await inTab(opened, () => updateRecord(opened, { jobUrl }));
     return { status: 'pressed', message: `This opened tab ${opened}. Use that tab number from now on.`, form: await inTab(opened, () => readForm(opened)) };
   }
   if (button.kind === 'start') {
@@ -276,7 +281,7 @@ const CODE_NEEDED = {
   message: "Not sent yet: the site emailed the Applicant a code. Find it in their email, put it in with enter_code, then call submit_application again.",
 };
 
-/** @param {number} tab @param {boolean} maySubmit @param {boolean} [notSent] the Applicant checked, and the employer doesn't have it @param {boolean} [noticeAccepted] the Applicant agreed to the notice beside the button @param {boolean} [isRetry] @returns {Promise<any>} */
+/** @param {number} tab @param {boolean} maySubmit @param {boolean} [notSent] the Applicant checked, and the employer doesn't have it @param {boolean | string} [noticeAccepted] the Applicant agreed to the notice beside the button, or to these words @param {boolean} [isRetry] @returns {Promise<any>} */
 async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, isRetry = false) {
   // Whatever happens, the Applicant may need this tab, and Chrome empties forms it unloads.
   await requireTab(tab);
@@ -339,7 +344,7 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
     return ready;
   };
   if (!maySubmit) return leaveReady();
-  if (button.implicitConsent && !noticeAccepted) return { status: 'needs_applicant', message: noticeNeeded(button, 'submit_application'), form };
+  if (button.implicitConsent && !accepts(noticeAccepted, button)) return { status: 'needs_applicant', message: noticeNeeded(button, 'submit_application'), notice: button.description, form };
 
   if (form.checks?.some((/** @type {any} */ check) => !check.solved)) {
     return { status: 'needs_applicant', message: "The site is checking that a person is there, so Form didn't press submit. Ask the Applicant to deal with it in the tab, then submit again.", form };
@@ -384,7 +389,7 @@ async function finish(tab, result) {
 export const submitCommands = {
   'form.press': ({ tab, button, noticeAccepted }) => inTab(tab, async () => {
     await requireTab(tab);
-    return pressButton(tab, button, noticeAccepted === true);
+    return pressButton(tab, button, noticeAccepted);
   }),
 
   /** The host found the employer's confirmation in the Applicant's email. The site itself never said. */
@@ -397,5 +402,5 @@ export const submitCommands = {
   }),
 
   // The Bot can't reach this. The host sends it, after reading Auto-submit itself.
-  'internal.submit': ({ tab, maySubmit, notSent, noticeAccepted }) => inTab(tab, () => submit(tab, maySubmit === true, notSent === true, noticeAccepted === true)),
+  'internal.submit': ({ tab, maySubmit, notSent, noticeAccepted }) => inTab(tab, () => submit(tab, maySubmit === true, notSent === true, noticeAccepted)),
 };
