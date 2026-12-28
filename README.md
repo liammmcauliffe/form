@@ -185,6 +185,8 @@ On Windows, run `.\form.cmd setup` instead of `./form setup`.
 
 The tests use a separate browser and practice sites on your computer, and never send anything to a real employer.
 
+All the tests take about seven minutes. To run only some files, name them: `npm test -- logins adp`. On Linux, as many run at once as your memory and processor have room for. To choose the number yourself, set `FORM_TESTS_AT_ONCE`.
+
 - [How Form fits together](docs/architecture.md) explains the code.
 - [The spec](docs/spec.md) covers what Form should do.
 - [The glossary](GLOSSARY.md) defines the words both use.
