@@ -648,58 +648,67 @@
     element.click();
   };
 
-  /** How long the page gets to do something of its own once Chrome has refused to send its form. */
-  const REFUSED_MS = 500;
-  /** Whether Chrome's own check stopped the last press, and nothing on the page followed it. */
+  /**
+   * How long a page has to stay still after Chrome refused to send its form. It may have asked a server
+   * for something as well, which nothing shows until the reply comes, so this outlasts a slow reply.
+   */
+  const STILL_MS = 3000;
+  /** Whether Chrome's own check stopped the last press, and the page has done nothing since. */
   let refusal = { isCertain: false };
 
   /**
-   * Clicks, and notes in `refusal` if Chrome then refuses to send the form because of a missing or wrong
-   * answer. It only shows a bubble, which isn't part of the page, so nothing else says so.
+   * Presses Next, and notes in `refusal` if Chrome then refuses to send the form because of a missing or
+   * wrong answer. It only shows a bubble, which isn't part of the page, so nothing else says so.
+   * Anything out of the ordinary leaves it unnoted, and Form waits for the next page as usual.
    * @param {HTMLElement} outer
    */
-  const clickToSend = (outer) => {
+  const clickNext = (outer) => {
     const own = ownerForm(outer);
-    if (!own || !sendsForm(outer)) return click(outer);
+    const isChecked = () => Boolean(own?.isConnected && !own.noValidate && !(/** @type {any} */ (outer).formNoValidate) && own.matches(':invalid'));
+    if (!sendsForm(outer) || !isChecked()) return click(outer);
 
     const now = refusal;
-    /** Whether the page did, or began, anything itself. If it can't report that, Form has to assume so. */
-    let hasMore = true;
+    let isStill = true;
     /** @type {Event | undefined} */
     let clicked;
     /** @type {Event[]} */
     const refused = [];
-    const noteMore = () => void (hasMore = true);
-    const onInvalid = (/** @type {any} */ event) => {
-      if (event.target.form !== own) return;
-      // Chrome checks the form once the click has been to every listener. Any earlier, the page is asking.
-      const isChromes = event.isTrusted && clicked?.eventPhase === Event.NONE && !own.noValidate && !(/** @type {any} */ (outer).formNoValidate);
-      if (isChromes) refused.push(event);
-      else noteMore();
-    };
-
+    const noteMore = () => void (isStill = false);
     const whileClicking = new AbortController();
     const after = new AbortController();
-    const watcher = new MutationObserver(noteMore);
-    after.signal.addEventListener('abort', () => watcher.disconnect());
-    addEventListener('form.reporting', () => void (hasMore = false), { signal: whileClicking.signal });
     addEventListener('click', (event) => {
       if (event.target === outer) clicked ??= event;
     }, { capture: true, signal: whileClicking.signal });
-    addEventListener('invalid', onInvalid, { capture: true, signal: whileClicking.signal });
+    addEventListener('invalid', (/** @type {any} */ event) => {
+      if (event.target.form !== own) return;
+      // Chrome checks the form once the click has been to every listener. Any earlier, the page is asking.
+      if (event.isTrusted && clicked?.eventPhase === Event.NONE) refused.push(event);
+      else noteMore();
+    }, { capture: true, signal: whileClicking.signal });
     addEventListener('submit', noteMore, { capture: true, signal: after.signal });
-    addEventListener('form.working', noteMore, { signal: after.signal });
     /** @type {any} */ (globalThis).navigation?.addEventListener('navigate', noteMore, { signal: after.signal });
-    watcher.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+    const changes = new MutationObserver(noteMore);
+    changes.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+    // Pictures and beacons are how sites count clicks. No page waits for them.
+    const isReply = (/** @type {any} */ entry) => !['img', 'beacon'].includes(entry.initiatorType);
+    const replies = new PerformanceObserver((list) => {
+      if (list.getEntries().some(isReply)) noteMore();
+    });
+    replies.observe({ type: 'resource' });
+    const stop = () => {
+      after.abort();
+      changes.disconnect();
+      replies.disconnect();
+    };
 
-    dispatchEvent(new Event('form.pressing'));
     click(outer);
     whileClicking.abort();
-    // A page that cancels the bubble shows an error of its own instead, maybe later.
-    if (!refused.length || refused.some((event) => event.defaultPrevented)) return after.abort();
-    void sleep(REFUSED_MS).catch(noteMore).then(() => {
-      now.isCertain = !hasMore && !watcher.takeRecords().length;
-      after.abort();
+    // A page that cancels the bubble shows an error of its own instead. A question nobody can see isn't one to answer.
+    if (!refused.some(({ target }) => visible(/** @type {Element} */ (target))) || refused.some((event) => event.defaultPrevented)) return stop();
+    void sleep(STILL_MS).catch(noteMore).then(() => {
+      if (changes.takeRecords().length || replies.takeRecords().some(isReply)) noteMore();
+      now.isCertain = isStill && isChecked();
+      stop();
     });
   };
 
@@ -726,7 +735,8 @@
     if (now.verifies) await form.settleCodes();
     if (maySend) {
       held.until = 0;
-      clickToSend(element);
+      if (kind === 'next') clickNext(element);
+      else click(element);
       form.stir();
     } else await withoutSubmitting(() => click(element), true);
     return 'pressed';

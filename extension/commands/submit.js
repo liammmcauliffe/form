@@ -58,43 +58,8 @@ const shape = (/** @type {any[]} */ frames) =>
   JSON.stringify(frames.map(({ frame, loadedAt, address, questions, errors, headings, menu, isApplication }) => [frame, loadedAt, address, questions, errors, headings, menu, isApplication]));
 
 /**
- * Lets a frame tell Form's side of it when a press makes the page start something: a request, or a
- * timer. Nothing else shows that a page which looks still is about to change. It runs in the page's
- * own world, where it replaces those functions only until the click has been dealt with.
- */
-function reportWork() {
-  const page = /** @type {any} */ (window);
-  const mark = Symbol.for('form.reporting');
-  if (page[mark]) return;
-  Object.defineProperty(page, mark, { value: true });
-
-  addEventListener('form.pressing', () => {
-    const starts = [[page, 'setTimeout'], [page, 'setInterval'], [page, 'requestAnimationFrame'], [page, 'fetch'], [XMLHttpRequest.prototype, 'send'], [WebSocket.prototype, 'send']];
-    const undo = starts.map(([owner, name]) => {
-      const real = owner[name];
-      const reporting = /** @this {any} */ function (/** @type {any[]} */ ...args) {
-        dispatchEvent(new Event('form.working'));
-        return Reflect.apply(real, this, args);
-      };
-      owner[name] = reporting;
-      return () => {
-        if (owner[name] === reporting) owner[name] = real;
-      };
-    });
-    // A message comes after the whole click, and after what its listeners were awaiting.
-    const { port1, port2 } = new MessageChannel();
-    port1.onmessage = () => {
-      undo.forEach((restore) => restore());
-      port1.close();
-    };
-    port2.postMessage(null);
-    dispatchEvent(new Event('form.reporting'));
-  });
-}
-
-/**
  * Waits for a press to change the page or open another. It stops early if Chrome refused to send the form
- * in the frame `pressedIn` and the page started nothing itself, because then no change can come.
+ * in the frame `pressedIn` and the page has been still since, because then no change is likely to come.
  * @param {number} tab @param {any[]} before @param {number | undefined} oldTab @param {number} limitMs @param {number} [pressedIn]
  */
 async function waitForChange(tab, before, oldTab, limitMs, pressedIn) {
@@ -153,8 +118,6 @@ async function pressButton(tab, id, noticeAccepted) {
   const movesOn = ['next', 'back', 'start', 'sign_in'].includes(button.kind);
   const isVerifying = verifiesCode(button);
   const pressedIn = /** @type {number} */ (splitId(button.id)?.frame);
-  // Without it, the press gets the full wait.
-  await ifAnswered(() => chrome.scripting.executeScript({ target: { tabId: tab, frameIds: [pressedIn] }, world: 'MAIN', injectImmediately: true, func: reportWork }));
   const outcome = await press(tab, button, movesOn || (button.kind === 'other' && !button.calendar), noticeAccepted);
   if (outcome !== 'pressed') return { status: 'not_found', message: 'The page changed before Form could press that. Try again.', form: await readForm(tab) };
   const changed = await waitForChange(tab, before, oldTab, isVerifying ? VERIFY_MS : movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS, pressedIn);
@@ -191,7 +154,9 @@ async function pressButton(tab, id, noticeAccepted) {
   }
   const held = button.kind === 'next' ? heldBy(form, now, before, after) : [];
   if (held.length) {
-    return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.`, form: now };
+    // Form can't see everything a page may have under way, so a page that moves on after all has to make sense too.
+    const mayMove = after.some(({ frame, refused }) => refused && frame === pressedIn) ? ' If the page has moved on by then, carry on from there instead.' : '';
+    return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.${mayMove}`, form: now };
   }
   return {
     status: 'pressed',
