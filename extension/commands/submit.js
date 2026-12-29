@@ -115,8 +115,8 @@ async function pressButton(tab, id, noticeAccepted) {
 
   const opened = newestTabFrom(tab);
   if (opened !== undefined && opened !== oldTab) {
-    const { jobUrl } = await recordOf(tab);
-    if (jobUrl) await inTab(opened, () => updateRecord(opened, { jobUrl }));
+    const { jobUrl, openedAt } = await recordOf(tab);
+    if (jobUrl) await inTab(opened, () => updateRecord(opened, { jobUrl, openedAt }));
     return { status: 'pressed', message: `This opened tab ${opened}. Use that tab number from now on.`, form: await inTab(opened, () => readForm(opened)) };
   }
   if (button.kind === 'start') {

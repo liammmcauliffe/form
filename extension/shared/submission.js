@@ -10,6 +10,7 @@ import { askHost } from './host.js';
  * - `ready`: everything is filled in and the Applicant is the one to submit it.
  * - `refusals` and `step`: what the page said was missing, and which step it was on, just before submit was pressed.
  * - `jobUrl`: the address the job was opened with, which says which job this is on every later page.
+ * - `openedAt`: when Form opened the job, in this tab or the one that led to it. No email from before then was asked for here.
  * - `jobCountry`: 'US' once a page in this tab said the job is there. The form itself often doesn't say.
  * - `addresses` and `confirmations`: what the page showed while the Application Form was still there.
  *
@@ -25,6 +26,7 @@ import { askHost } from './host.js';
  *   refusals?: string[],
  *   step?: number,
  *   jobUrl?: string,
+ *   openedAt?: number,
  *   jobCountry?: string,
  * }} TabRecord
  */

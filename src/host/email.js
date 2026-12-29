@@ -3,7 +3,7 @@
 /** @typedef {{id: string, from: string, name: string, subject: string, text: string, at: number}} Message */
 
 /** An older message is for an earlier try. */
-const FRESH_MS = 20 * 60_000;
+export const FRESH_MS = 20 * 60_000;
 
 /** Sites that run applications for many employers, and the addresses they send from. */
 const SERVICES = [
@@ -133,7 +133,7 @@ const MAY_BRING = /\b(?:codes?|pin|pass(?:code|word)s?|one.time|identity|(?:re)?
 
 /**
  * Whether a message reads as a receipt and nothing more. The inbox list only has the start of a
- * message, so a code could still be further down.
+ * message, so a code can still be further down.
  * @param {Message} message
  */
 export const isOnlyReceipt = (message) => isReceipt(message) && !MAY_BRING.test(`${message.subject}. ${message.text}`);

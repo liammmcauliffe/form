@@ -246,51 +246,86 @@ test('an unreadable replacement code prevents returning an older one', async () 
   assert.equal((await form.call('check_email', { tab })).status, 'nothing_yet');
 });
 
-test("receipts from other applications don't hold up a check, and each is opened once, if nothing else turns up", async () => {
+const service = 'no-reply@us.greenhouse-mail.io';
+const receipt = (/** @type {string} */ id, /** @type {number} */ minutes, text = 'We received your application.') =>
+  entry({ id, from: service, subject: `Thank you for applying to Company ${id}`, text, minutes });
+/** One check, and which messages were open by the time it answered. @param {number} tab */
+async function check(tab) {
+  const before = opened.length;
+  const { status, code, url, message } = await form.call('check_email', { tab });
+  return { status, code, url, message, opened: opened.slice(before) };
+}
+/** Waits until nothing has been opened for a while. */
+async function quiet() {
+  for (let count = -1; count !== opened.length || form.browser.pages().some((page) => page.url().includes('mail.google.com'));) {
+    count = opened.length;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+}
+
+test('receipts from before the job was opened are read while the Bot waits, once each', async () => {
   const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/5' });
-  const from = 'no-reply@us.greenhouse-mail.io';
-  const receipts = [1, 2, 3].map((n) => entry({ id: `a${n}`, from, subject: `Thank you for applying to Company ${n}`, text: 'We received your application.', minutes: n }));
-  for (const n of [1, 2, 3]) bodies[`a${n}`] = 'Thank you for applying. We will be in touch.';
-  const check = async () => {
-    const before = opened.length;
-    const { status, code, message } = await form.call('check_email', { tab });
-    return { status, code, message, opened: opened.slice(before) };
-  };
-
-  inbox = receipts;
-  const first = await check();
-  assert.deepEqual([first.status, first.opened], ['nothing_yet', []], 'the first check opened receipts');
-  assert.match(first.message, /look like receipts/);
-  // A code that was sent before the receipts is found behind them.
-  inbox = [...receipts, entry({ id: 'a4', from, subject: 'Your security code is 482913', minutes: 4 })];
-  assert.deepEqual([(await check()).code, opened.includes('a1')], ['482913', false]);
-
-  inbox = receipts;
-  assert.deepEqual((await check()).opened, []);
-  assert.deepEqual((await check()).opened, ['a1', 'a2', 'a3'], 'they are looked at last, not never');
-  assert.deepEqual((await check()).opened, [], 'they had nothing in them');
-
-  // Nothing in the list says that this one has a code.
-  bodies.a5 = 'Thank you for applying. <p>Your security code is 771204.</p>';
-  inbox = [entry({ id: 'a5', from, subject: 'Thank you for applying to Acme', text: 'We received your application.' }), ...receipts];
-  const hidden = await check();
-  assert.deepEqual([hidden.code, hidden.opened], ['771204', ['a5']]);
-
-  // This one says so, so it's opened straight away.
-  bodies.a6 = 'Thank you for applying. <p>Your security code is 660123.</p>';
-  inbox = [entry({ id: 'a6', from, subject: 'Thank you for applying to Acme', text: 'We received your application. Please confirm your email' }), ...receipts];
-  assert.equal((await check()).code, '660123');
+  for (const id of ['a1', 'a2', 'a3']) bodies[id] = 'Thank you for applying. We will be in touch.';
+  inbox = [receipt('a1', 3), receipt('a2', 4), receipt('a3', 5)];
+  const start = opened.length;
+  const first = await check(tab);
+  assert.deepEqual([first.status, first.opened.length < 2], ['nothing_yet', true], 'the first check waited for receipts');
+  assert.match(first.message, /still reading/);
+  // Other commands carry on meanwhile.
+  assert.equal((await form.call('read_form', { tab })).tab, tab);
+  assert.ok(opened.length - start < 3, 'reading a form waited for the receipts');
+  // The next check waits for what's left.
+  assert.equal((await check(tab)).status, 'nothing_yet');
+  assert.deepEqual(opened.slice(start), ['a1', 'a2', 'a3']);
+  assert.doesNotMatch((await check(tab)).message, /still reading/);
+  await quiet();
+  assert.deepEqual(opened.slice(start), ['a1', 'a2', 'a3'], 'they had nothing in them');
 });
 
-test('a refused code is not repeated while a newer receipt could have the new one', async () => {
-  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/refusing/jobs/2' });
-  const from = 'no-reply@us.greenhouse-mail.io';
-  bodies.a7 = 'Thank you for applying. <p>Your security code is 771204.</p>';
-  inbox = [entry({ id: 'a8', from, subject: 'Your verification code is 482913', minutes: 2 }), entry({ id: 'a7', from, subject: 'Thank you for applying to Acme' })];
-  assert.equal((await form.call('check_email', { tab })).code, '482913');
-  assert.equal((await form.call('enter_code', { tab, code: '482913' })).status, 'code_rejected');
-  assert.equal((await form.call('check_email', { tab })).status, 'nothing_yet');
-  assert.equal((await form.call('check_email', { tab })).code, '771204');
+test('a code in an older receipt is there at the next check, even once Gmail counts it as read', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/6' });
+  bodies.a4 = 'Thank you for applying. <p>Your security code is 771204.</p>';
+  inbox = [receipt('a4', 3)];
+  assert.equal((await check(tab)).status, 'nothing_yet');
+  inbox = [];
+  assert.equal((await check(tab)).code, '771204');
+  assert.equal((await check(tab)).status, 'nothing_yet', 'it is given once');
+});
+
+test('a receipt that could answer this application is read before the check ends', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/7' });
+  bodies.a5 = 'Thank you for applying. <p>Your security code is 771205.</p>';
+  inbox = [receipt('a5', 0)];
+  assert.equal((await check(tab)).code, '771205');
+});
+
+test('an older code is never given before a newer receipt has been read', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/8' });
+  bodies.a6 = 'Thank you for applying. <p>Your security code is 771206.</p>';
+  const older = entry({ id: 'a7', from: service, subject: 'Your security code is 482913', minutes: 5 });
+  inbox = [receipt('a6', 3), older];
+  assert.equal((await check(tab)).code, '771206');
+  // The same when the older one only comes into view after the receipt left the list.
+  inbox = [receipt('a6', 3)];
+  assert.equal((await check(tab)).status, 'nothing_yet');
+  inbox = [older];
+  assert.equal((await check(tab)).code, '771206');
+});
+
+test('reading receipts stops once a code is found or the tab is closed', async () => {
+  for (const [ids, job] of /** @type {[string[], number][]} */ ([[['b1a', 'b1b', 'b1c'], 9], [['b2a', 'b2b', 'b2c'], 10]])) {
+    const { tab } = await form.call('open_application', { url: `https://job-boards.greenhouse.io/acme/jobs/${job}` });
+    for (const id of ids) bodies[id] = 'Thank you for applying. We will be in touch.';
+    inbox = ids.map((id, at) => receipt(id, 3 + at));
+    const before = opened.length;
+    assert.equal((await check(tab)).status, 'nothing_yet');
+    if (job === 9) {
+      inbox.unshift(entry({ id: 'b3', from: service, subject: 'Your security code is 482913', minutes: 0 }));
+      assert.equal((await check(tab)).code, '482913');
+    } else await form.call('close_tabs', { tabs: [tab] });
+    await quiet();
+    assert.ok(opened.length - before < 3, `job ${job}: every receipt was still opened`);
+  }
 });
 
 test('a receipt that may bring a code or a link is not put off', () => {

@@ -46,19 +46,24 @@ export const emailCommands = {
   async 'internal.email.list'({ email, tab }) {
     const page = tab === undefined ? undefined : (await requireTab(tab)).url;
     // What the host needs to look for a confirmation, once a submission in this tab has no clear end.
-    const { sent, pressedAt, addresses } = tab === undefined ? /** @type {import('../shared/submission.js').TabRecord} */ ({}) : await recordOf(tab);
+    const { sent, pressedAt, openedAt, addresses } = tab === undefined ? /** @type {import('../shared/submission.js').TabRecord} */ ({}) : await recordOf(tab);
     const unsettled = sent && sent !== 'submitted' && pressedAt ? { pressedAt, addresses: addresses ?? [] } : undefined;
-    return { page, unsettled, inbox: await findInbox(email) };
+    return { page, unsettled, askedAt: pressedAt ?? openedAt, inbox: await findInbox(email) };
   },
 
-  /** Opens one message in a tab of its own, reads it and closes the tab. The Bot can't use that tab. */
-  async 'internal.email.open'({ account, id }) {
+  /**
+   * Opens one message in a tab of its own, reads it and closes the tab. The Bot can't use that tab.
+   * With `waitingTab`, it stops once the application that wants the message is closed.
+   */
+  async 'internal.email.open'({ account, id, waitingTab }) {
+    const isWanted = async () => waitingTab === undefined || Boolean(await chrome.tabs.get(waitingTab).catch(() => null));
+    if (!(await isWanted())) return null;
     const tab = await createTab(`${GMAIL}/u/${Number(account)}/#all/${encodeURIComponent(id)}`, false);
     if (tab?.id == null) return null;
     const target = { tabId: tab.id };
     try {
       const deadline = Date.now() + OPEN_MS;
-      while (Date.now() < deadline) {
+      while (Date.now() < deadline && await isWanted()) {
         await new Promise((resolve) => setTimeout(resolve, 400));
         const [answer] = await chrome.scripting.executeScript({ target, func: readMessage, args: [String(id)] }).catch(() => []);
         if (answer?.result) return answer.result;
