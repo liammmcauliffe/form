@@ -148,18 +148,23 @@
     }
   }));
 
-  /** Waits until the page stops changing. */
-  const settle = async (quietMs = 300, limitMs = 8000) => {
-    let last = Date.now();
-    const observer = new MutationObserver(() => (last = Date.now()));
-    observer.observe(document, { childList: true, subtree: true, attributes: true });
+  /** When the page last changed, or Form last did something to it. */
+  let stirred = Date.now();
+  const stir = () => void (stirred = Date.now());
+  new MutationObserver(stir).observe(document, { childList: true, subtree: true, attributes: true });
+
+  /**
+   * Waits until the page stops changing. It counts from now, because what Form has just done may
+   * not show yet. `already` also counts the time before, for a page Form only wants to look at.
+   */
+  const settle = async (quietMs = 300, limitMs = 8000, already = false) => {
     const start = Date.now();
+    const left = () => (already ? stirred : Math.max(start, stirred)) + quietMs - Date.now();
     // Asks again only when the page could first have been quiet for long enough.
-    for (let left = quietMs; left > 0 && Date.now() - start < limitMs; left = last + quietMs - Date.now()) await sleep(left);
-    observer.disconnect();
+    for (let wait = left(); wait > 0 && Date.now() - start < limitMs; wait = left()) await sleep(wait);
   };
 
   globalThis.__form = {
-    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, onceWhileLooking, read, fill, check, checkAll, settle,
+    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, onceWhileLooking, read, fill, check, checkAll, settle, stir,
   };
 })();

@@ -629,6 +629,7 @@
       return await run();
     } finally {
       held.until = Date.now() + 300;
+      form.stir();
     }
   };
 
@@ -669,6 +670,7 @@
     if (maySend) {
       held.until = 0;
       click(element);
+      form.stir();
     } else await withoutSubmitting(() => click(element), true);
     return 'pressed';
   };

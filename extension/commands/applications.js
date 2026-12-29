@@ -85,19 +85,19 @@ async function snapshot(tab) {
   return employer ? { ...form, loginEmployer: employer } : form;
 }
 
-/** Waits for every frame to load and stop changing. @param {number} tab */
-async function settle(tab) {
+/** Waits for every frame to load and stop changing. @param {number} tab @param {boolean} [already] whether a page that stopped a while ago needs no more waiting */
+async function settle(tab, already = false) {
   const loaded = await waitForLoad(tab);
-  await callPage(tab, 'settle');
+  await callPage(tab, 'settle', already ? [300, 8000, true] : []);
   if (!loaded || (await requireTab(tab)).status === 'complete') return;
   // The page added a frame, which may be the application itself.
   await waitForLoad(tab);
   await callPage(tab, 'settle');
 }
 
-/** Reads the whole page. Call it inside inTab. @param {number} tab */
-export async function readForm(tab) {
-  await settle(tab);
+/** Reads the whole page. Call it inside inTab. @param {number} tab @param {boolean} [already] see settle(). Only for a page Form hasn't just done something to. */
+export async function readForm(tab, already = false) {
+  await settle(tab, already);
   const page = await snapshot(tab);
   if (!page.fields.length && !page.login?.length && !page.submitted && !page.pageProblem &&
       (page.buttons.some((/** @type {any} */ item) => item.disabled && /^(save and continue|next)$/i.test(item.label)) ||
@@ -187,7 +187,7 @@ export const applicationCommands = {
 
   /** `isNew` says the tab has only just moved on to this page, whose questions may still be on their way. */
   'form.read': ({ tab, isNew = false }) => inTab(tab, async () => {
-    const page = await readForm(tab);
+    const page = await readForm(tab, !isNew);
     return page.loading || lacksApply(page) || isNew && offersNothing(page) ? readNewForm(tab) : page;
   }),
 
