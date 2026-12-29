@@ -136,7 +136,7 @@ export async function readChecks(tab) {
   return frames.flatMap(({ frame, result }) => result.map((/** @type {any} */ check) => ({ ...check, id: `${frame}-${check.id}` })));
 }
 
-/** Keeps a waiting tab in memory. Chrome otherwise unloads idle tabs, which empties the form. @param {number} tab */
+/** Keeps a tab that holds answers in memory. Chrome otherwise unloads idle tabs, which empties the form. @param {number} tab */
 export const keepLoaded = (tab) => chrome.tabs.update(tab, { autoDiscardable: false });
 
 /**

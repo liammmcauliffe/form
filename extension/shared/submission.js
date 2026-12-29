@@ -8,6 +8,8 @@ import { askHost } from './host.js';
  * - `pressedAt`: when submit was last pressed. Only an email that came after it can be about this application.
  * - `codeAsked`: the site wanted an emailed code after submit was pressed, so "Verify" may be what sends the application.
  * - `ready`: everything is filled in and the Applicant is the one to submit it.
+ * - `alone`: when Form last read the page with its tab out of view. Until somebody looks at the tab, or presses something in it from
+ *   another device, only Form can have sent anything from it.
  * - `refusals` and `step`: what the page said was missing, and which step it was on, just before submit was pressed.
  * - `jobUrl`: the address the job was opened with, which says which job this is on every later page.
  * - `jobCountry`: 'US' once a page in this tab said the job is there. The form itself often doesn't say.
@@ -16,6 +18,7 @@ import { askHost } from './host.js';
  * @typedef {{
  *   sent?: 'pressing' | 'checking' | 'submitted' | 'unclear',
  *   ready?: boolean,
+ *   alone?: number,
  *   evidence?: string,
  *   addresses?: string[],
  *   confirmations?: string[],

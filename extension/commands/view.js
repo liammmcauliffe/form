@@ -4,7 +4,8 @@
  * Form never answers one. Each press, drag and letter here is one the Applicant just made. They
  * see only the check itself, and can't reach anything else on the page.
  */
-import { callPage } from '../shared/page.js';
+import { callPage, inTab } from '../shared/page.js';
+import { updateRecord } from '../shared/submission.js';
 
 /** @typedef {{x: number, y: number, width: number, height: number, text: boolean, viewWidth: number, viewHeight: number, pageX: number, pageY: number, top: boolean}} Place */
 /** @typedef {(device: string, message: any) => void} Send */
@@ -112,6 +113,8 @@ class View {
       this.tell('Input.dispatchMouseEvent', { type, ...at, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
     this.do(async () => {
       if (phase === 'down') {
+        // Some checks send the form once they pass.
+        void inTab(this.tab, () => updateRecord(this.tab, { alone: undefined })).catch(() => {});
         await mouse('mouseMoved', 0);
         this.isDown = true;
         await mouse('mousePressed', 1);
