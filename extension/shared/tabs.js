@@ -66,6 +66,20 @@ export async function createTab(url, active) {
   return (await chrome.windows.create({ url, focused: active }))?.tabs?.[0];
 }
 
+/** Tabs Form is opening that may not be on its list yet. @type {Set<Promise<number | undefined>>} */
+const opening = new Set();
+
+/**
+ * Whether a tab is one of Form's. A page can start loading before its tab is on the list, so this
+ * also looks at the tabs still being opened. @param {number} id
+ */
+export async function isFormTab(id) {
+  // Read before the list, so a tab that's added to it in the meantime isn't missed.
+  const soon = [...opening];
+  if ((await formTabs()).includes(id)) return true;
+  return (await Promise.all(soon)).includes(id);
+}
+
 /** @param {string} url @returns {Promise<number>} */
 export async function openTab(url) {
   let parsed;
@@ -77,11 +91,17 @@ export async function openTab(url) {
   if (!['http:', 'https:'].includes(parsed.protocol)) {
     throw new FormError('bad_url', 'Form can only open http and https addresses.');
   }
-  const tab = await createTab(parsed.href, false);
-  if (tab?.id == null) throw new FormError('internal', "Chrome didn't open the tab.");
-  const id = tab.id;
-  await update((ids) => [...ids, id]);
-  return id;
+  const creating = createTab(parsed.href, false);
+  const number = creating.then((tab) => tab?.id, () => undefined);
+  opening.add(number);
+  try {
+    const id = (await creating)?.id;
+    if (id == null) throw new FormError('internal', "Chrome didn't open the tab.");
+    await update((ids) => [...ids, id]);
+    return id;
+  } finally {
+    opening.delete(number);
+  }
 }
 
 /** @param {number} id @returns {Promise<chrome.tabs.Tab>} */

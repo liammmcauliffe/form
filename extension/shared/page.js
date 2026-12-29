@@ -1,5 +1,5 @@
 import { FormError } from './peer.js';
-import { formTabs } from './tabs.js';
+import { isFormTab } from './tabs.js';
 
 /** Scripts that make up the page engine, in load order. */
 const ENGINE = [
@@ -78,7 +78,7 @@ function keepDrawing() {
 
 // This has to reach a page before its own scripts ask for a frame, because one asked for earlier never comes.
 chrome.webNavigation.onCommitted.addListener(async ({ tabId, documentId }) => {
-  if (!documentId || !(await formTabs()).includes(tabId)) return;
+  if (!documentId || !(await isFormTab(tabId))) return;
   await chrome.scripting
     .executeScript({ target: { tabId, documentIds: [documentId] }, world: 'MAIN', injectImmediately: true, func: keepDrawing })
     .catch(() => {}); // The page has gone, or is one Form can't enter.
