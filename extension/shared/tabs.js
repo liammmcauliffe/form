@@ -46,7 +46,12 @@ const opened = new Map();
 /** @param {number} id */
 export const newestTabFrom = (id) => opened.get(id);
 
+/** Tabs whose page Form already waited for, and which still says it's loading. @type {Set<number>} */
+const neverLoaded = new Set();
+
 export function watchTabs() {
+  // A tab that's on its way to another page deserves the full wait again.
+  chrome.webNavigation.onBeforeNavigate.addListener(({ tabId, frameId }) => void (frameId === 0 && neverLoaded.delete(tabId)));
   // A new tab's openerTabId is whichever tab was in front, even one the Applicant opened by hand.
   chrome.webNavigation.onCreatedNavigationTarget.addListener(async ({ sourceTabId, tabId }) => {
     if (!(await formTabs()).includes(sourceTabId)) return;
@@ -56,7 +61,10 @@ export function watchTabs() {
     await update((ids) => [...ids, tabId]);
     opened.set(sourceTabId, tabId);
   });
-  chrome.tabs.onRemoved.addListener((id) => void update((ids) => ids.filter((other) => other !== id)));
+  chrome.tabs.onRemoved.addListener((id) => {
+    neverLoaded.delete(id);
+    void update((ids) => ids.filter((other) => other !== id));
+  });
 }
 
 /** Opens a tab, and a window for it if Chrome has none, which is common on a Mac. @param {string} url @param {boolean} active */
@@ -113,14 +121,23 @@ export async function requireTab(id) {
   return tab;
 }
 
-/** Waits for the page to finish loading. @param {number} id @param {number} [timeoutMs] @returns {Promise<boolean>} whether it did */
-export async function waitForLoad(id, timeoutMs = 20_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+const LOAD_MS = 20_000;
+/** For a page that has already used up the full wait. Every command would wait it out again otherwise. */
+const LOAD_AGAIN_MS = 2000;
+
+/** Waits for the page to finish loading. @param {number} id @returns {Promise<boolean>} whether it did */
+export async function waitForLoad(id) {
+  const started = Date.now();
+  // Asked every time, because the tab can leave for another page meanwhile.
+  while (Date.now() - started < (neverLoaded.has(id) ? LOAD_AGAIN_MS : LOAD_MS)) {
     const tab = await requireTab(id);
-    if (tab.status === 'complete') return true;
+    if (tab.status === 'complete') {
+      neverLoaded.delete(id);
+      return true;
+    }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   // Slow trackers can keep a usable page "loading", so carry on and read what's there.
+  neverLoaded.add(id);
   return false;
 }
