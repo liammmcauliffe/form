@@ -162,7 +162,7 @@ async function addEngine(tab, target) {
 }
 
 /** Page engine functions that only look. */
-const READS = new Set(['settle', 'read', 'present', 'lookForLogin']);
+const READS = new Set(['settle', 'read', 'present', 'lookForLogin', 'isWaitedOut']);
 
 /**
  * Calls a page engine function in every frame, or in one.

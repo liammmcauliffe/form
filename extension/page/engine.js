@@ -164,7 +164,16 @@
     for (let wait = left(); wait > 0 && Date.now() - start < limitMs; wait = left()) await sleep(wait);
   };
 
+  /** What the page was when Form last waited for more to appear on it, and nothing did. @type {string | undefined} */
+  let waitedOut;
+  /** An address can change without a new document, and a page can finish loading without changing. */
+  const stateNow = (/** @type {string} */ seen) => JSON.stringify([seen, location.href, document.readyState, stirred]);
+  /** Remembers that waiting brought nothing. A new document starts without this. @param {string} seen what Form read on the whole page */
+  const noteWaitedOut = (seen) => void (waitedOut = stateNow(seen));
+  /** Whether Form has waited this page out, and nothing has happened on it since. */
+  const isWaitedOut = (/** @type {string} */ seen) => waitedOut === stateNow(seen);
+
   globalThis.__form = {
-    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, onceWhileLooking, read, fill, check, checkAll, settle, stir,
+    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, onceWhileLooking, read, fill, check, checkAll, settle, stir, noteWaitedOut, isWaitedOut,
   };
 })();

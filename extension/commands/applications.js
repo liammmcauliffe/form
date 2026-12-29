@@ -123,6 +123,35 @@ const offersNothing = (page) =>
   !page.fields.length && !page.uploads?.length && !page.login?.length && !page.checks?.length && !page.submitted && !page.pageProblem &&
   !page.buttons.some((/** @type {any} */ item) => !item.disabled && ['start', 'next', 'submit', 'sign_in'].includes(item.kind));
 
+/** Whether there's something to go on with, so there's no need to wait for more. @param {any} form */
+const isReady = (form) =>
+  form.pageProblem || form.submitted || form.login?.length || form.fields?.length
+  || form.uploads?.some((/** @type {any} */ upload) => upload.file || upload.required || upload.label !== 'File upload')
+  || form.checks?.some((/** @type {any} */ check) => check.kind === 'bot_check')
+  || form.buttons.some((/** @type {any} */ button) => button.kind === 'start' || button.kind === 'sign_in' && !button.disabled || button.privacy);
+
+/** What the Bot would see on a page, to tell whether anything came of waiting. @param {any} page */
+const seenOn = ({ loading, ...page }) => JSON.stringify(page);
+
+/**
+ * Reads again a page that Form has already waited out, without waiting for it once more.
+ * @param {number} tab @param {any} page what it holds now
+ * @returns {Promise<any>} nothing if something has happened on the page since, so it deserves the full wait
+ */
+async function readWaitedOut(tab, page) {
+  const seen = seenOn(page);
+  const frames = await callPage(tab, 'isWaitedOut', [seen]);
+  // A frame that's new since then hasn't been waited for.
+  if (!frames.some(({ frame }) => frame === 0) || !frames.every(({ result }) => result)) return undefined;
+  // The page may only now be ready to draw what it shows on scrolling.
+  await callPage(tab, 'revealPosting', [], 0);
+  const now = await readForm(tab, true);
+  if (seenOn(now) !== seen) return undefined;
+  await callPage(tab, 'noteWaitedOut', [seen]);
+  const { loading, ...rest } = now;
+  return { ...rest, unchanged: true };
+}
+
 /**
  * Reads a page that has just opened. Many sites fetch their questions after loading.
  * @param {number} tab @param {boolean} [isOpening] whether the job was only just opened, so its Apply button may still be on the way
@@ -132,11 +161,7 @@ export async function readNewForm(tab, isOpening = false) {
   let revealed = 0;
   for (;;) {
     const form = await readForm(tab);
-    const isReady = form.pageProblem || form.submitted || form.login?.length || form.fields?.length
-      || form.uploads?.some((/** @type {any} */ upload) => upload.file || upload.required || upload.label !== 'File upload')
-      || form.checks?.some((/** @type {any} */ check) => check.kind === 'bot_check')
-      || form.buttons.some((/** @type {any} */ button) => button.kind === 'start' || button.kind === 'sign_in' && !button.disabled || button.privacy);
-    if (isReady) return form;
+    if (isReady(form)) return form;
     // Once isn't enough: the part that holds Apply may not have been there to scroll to.
     if (/\/jobs?\//i.test(form.url) && Date.now() - revealed > REVEAL_MS) {
       revealed = Date.now();
@@ -188,7 +213,13 @@ export const applicationCommands = {
   /** `isNew` says the tab has only just moved on to this page, whose questions may still be on their way. */
   'form.read': ({ tab, isNew = false }) => inTab(tab, async () => {
     const page = await readForm(tab, !isNew);
-    return page.loading || lacksApply(page) || isNew && offersNothing(page) ? readNewForm(tab) : page;
+    if (!page.loading && !lacksApply(page) && !(isNew && offersNothing(page))) return page;
+    // Only a wait that began here counts, not the one on opening: Apply can come after that one.
+    const known = isNew ? undefined : await readWaitedOut(tab, page);
+    if (known) return known;
+    const waited = await readNewForm(tab);
+    if (!isNew && !isReady(waited) && seenOn(waited) === seenOn(page)) await callPage(tab, 'noteWaitedOut', [seenOn(page)]);
+    return waited;
   }),
 
   'form.fill': ({ tab, answers }) =>
