@@ -271,7 +271,6 @@
 
   // Chrome sends no focus events in a background tab, so these fill in when it doesn't.
   const focus = (/** @type {HTMLElement} */ element) => {
-    form.notLooking();
     let noticed = document.activeElement === element && document.hasFocus();
     const notice = () => (noticed = true);
     element.addEventListener('focus', notice, { once: true });
@@ -283,7 +282,6 @@
   };
 
   const blur = (/** @type {HTMLElement} */ element) => {
-    form.notLooking();
     let noticed = false;
     const notice = () => (noticed = true);
     element.addEventListener('blur', notice, { once: true });
@@ -295,7 +293,6 @@
   };
 
   const key = (/** @type {Element} */ element, /** @type {string} */ name) => {
-    form.notLooking();
     for (const type of ['keydown', 'keyup']) {
       element.dispatchEvent(new KeyboardEvent(type, { key: name, code: name, bubbles: true, cancelable: true }));
     }
@@ -303,7 +300,6 @@
 
   /** Clicks the way a mouse does: some pages act on the press, others on the click. */
   const press = (/** @type {HTMLElement} */ element) => {
-    form.notLooking();
     const box = element.getBoundingClientRect();
     const at = {
       bubbles: true, cancelable: true, composed: true, button: 0, detail: 1,
@@ -319,7 +315,6 @@
 
   /** Puts text in a box the way typing does, so pages that manage their own state notice. */
   const type = (/** @type {HTMLInputElement | HTMLTextAreaElement} */ input, /** @type {string} */ text) => {
-    form.notLooking();
     const name = text.at(-1) ?? 'Backspace';
     const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     input.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));

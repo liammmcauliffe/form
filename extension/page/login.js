@@ -386,7 +386,6 @@
 
   /** Presses whatever switches the page to signing up, or back to signing in. */
   form.showLogin = (/** @type {'create' | 'existing'} */ kind) => {
-    form.notLooking();
     // Leaving a page that's being filled in would lose the answers.
     if (isPastLogin() || (!logins().length && document.querySelector('input[type="file"], textarea'))) return false;
     const way = kind === 'existing' ? emailWay() : undefined;
@@ -548,7 +547,6 @@
 
   /** Presses the button that sends a new code, or says that the page isn't offering it yet. */
   form.resendCode = () => {
-    form.notLooking();
     if (!codeBoxes().length) return 'no_code';
     const button = /** @type {HTMLElement | undefined} */ (buttonsWithin(document, LINK).find((/** @type {any} */ element) => visible(element) && RESEND_CODE.test(wordsOn(element))));
     if (button && !isOff(button)) {

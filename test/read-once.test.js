@@ -67,21 +67,66 @@ test('a longer form is not searched more often', async () => {
   assert.equal(long.texts - 2 * long.buttons, short.texts - 2 * short.buttons, 'times the text was put together');
 });
 
-test('nothing can wait or touch the page while Form goes by what it has already found', async () => {
+test('whatever Form does to the page while it only looks, it goes by the page as it is then', async () => {
   const run = await engineOn('/1');
-  const refused = await run(`
-    const box = document.querySelector('input');
-    const tries = {
-      wait: async () => {}, sleep: () => void __form.sleep(1), press: () => __form.press(box), type: () => __form.type(box, 'x'),
-      text: () => __form.setText(box, 'x'), key: () => __form.key(box, 'Escape'), blur: () => __form.blur(box),
-      inside: () => __form.looking(async () => {}),
+  await form.page('/1').evaluate(() => {
+    // The page answers anything done to it at once, by renaming its first question.
+    const [label, box] = [document.querySelector('label'), document.querySelector('input')];
+    let count = 0;
+    const rename = () => { /** @type {any} */ (label).firstChild.data = `Renamed ${++count} `; };
+    for (const type of ['click', 'focus', 'blur', 'odd']) box?.addEventListener(type, rename);
+    document.addEventListener('reset', (event) => { event.preventDefault(); rename(); });
+  });
+  const wrong = await run(`
+    const [label, box] = [document.querySelector('label'), document.querySelector('input')];
+    const now = () => __form.scan()[0].label;
+    const acts = {
+      click: () => box.click(), dispatch: () => box.dispatchEvent(new Event('odd')), focus: () => box.focus(), blur: () => box.blur(),
+      text: () => __form.setText(box, 'x'), 'its own focus': () => __form.focus(box), 'its own blur': () => __form.blur(box), form: () => box.form.reset(),
+      words: () => { label.firstChild.data = 'Written '; }, element: () => { label.insertAdjacentHTML('afterbegin', 'Added '); }, attribute: () => { box.setAttribute('aria-labelledby', 'label0'); },
     };
-    return Object.entries(tries).filter(([, work]) => { try { __form.looking(work); return false; } catch { return true; } }).map(([name]) => name);`);
-  assert.deepEqual(refused, ['wait', 'sleep', 'press', 'type', 'text', 'key', 'blur', 'inside']);
-  const labels = await run(`
-    const seen = () => __form.questions().map(({ label }) => label);
-    const [before, box] = [seen(), document.querySelector('label')];
-    box.firstChild.data = 'A new question ';
-    return [before[0], seen()[0], box.querySelector('input').value];`);
-  assert.deepEqual(labels, ['Question 0', 'A new question', ''], 'and nothing found is kept afterwards');
+    const wrong = [];
+    for (const [name, act] of Object.entries(acts)) __form.looking(() => {
+      const before = now();
+      if (__form.scan() !== __form.scan()) wrong.push(name + ': nothing was kept before it');
+      act();
+      const after = now();
+      if (after === before) wrong.push(name + ': still says ' + before);
+    });
+    return wrong;`);
+  assert.deepEqual(wrong, []);
+  const values = await run(`
+    const box = document.querySelector('input');
+    box.type = 'email';
+    box.value = '';
+    return __form.looking(() => {
+      const before = __form.scan()[0].error;
+      box.value = 'not an address';
+      return [before === undefined, Boolean(__form.scan()[0].error)];
+    });`);
+  assert.deepEqual(values, [true, true], 'an answer written straight into its box');
+});
+
+test('a look that turns out to wait keeps nothing, and a section that waits is still read', async () => {
+  const run = await engineOn('/2');
+  const said = await run(`
+    const label = document.querySelector('label');
+    const late = await __form.looking(async () => {
+      const before = __form.scan()[0].label;
+      await __form.sleep(1);
+      label.firstChild.data = 'Changed meanwhile ';
+      return [before, __form.scan()[0].label];
+    });
+    __form.sections.late = async () => { await __form.sleep(1); return [{ id: 'late' }]; };
+    const { late: section } = await __form.read();
+    delete __form.sections.late;
+    return [...late, section[0].id];`);
+  assert.deepEqual(said, ['Question 0', 'Changed meanwhile', 'late']);
+});
+
+test('the page never sees that Form watches what it does', async () => {
+  await engineOn('/3');
+  const natives = await form.page('/3').evaluate(() => [HTMLElement.prototype.click, EventTarget.prototype.dispatchEvent, Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set]
+    .every((part) => /\[native code\]/.test(String(part))));
+  assert.equal(natives, true);
 });

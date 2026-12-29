@@ -637,7 +637,6 @@
   };
 
   const click = (/** @type {HTMLElement} */ outer) => {
-    form.notLooking();
     outer.scrollIntoView({ block: 'center' });
     const element = /** @type {HTMLElement} */ (buttonIn(outer) ?? outer);
     const options = { bubbles: true, cancelable: true, composed: true, button: 0 };

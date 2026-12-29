@@ -12,10 +12,7 @@
   if (globalThis.__form) return;
 
   /** Waits without using the page's own timers, which Chrome slows in background tabs. */
-  const sleep = (/** @type {number} */ ms) => {
-    notLooking();
-    return chrome.runtime.sendMessage({ type: 'form.sleep', ms });
-  };
+  const sleep = (/** @type {number} */ ms) => chrome.runtime.sendMessage({ type: 'form.sleep', ms });
 
   /** Polls until `test` returns something truthy. */
   const until = async (/** @type {() => any} */ test, limitMs = 1000) => {
@@ -67,34 +64,77 @@
     return id;
   };
 
+  /** When the page last changed, or Form last did something to it. */
+  let stirred = Date.now();
+  const stir = () => void (stirred = Date.now());
+  const watcher = new MutationObserver(stir);
+  watcher.observe(document, { childList: true, subtree: true, attributes: true });
+
   /** What has been found on the page since it was last able to change. @type {Map<() => any, any> | null} */
   let found = null;
+  /** Whether the page has changed since this was last asked. */
+  const hasChanged = () => {
+    if (!watcher.takeRecords().length) return false;
+    stir();
+    return true;
+  };
   /**
    * Runs `work`, which only looks at the page and never waits. Nothing can change meanwhile, so
    * going over the page once is enough. On a long form that's most of what filling it costs.
+   * If Form does change something, what was found is dropped, and from then on it looks every time.
    * @template T @param {() => T} work @returns {T}
    */
   const looking = (work) => {
-    const isOuter = !found;
-    found ??= new Map();
+    if (found) return work();
+    hasChanged();
+    found = new Map();
     try {
-      const result = work();
-      if (result instanceof Promise) throw new Error("Form can't wait for anything inside looking().");
-      return result;
+      return work();
     } finally {
-      if (isOuter) found = null;
+      found = null;
     }
-  };
-  /** Called before Form waits or does anything to the page, after which what was found may be wrong. */
-  const notLooking = () => {
-    if (found) throw new Error("Form can't change the page or wait inside looking().");
   };
   /** Makes `find` run once inside looking(), and every time outside it. @template T @param {() => T} find @returns {() => T} */
   const onceWhileLooking = (find) => () => {
-    if (!found) return find();
-    if (!found.has(find)) found.set(find, find());
-    return found.get(find);
+    if (found && hasChanged()) found = null;
+    const kept = found;
+    if (!kept) return find();
+    if (kept.has(find)) return kept.get(find);
+    const result = find();
+    kept.set(find, result);
+    return result;
   };
+
+  /**
+   * Everything Form does to a page goes through one of these, however it's called, and the page can
+   * answer it at once. Form's scripts have their own copies of them, so the page's are left alone.
+   * @type {[any, string[]][]}
+   */
+  const ACTIONS = [
+    [EventTarget.prototype, ['dispatchEvent']],
+    [HTMLElement.prototype, ['click', 'focus', 'blur']],
+    [Element.prototype, ['scrollTop', 'scrollLeft', 'scrollTo', 'scrollBy', 'scrollIntoView']],
+    [HTMLInputElement.prototype, ['value', 'checked', 'files', 'select']],
+    [HTMLTextAreaElement.prototype, ['value', 'select']],
+    [HTMLSelectElement.prototype, ['value', 'selectedIndex']],
+    [HTMLOptionElement.prototype, ['selected']],
+    [HTMLFormElement.prototype, ['submit', 'requestSubmit', 'reset']],
+    [CharacterData.prototype, ['data']],
+    [Document.prototype, ['execCommand']],
+    [window, ['scrollTo', 'scrollBy']],
+  ];
+  for (const [owner, names] of ACTIONS) {
+    for (const name of names) {
+      const own = Object.getOwnPropertyDescriptor(owner, name);
+      const part = own?.set ? 'set' : 'value';
+      const act = own?.[part];
+      if (!own || typeof act !== 'function') continue;
+      Object.defineProperty(owner, name, { ...own, [part]: function (/** @type {any[]} */ ...args) {
+        found = null;
+        return act.apply(this, args);
+      } });
+    }
+  }
 
   /** @type {(() => unknown)[]} */
   const finders = [];
@@ -114,7 +154,7 @@
     return [...known].filter(([, entry]) => entry.element?.isConnected).map(([id]) => id);
   };
 
-  /** Only `fields` may press things and wait. The others are read inside looking(). @type {Record<string, () => object[] | Promise<object[]>>} */
+  /** @type {Record<string, () => object[] | Promise<object[]>>} */
   const sections = {};
   /** @typedef {{status: string, message?: string, options?: string[], optionsTotal?: number}} Outcome */
   /** @type {{matches: (element: Element) => boolean, fill: (element: any, value: any) => Promise<Outcome>, check?: (element: any, value: any, filled: Outcome) => Outcome}[]} */
@@ -124,11 +164,14 @@
     /** @type {Record<string, object[]>} */
     const result = {};
     const { fields, ...others } = sections;
+    // Reading the fields opens dropdowns and waits. The others only look.
     result.fields = await fields();
-    // Each one goes through looking() itself too, so that one which waits is refused.
+    /** @type {Record<string, object[] | Promise<object[]>>} */
+    const seen = {};
     looking(() => {
-      for (const [name, list] of Object.entries(others)) result[name] = /** @type {object[]} */ (looking(list));
+      for (const [name, list] of Object.entries(others)) seen[name] = list();
     });
+    for (const name in seen) result[name] = await seen[name];
     return result;
   };
 
@@ -162,11 +205,6 @@
     }
   }));
 
-  /** When the page last changed, or Form last did something to it. */
-  let stirred = Date.now();
-  const stir = () => void (stirred = Date.now());
-  new MutationObserver(stir).observe(document, { childList: true, subtree: true, attributes: true });
-
   /**
    * Waits until the page stops changing. It counts from now, because what Form has just done may
    * not show yet. `already` also counts the time before, for a page Form only wants to look at.
@@ -179,6 +217,6 @@
   };
 
   globalThis.__form = {
-    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, notLooking, onceWhileLooking, read, fill, check, checkAll, settle, stir,
+    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, onceWhileLooking, read, fill, check, checkAll, settle, stir,
   };
 })();
