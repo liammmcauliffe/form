@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { WebSocket } from 'ws';
 import { field, startForm } from './harness.js';
+import { test } from './parts.js';
 import { adpPage, adpScript, addressPage, codePage, livePage, ownButtonsPage, phonePage, samePage, verifyPage } from './practice/adp.js';
 
 const extension = fileURLToPath(new URL('../extension', import.meta.url));
@@ -95,7 +96,7 @@ const labels = (/** @type {any} */ result) => (result.form ?? result).buttons.ma
 const button = (/** @type {any} */ result, /** @type {string} */ label) =>
   (result.form ?? result).buttons.find((/** @type {any} */ candidate) => candidate.label === label)?.id;
 
-test('a page that draws itself in animation frames can be read and filled in a background tab', async () => {
+test('a page that draws itself in animation frames can be read and filled in a background tab', { group: 'drawing' }, async () => {
   let page = await open(`${url}/job`);
   const { tab } = page;
   assert.deepEqual(labels(page), ['Apply', 'Share this job', 'Agree and proceed']);
@@ -122,7 +123,7 @@ test('a page that loads before its tab is on the list still draws itself', async
   }
 });
 
-test('frames in a background tab can be cancelled, and never come faster than in one in view', async () => {
+test('frames in a background tab can be cancelled, and never come faster than in one in view', { group: 'drawing' }, async () => {
   for (let tries = 0; tries < 60 && !seen.some((report) => report.frames); tries++) await new Promise((resolve) => setTimeout(resolve, 100));
   const report = seen.find((entry) => 'frames' in entry);
   assert.equal(report?.hidden, true, 'the tab really was in the background');

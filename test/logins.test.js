@@ -1,15 +1,16 @@
-import { after, before, test } from 'node:test';
+import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { employerAfter, loginSite } from '../extension/shared/login-site.js';
 import { randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deleteData } from '../src/install/data.js';
 import { readPassword, removePassword, savePassword } from '../src/store/keychain.js';
 import { findPlaces } from '../src/install/places.js';
 import { readRules } from '../src/store/passwords.js';
 import { startForm } from './harness.js';
+import { test, testEveryPart } from './parts.js';
 import { startLogins } from './practice/logins.js';
 
 const EMAIL = 'ada@example.com';
@@ -75,7 +76,7 @@ test('a sign-up form is described without its passwords, and asks for what only 
   assert.equal(sentTo('first').length, 0);
 });
 
-test('Form creates an account with a random password, then signs in with it later', async () => {
+test('Form creates an account with a random password, then signs in with it later', { group: 'saved passwords' }, async () => {
   const page = await open('acme', 'join?full');
   const [name] = page.fields;
   await call('fill_form', { tab: page.tab, answers: [{ field: name.id, value: 'Ada Lovelace' }] });
@@ -207,7 +208,8 @@ test('a new account that never lets Form in gets its confirmation again, or a ne
 test('a login refused before Form kept who made it is tried again, then reset by email, without the Applicant', async () => {
   const file = join(form.formHome, 'logins.json');
   const old = async (/** @type {string} */ employer, /** @type {any} */ more = {}) => {
-    const { logins } = JSON.parse(readFileSync(file, 'utf8'));
+    const { logins } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { logins: [] };
+    mkdirSync(form.formHome, { recursive: true, mode: 0o700 });
     writeFileSync(file, JSON.stringify({ logins: [...logins, { origin: originOf(employer), email: EMAIL, kind: 'random', status: 'refused', worked: false, createdAt: '2026-12-28T16:10:48.599Z', ...more }] }));
     await savePassword(`${originOf(employer)} ${EMAIL}`, 'Saved-pass-w0rd-1234', 'Form test');
   };
@@ -345,7 +347,8 @@ test('a password fits a site that says how long it must not be, and SAP refusing
 
 test('a saved password the site can never have taken is replaced', async () => {
   const file = join(form.formHome, 'logins.json');
-  const { logins } = JSON.parse(readFileSync(file, 'utf8'));
+  const { logins } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { logins: [] };
+  mkdirSync(form.formHome, { recursive: true, mode: 0o700 });
   const origin = originOf('sapstuck');
   writeFileSync(file, JSON.stringify({ logins: [...logins, { origin, email: EMAIL, kind: 'random', status: 'unconfirmed', worked: false, createdAt: new Date().toISOString() }] }));
   await savePassword(`${origin} ${EMAIL}`, 'Abcdefgh23456789!@#$', 'Form test');
@@ -365,6 +368,7 @@ test('a site that keeps refusing is reported with its rules, and leaves no login
   // This page repeats the password and turns the box into plain text.
   const { fields } = await call('read_form', { tab: page.tab });
   assert.deepEqual(fields.filter((/** @type {any} */ { type }) => type === 'text').map((/** @type {any} */ { label }) => label), ['Email address']);
+  assert.match(heard, /\[password hidden\]/, 'the site showed the password, and the Bot was not told it');
 });
 
 test('an account that already exists is reported after one try', async () => {
@@ -469,7 +473,7 @@ test('a page without a private connection gets no password', async () => {
   assert.equal(await form.page('jobs.example.com').locator('#password').inputValue(), '');
 });
 
-test("the Applicant's own password is asked for once, never shown, and used for new accounts only", async () => {
+test("the Applicant's own password is asked for once, never shown, and used for new accounts only", { group: 'saved passwords' }, async () => {
   const setup = await memoryPage();
   assert.equal(await setup.getByLabel('A random password for each site').isChecked(), true);
   assert.match((await setup.locator('#passwords').textContent()) ?? '', /If one site leaks it, someone could get into your account on every other site/);
@@ -534,15 +538,14 @@ test('Keychain keeps any password exactly, and no command line shows one', async
   assert.equal(await readPassword('odd "one" \\ é'), null);
 });
 
-test("no password reached the Bot or a file in Form's folder", () => {
-  assert.ok(practice.received.length > 15);
-  assert.match(heard, /\[password hidden\]/);
+testEveryPart("no password reached the Bot or a file in Form's folder", () => {
+  assert.ok(practice.received.length > 2);
   const files = readdirSync(form.formHome, { recursive: true, encoding: 'utf8' })
     .map((name) => join(form.formHome, name))
     .filter((path) => statSync(path).isFile())
     .map((path) => readFileSync(path, 'utf8'))
     .join('\n');
-  assert.match(files, /acme\.localhost/);
+  assert.match(files, /\.localhost/);
   // Asking for an email sends no password.
   for (const { password } of practice.received.filter(({ path }) => !['/api/forgot', '/api/resend'].includes(path))) {
     assert.notEqual(password, '');
@@ -551,7 +554,7 @@ test("no password reached the Bot or a file in Form's folder", () => {
   }
 });
 
-test('deleting everything empties Keychain too', async () => {
+test('deleting everything empties Keychain too', { group: 'saved passwords' }, async () => {
   assert.notEqual(await saved('acme'), null);
   assert.notEqual(await readPassword('shared password'), null);
   await deleteData({ ...findPlaces(), formFolder: form.formHome });

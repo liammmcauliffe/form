@@ -1,7 +1,8 @@
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { Link } from '../src/mcp/link.js';
 import { field, startForm } from './harness.js';
+import { test } from './parts.js';
 import { startSubmitting } from './practice/submitting.js';
 
 /** @type {Awaited<ReturnType<typeof startForm>>} */

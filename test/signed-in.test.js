@@ -1,9 +1,10 @@
-import { after, before, test } from 'node:test';
+import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startForm } from './harness.js';
+import { test } from './parts.js';
 import { LOGINS, startSignedIn, STEPS } from './practice/signed-in.js';
 
 /** @type {Awaited<ReturnType<typeof startForm>>} */
