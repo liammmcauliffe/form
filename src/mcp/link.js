@@ -3,12 +3,10 @@ import { Peer, FormError } from '../../extension/shared/peer.js';
 import { socketPath } from '../shared/paths.js';
 import { encodeLine, lineDecoder } from '../shared/framing.js';
 import { chromeState } from '../shared/chrome.js';
+import { chromeLeftLongAgo } from '../shared/chrome-left.js';
 
 const RETRY_MS = 200;
-/**
- * How long Chrome has to be gone before Form says it's closed, in case it's only restarting. On Linux
- * a restart never left it gone at all, and quitting it and opening it again took under 10 ms.
- */
+/** How long Chrome has to be missing before Form says it's closed, in case it's just being opened. */
 const GONE_MS = 400;
 
 /** @param {number} ms */
@@ -29,9 +27,13 @@ export class Link {
     return this.#look;
   }
 
-  /** Whether Chrome is closed, and not just restarting. False if the computer can't say. */
+  /**
+   * Whether Chrome is closed, and not just restarting. False if that isn't certain. A restart can take
+   * longer than GONE_MS, above all on a Mac, so Chrome also has to have left a good while ago.
+   */
   #chromeIsGone() {
     const check = async () => {
+      if (!chromeLeftLongAgo()) return false;
       if ((await this.#lookForChrome()) !== 'closed') return false;
       await sleep(GONE_MS);
       // A look that another call began earlier would prove less, so it doesn't count.

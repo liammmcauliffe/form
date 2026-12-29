@@ -360,8 +360,13 @@ test('chromeState tells a closed Chrome from a check that failed', { skip: actua
   }
 
   setPlatform('win32');
-  commandScript(dir, 'tasklist', 'exit 0');
-  assert.equal(await chromeState(), 'closed');
+  // Windows says it found nothing in its own language, and only the program's name matters.
+  for (const said of ['', 'INFO: No tasks are running which match the specified criteria.', 'INFORMATION: Es werden keine Aufgaben mit den angegebenen Kriterien ausgef\\201hrt.']) {
+    commandScript(dir, 'tasklist', `printf '${said}\\r\\n'`);
+    assert.equal(await chromeState(), 'closed', said);
+  }
+  commandScript(dir, 'tasklist', `printf '"chrome.exe","1234","Konsole","1","123.456 K"\\r\\n'`);
+  assert.equal(await chromeState(), 'running');
   commandScript(dir, 'tasklist', 'exit 1');
   assert.equal(await chromeState(), 'unknown');
   process.env.PATH = '';
@@ -440,6 +445,12 @@ test('the Unix host replaces a stale socket, secures it, and removes it on exit'
     const result = await host.exited;
     assert.equal(result.code, 0, host.stderr());
     assert.equal(existsSync(address), false);
+    assert.equal(existsSync(join(home, 'chrome-left')), true, 'it says when Chrome left');
+
+    const next = startHost(home);
+    await waitForHostReady([next]).finally(() => next.child.kill('SIGKILL'));
+    await next.exited;
+    assert.equal(existsSync(join(home, 'chrome-left')), false, 'Chrome is back, and a killed host says nothing');
   } finally {
     host.child.kill();
     await host.exited;

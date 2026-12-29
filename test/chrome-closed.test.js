@@ -1,11 +1,12 @@
 /** Saying Chrome is closed as soon as that's certain, and waiting for it in every other case. */
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { Peer } from '../extension/shared/peer.js';
 import { Link } from '../src/mcp/link.js';
+import { noteChromeLeft } from '../src/shared/chrome-left.js';
 import { encodeLine, lineDecoder } from '../src/shared/framing.js';
 
 /** The stand-in for the computer's own check is a shell script. */
@@ -22,10 +23,11 @@ afterEach(() => {
 });
 
 /**
- * An empty Form folder, and a stand-in for pgrep, so a real Chrome on this computer makes no difference.
+ * A Form folder that Chrome left a while ago, and a stand-in for pgrep, so a real Chrome on this computer makes no difference.
  * @param {string} look What the stand-in does. `$count` is how many times it has been asked.
+ * @param {number} [leftMs] How long ago Chrome left.
  */
-function computer(look) {
+function computer(look, leftMs = 120_000) {
   const dir = mkdtempSync('/tmp/form-closed-');
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const log = join(dir, 'looks');
@@ -37,7 +39,12 @@ ${look}
 `, { mode: 0o755 });
   process.env.PATH = `${dir}${delimiter}${PATH}`;
   process.env.FORM_HOME = dir;
+  noteChromeLeft();
+  const note = join(dir, 'chrome-left');
+  const left = new Date(Date.now() - leftMs);
+  utimesSync(note, left, left);
   return {
+    note,
     looks: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []),
     /** Chrome connecting, as Form's host does. @param {number} ms */
     connectsAfter(ms) {
@@ -67,6 +74,28 @@ test('says Chrome is closed without waiting the whole 5 seconds', { skip }, asyn
 
 test('waits for a Chrome that is gone for a moment while it restarts', { skip }, async () => {
   const chrome = computer('[ "$count" = 1 ] && answer 1; answer 0');
+  chrome.connectsAfter(1500);
+  assert.equal(await ask(new Link()), 'connected');
+});
+
+test('waits for a Chrome that left moments ago, because it may be restarting', { skip }, async () => {
+  const chrome = computer('answer 1', 20_000);
+  chrome.connectsAfter(1500);
+  assert.equal(await ask(new Link()), 'connected');
+});
+
+test('waits when nothing says that Chrome left', { skip }, async () => {
+  const chrome = computer('answer 1');
+  rmSync(chrome.note);
+  chrome.connectsAfter(1500);
+  assert.equal(await ask(new Link()), 'connected');
+});
+
+test('waits in a sandbox, which hides whether Chrome is running', { skip: process.platform !== 'linux' }, async () => {
+  const chrome = computer('answer 1');
+  writeFileSync(chrome.note, 'pid:[1]');
+  const left = new Date(Date.now() - 120_000);
+  utimesSync(chrome.note, left, left);
   chrome.connectsAfter(1500);
   assert.equal(await ask(new Link()), 'connected');
 });
