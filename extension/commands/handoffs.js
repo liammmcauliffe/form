@@ -2,6 +2,7 @@
  * Handoffs: applications that wait for the Applicant. The host keeps them; this
  * file ties each one to its tab and shows how many are open on the toolbar button.
  */
+import { recordOf } from '../shared/submission.js';
 import { employerOf } from '../shared/employers.js';
 import { loginSite } from '../shared/login-site.js';
 import { fromFormPage } from '../shared/form-pages.js';
@@ -245,7 +246,7 @@ export const handoffCommands = {
     });
     done.delete(handoff.id);
     await refreshBadge();
-    return { id: handoff.id, tab, message: 'Saved. Tell the Applicant what you need, then carry on with the next job.' };
+    return { id: handoff.id, tab, jobUrl: (await recordOf(tab)).jobUrl, message: 'Saved. Tell the Applicant what you need, then carry on with the next job.' };
   },
 
   async 'handoff.states'() {

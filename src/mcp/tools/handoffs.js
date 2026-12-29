@@ -1,3 +1,4 @@
+import { keepJob, logOutcome } from '../job-progress.js';
 import { z } from 'zod';
 import { liveLink } from '../../store/live.js';
 import { listHandoffs, removeHandoff } from '../../store/handoffs.js';
@@ -95,9 +96,11 @@ export const handoffTools = [
     name: 'set_aside',
     title: 'Set an application aside',
     description:
-      "Saves a Handoff: this application waits for the Applicant while you carry on with the next job. The tab stays open with its answers, and the Applicant sees it in Form's side panel in Chrome. Use it when a form's `checks` has one with solved false, when only the Applicant can answer a question, when a field has `agreement: true`, or when something else needs them. Never try to solve or get past a check yourself. For a field marked `agreement: true`, or anything else that clearly signs something, use reason \"agreement\" and ask a concrete, neutral, job-specific Yes/No question that states the exact signing action and the relevant terms as available. If the terms are unreadable, explicitly confirm the Applicant has already read and agrees to those specific terms. Never recommend an answer; ask in chat. They can answer there or in Form's panel. When the client supports form elicitation, this tool offers native Yes/No choices; otherwise it returns the exact question, choices and instruction to offer tappable choices or plain Yes / No in chat. If the Applicant already said yes in chat to signing this one, don't ask again. Only an explicit Yes permits signing that agreement for that job: re-read the form, use known initials or name (or ask if unknown), verify, and resume respecting Auto-submit and unclear submissions. No leaves it unsigned and skips the application. Ambiguous, missing, dismissed, cancelled or failed answers leave the Handoff pending. Never save the signature or decision to Memory or reuse it for another job, and never fill or submit in this tool. For any other question, ask it in chat as multiple choice, with a few ready answers to pick from. When they answer, save it with save_fact, go back to the tab with read_form, fill it in, finish the application and call finish_handoff. For a CAPTCHA, tell them it's in Form's side panel, which opens from Chrome's toolbar, and set sendWhenSolved if nothing else is left. For a sign-in, ask them to choose Form in Chrome's toolbar and press the button; Form notices by itself. The Applicant can also answer or solve it in Form's side panel, or from any phone or computer with `phoneLink`: give them that link once per run, as it is. It's private to them, so never open it yourself or put it anywhere else. Setting the same tab aside again updates its Handoff.",
+      "Saves a Handoff: this application waits for the Applicant while you carry on with the next job. The tab stays open with its answers, and the Applicant sees it in Form's side panel in Chrome. Use it when a form's `checks` has one with solved false, when only the Applicant can answer a question, when a field has `agreement: true`, or when something else needs them. Never try to solve or get past a check yourself. For a field marked `agreement: true`, or anything else that clearly signs something, use reason \"agreement\" and ask a concrete, neutral, job-specific Yes/No question that states the exact signing action and the relevant terms as available. If the terms are unreadable, explicitly confirm the Applicant has already read and agrees to those specific terms. Never recommend an answer; ask in chat. They can answer there or in Form's panel. When the client supports form elicitation, this tool offers native Yes/No choices; otherwise it returns the exact question, choices and instruction to offer tappable choices or plain Yes / No in chat. If the Applicant already said yes in chat to signing this one, don't ask again. Only an explicit Yes permits signing that agreement for that job: re-read the form, use known initials or name (or ask if unknown), verify, and resume respecting Auto-submit and unclear submissions. No leaves it unsigned and skips the application. Ambiguous, missing, dismissed, cancelled or failed answers leave the Handoff pending. Never save the signature or decision to Memory or reuse it for another job, and never fill or submit in this tool. For any other question, ask it in chat as multiple choice, with a few ready answers to pick from. When they answer, save it with save_fact, go back to the tab with read_form, fill it in, finish the application and call finish_handoff. For a CAPTCHA, tell them it's in Form's side panel, which opens from Chrome's toolbar, and set sendWhenSolved if nothing else is left. For a sign-in, ask them to choose Form in Chrome's toolbar and press the button; Form notices by itself. The Applicant can also answer or solve it in Form's side panel, or from any phone or computer with `phoneLink`: give them that link once per run, as it is. It's private to them, so never open it yourself or put it anywhere else. Setting the same tab aside again updates its Handoff. For a job opened with goOn, check saved and logged for the job copy and outcome.",
     input: {
       tab: z.number().int().describe('The tab number returned by open_application'),
+      posting: z.string().max(20_000).optional().describe('Posting if check_jobs could not read it'),
+      letter: z.string().max(10_000).optional().describe('The cover letter sent for this job'),
       deferPrompt: z.boolean().optional().describe('Set true during a batch with other jobs left. Save the question without blocking on a native dialog.'),
       reason: z.enum(['captcha', 'sign_in', 'question', 'agreement', 'other']).describe('"captcha" covers any check that wants a person. "sign_in" is for a login where sign_in returned "press_needed". "agreement" is for a signing/agreement field marked agreement: true'),
       sendWhenSolved: z.boolean().optional().describe('For a CAPTCHA. True when everything on the page is filled in and checked, and only the CAPTCHA and the submit button are left. Form then submits as soon as the Applicant solves it, so it can\'t expire while you work on another job. With Auto-submit off, it waits for them instead.'),
@@ -108,8 +111,15 @@ export const handoffTools = [
       job: z.string().describe('The job title'),
     },
     async run(input, link, confirmAgreement) {
-      const { deferPrompt, ...handoff } = input;
+      const { deferPrompt, posting, letter, ...handoff } = input;
       const saved = await link.request('handoff.set_aside', handoff);
+      const work = link.jobs?.forTab(input.tab, saved.jobUrl);
+      delete saved.jobUrl;
+      if (work) {
+        work.handoff = saved.id;
+        keepJob(work, saved, { posting, letter });
+        logOutcome(work, saved, 'waiting on applicant');
+      }
       // Something only a person can get past is often something Form should have managed.
       if (input.reason === 'other') saved.report = await link.request('report.save', { tab: input.tab, what: input.note }).then(({ id }) => id, () => undefined);
       const phone = liveLink();
@@ -128,6 +138,7 @@ export const handoffTools = [
       if (answer === 'Yes') return agreementReply(saved, question, 'Yes');
       if (answer === 'No') {
         await finish(saved.id, link);
+        if (work) logOutcome(work, saved, 'failed');
         return agreementReply(saved, question, 'No');
       }
       return {

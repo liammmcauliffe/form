@@ -27,7 +27,7 @@ export const tabCommands = {
     return { tabs: tabs.flat() };
   },
 
-  async 'tabs.close'({ tabs }) {
+  async 'tabs.close'({ tabs, submittedJob }) {
     const results = [];
     for (const tab of new Set(/** @type {number[]} */ (tabs))) {
       results.push(await inTab(tab, async () => {
@@ -36,7 +36,8 @@ export const tabCommands = {
         if ((await waitingTabs()).has(tab)) {
           return { tab, status: 'kept', message: 'This application is waiting for the Applicant. Finish it, or call finish_handoff first.' };
         }
-        const { sent, ready } = await recordOf(tab);
+        const { sent, ready, jobUrl } = await recordOf(tab);
+        if (submittedJob && (submittedJob !== jobUrl || sent !== 'submitted')) return { tab, status: 'kept' };
         // The tab remembers that submit was pressed. Without it, the job could be sent twice.
         if (sent && sent !== 'submitted') {
           return { tab, status: 'kept', message: "The site never confirmed this application. Leave the tab for the Applicant to check, and don't apply again." };

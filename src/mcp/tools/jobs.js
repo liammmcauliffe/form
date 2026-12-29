@@ -7,7 +7,7 @@ export const jobTools = [
     name: 'save_job',
     title: 'Save a job',
     description:
-      "Keeps a copy of one job's posting and what you wrote for it, because postings often disappear before the interview. Call it once per application, just before you submit or set it aside. Calling it again for the same job adds to it: anything you leave out stays as it was. It's kept on this computer. Leave out codes, passwords, signatures and answers about pay, visas, health, history or identity. Works even when Chrome is closed.",
+      "Keeps a copy of one job's posting and what you wrote for it, because postings often disappear before the interview. Use it for material missing from the saved copy after submit_application or set_aside, or before either when working without goOn. Calling it again for the same job adds to it: anything you leave out stays as it was. It's kept on this computer. Leave out codes, passwords, signatures and answers about pay, visas, health, history or identity. Works even when Chrome is closed.",
     input: {
       url: z.string().max(4000).describe("The job's address on the employer's site, as in the Application Log"),
       employer: z.string().trim().min(1).max(200),

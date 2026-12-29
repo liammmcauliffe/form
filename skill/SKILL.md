@@ -57,8 +57,8 @@ For a fixed list, process every remaining job, without adding replacements. For 
    On SAP SuccessFactors (including career41), use a listed Resume / CV upload directly. If absent, expand My Documents or the résumé section if collapsed. If no résumé upload appears, use the résumé-specific Add or Upload control, choose the local file option if offered, then call `read_form` again. Use the new upload id with `attach_resume`. Confirm the filename in the résumé slot before moving on. Never substitute a cover letter or unrelated attachment slot. If the site refuses it, report the exact message and keep the tab open.
 4. **Check every result.** Only `filled` and `attached` mean the page has it. For `no_match`, choose from the real options it lists, or look with `search_options`. New questions can appear after an answer, so go by the latest form you were given. Every reply from `open_application`, `autofill`, `fill_form`, `press_button`, `attach_resume` and `sign_in` already holds the page as it is afterwards, once Form has waited for it to settle. Go on from that reply. Don't add pauses between Form's tools, in a script either, and don't call `read_form` to see the same page again. It's for a page that says `loading`, a job page whose Apply button is missing, a step here that asks for it, or a tab you're coming back to.
 5. **Move on** through longer applications with `press_button`. If a button is marked `mayBeLast`, the page doesn't say whether another step follows, so check every answer first. With Auto-submit off, or if they asked you not to submit this one, leave it for the Applicant. `rejected` means the page wouldn't move on because of the questions it names: fix those and press again. Never ask the Applicant to press `Next` or `Save and Continue` while a question has an error or a required one is empty. If a page asks for an emailed code with a `Verify` button beside it, that button only checks the code: use `enter_code`, which presses `Verify` too, then `Continue`. Never ask the Applicant to press `Verify`. If a page shows a login again partway, the site timed out: call `sign_in` with `existing` and carry on. Most answers are still there, but check them. If `submit_application` says there's no submit button, this isn't the last page. If a form ever shows `submitted`, the application has been sent: log it as `submitted` and move on.
-6. **Check what you wrote** against "Check every claim" below, then keep a copy with `save_job`: the posting, the letter and the answers you wrote. Do it once, before you submit or set the job aside. Postings often disappear before the interview. If saving fails, carry on and submit.
-7. **Submit** with `submit_application` when every required answer is right, then record the outcome.
+6. **Check what you wrote** against "Check every claim" below, then include your letter and any posting `check_jobs` missed with `submit_application` or `set_aside`. For a job opened with `goOn` in this session, Form keeps the posting and long answers written without a `fact`. Check `saved`. Use `save_job` for missing material, after a restart or when using separate `form call` commands. Leave out private answers, signatures and codes. Postings often disappear before the interview. If saving fails, carry on and submit.
+7. **Submit** with `submit_application` when every required answer is right, then check `logged` and record any missing outcome. Form closes a confirmed submission when `closed` is true.
 
 | `submit_application` says | What to do | Log it as |
 |---|---|---|
@@ -175,7 +175,7 @@ If you find one, tell the Applicant and ask once: "Acme wants to interview you f
 
 ## The Application Log
 
-Form keeps the log, and every chat shares it. Record each job with `log_jobs` when you start it and as soon as it ends, not at the end of the run. Look things up with `list_applications`. `~/.form/applications.md` is a copy for people to read, so don't edit it.
+Form keeps the log, and every chat shares it. Check `logged` after opening, setting aside or submitting. Use `log_jobs` for any missing record or changed outcome right away. Look things up with `list_applications`. `~/.form/applications.md` is a copy for people to read, so don't edit it.
 
 Outcomes are `started`, `submitted`, `ready to submit`, `waiting on applicant` and `failed`. A failed job needs a `cause`, and it matters: Form offers `unreachable`, `site_error` and `form_problem` ones again when there's a chance, and leaves the others alone. Keep answers, codes and anything private out of the note.
 
@@ -183,7 +183,7 @@ If a job says `started`, an earlier run was cut off. Check its tab with `read_fo
 
 ## Tabs
 
-Close each tab with `close_tabs` once its job is logged as `submitted` or `failed`. Keep the tabs of jobs that are `ready to submit` or `waiting on applicant`, because closing one loses its answers.
+Unless `closed` is true, close each tab with `close_tabs` once its job is logged as `submitted` or `failed`. Keep the tabs of jobs that are `ready to submit` or `waiting on applicant`, because closing one loses its answers.
 
 At the end of a run, call `list_tabs`. Close what's left of finished jobs, and any second tab for the same job. If a tab shows an unfinished application that's in neither group, finish it or log it as failed. If `submission_unclear` is there, ask the Applicant whether they got a confirmation, and don't apply again unless they say it wasn't sent.
 

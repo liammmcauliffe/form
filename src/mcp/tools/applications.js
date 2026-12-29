@@ -30,6 +30,7 @@ export const applicationTools = [
       const { url, employer, job, goOn } = input;
       const started = Date.now();
       const form = await link.request('application.open', { url });
+      link.jobs?.tabs.delete(form.tab);
       return goOn && employer && job ? openJob({ url, employer, job }, form, link, started) : form;
     },
   },
@@ -72,7 +73,11 @@ export const applicationTools = [
         )
         .min(1),
     },
-    run: (input, link) => fillAndLearn(input, link),
+    run: async (input, link) => {
+      const reply = await fillAndLearn(input, link);
+      link.jobs?.answered(input, reply);
+      return reply;
+    },
   },
   {
     name: 'search_options',

@@ -21,6 +21,7 @@ export async function openJob(job, form, link, started) {
   try {
     recordApplications([{ ...job, outcome: 'started' }]);
     reply.logged = 'started';
+    link.jobs.start(tab, job);
     if (!ready(form) || !inTime() || !(form.fields.length || form.uploads?.length)) return reply;
     Object.assign(reply, await autofill(tab, link));
     if (!ready(reply.form) || !inTime()) return reply;

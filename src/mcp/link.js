@@ -1,3 +1,4 @@
+import { JobProgress } from './job-progress.js';
 import { connect } from 'node:net';
 import { Peer, FormError } from '../../extension/shared/peer.js';
 import { socketPath } from '../shared/paths.js';
@@ -6,6 +7,7 @@ import { chromeIsRunning } from '../shared/chrome.js';
 
 /** The MCP server's connection to the host. Reconnects whenever it's needed. */
 export class Link {
+  jobs = new JobProgress();
   /** @type {Promise<Peer> | null} */
   #peer = null;
 
