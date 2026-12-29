@@ -10,7 +10,7 @@ import { endianness, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Peer } from '../extension/shared/peer.js';
-import { chromeIsRunning } from '../src/shared/chrome.js';
+import { chromeIsRunning, chromeState } from '../src/shared/chrome.js';
 import { encodeLine, encodeNative, lineDecoder, nativeDecoder } from '../src/shared/framing.js';
 import { socketPath } from '../src/shared/paths.js';
 
@@ -343,6 +343,29 @@ test('chromeIsRunning treats a missing system command as not running', { skip: a
   process.env.windir = join(dir, 'no-windows');
   setPlatform('win32');
   assert.equal(await chromeIsRunning(), false);
+});
+
+test('chromeState tells a closed Chrome from a check that failed', { skip: actualPlatform === 'win32' }, async () => {
+  const dir = tempDir();
+  process.env.PATH = `${dir}${delimiter}${originalEnv.PATH ?? ''}`;
+  process.env.SystemRoot = join(dir, 'no-system-root');
+  process.env.windir = join(dir, 'no-windows');
+  for (const platform of /** @type {const} */ (['linux', 'darwin'])) {
+    setPlatform(platform);
+    for (const [body, state] of [['exit 0', 'running'], ['exit 1', 'closed'], ['exit 3', 'unknown'], ['kill -9 $$', 'unknown']]) {
+      commandScript(dir, 'pgrep', body);
+      assert.equal(await chromeState(), state, `${platform}: ${body}`);
+      assert.equal(await chromeIsRunning(), state === 'running');
+    }
+  }
+
+  setPlatform('win32');
+  commandScript(dir, 'tasklist', 'exit 0');
+  assert.equal(await chromeState(), 'closed');
+  commandScript(dir, 'tasklist', 'exit 1');
+  assert.equal(await chromeState(), 'unknown');
+  process.env.PATH = '';
+  assert.equal(await chromeState(), 'unknown');
 });
 
 test('native framing uses native byte order and UTF-8 lengths', () => {
