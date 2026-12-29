@@ -1,5 +1,6 @@
 /** The cards of an agent on another computer, shown here through the Applicant's private link. */
 import { Deck, make } from './cards.js';
+import { ShownPicture } from './picture-shown.js';
 import { joinRoom } from './room.js';
 
 const NO_ANSWER_MS = 12_000;
@@ -14,9 +15,10 @@ export async function showRemote(root, link, onState) {
   let name = '';
   let connected = false;
   let count = 0;
-  /** What's being looked at. @type {{id: string, picture: (message: any) => void, say: (text: string) => void} | undefined} */
+  /** What's being looked at. @type {{id: string, shown: ShownPicture, picture: (message: any) => Promise<void>, say: (text: string) => void} | undefined} */
   let looking;
   const tell = () => onState({ connected, count, name });
+  const watch = () => looking && room.send({ type: 'watch', id: looking.id, parts: looking.shown.ask() });
 
   const deck = new Deck(root, {
     where: () => name,
@@ -26,7 +28,10 @@ export async function showRemote(root, link, onState) {
       setTimeout(() => reject(new Error('Your agent’s computer didn’t answer. Try again in a moment.')), NO_ANSWER_MS);
     }),
     look(id, holder) {
-      const picture = make('img', { className: 'picture', alt: 'The site’s check. Tap it to solve it.', draggable: false, hidden: true });
+      const picture = make('canvas', { className: 'picture', hidden: true });
+      picture.setAttribute('role', 'img');
+      picture.setAttribute('aria-label', 'The site’s check. Tap it to solve it.');
+      const shown = new ShownPicture(picture);
       const state = make('p', { className: 'state quiet' }, 'Getting the check…');
       state.setAttribute('role', 'status');
       const letters = make('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 100, placeholder: 'Type what you see' });
@@ -41,7 +46,8 @@ export async function showRemote(root, link, onState) {
       let moved = 0;
       const press = (/** @type {string} */ phase, /** @type {PointerEvent} */ event) => {
         const box = picture.getBoundingClientRect();
-        room.send({ type: 'pointer', phase, x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height });
+        // The number says which picture this press is meant for.
+        room.send({ type: 'pointer', phase, x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height, view: shown.view, number: shown.number });
       };
       picture.addEventListener('pointerdown', (/** @type {PointerEvent} */ event) => {
         event.preventDefault();
@@ -58,19 +64,19 @@ export async function showRemote(root, link, onState) {
 
       looking = {
         id,
-        picture({ data, width, height, text }) {
-          picture.src = `data:image/webp;base64,${data}`;
-          picture.width = Math.round(width);
-          picture.height = Math.round(height);
+        shown,
+        async picture(message) {
+          if (!(await shown.add(message))) return;
+          if (shown.number) room.send({ type: 'seen', view: shown.view, number: shown.number });
           picture.hidden = false;
-          typed.hidden = !text;
+          typed.hidden = !message.text;
           state.textContent = room.isDirect() ? '' : 'The connection is slow, so the picture takes a second or two to change.';
         },
         say(text) {
           state.textContent = text;
         },
       };
-      room.send({ type: 'watch', id });
+      watch();
       return () => {
         if (looking?.id === id) looking = undefined;
         room.send({ type: 'unwatch' });
@@ -83,7 +89,7 @@ export async function showRemote(root, link, onState) {
     onState(state) {
       connected = state === 'connected';
       // Its computer may have restarted, so ask for what's there now.
-      if (connected && looking) room.send({ type: 'watch', id: looking.id });
+      if (connected) watch();
       tell();
     },
     onMessage(message) {
@@ -97,7 +103,7 @@ export async function showRemote(root, link, onState) {
         answers.delete(message.id);
         if (message.problem) waiting?.reject(new Error(message.problem));
         else waiting?.resolve();
-      } else if (message.type === 'picture' && message.id === looking?.id) looking?.picture(message);
+      } else if (message.type === 'picture' && message.id === looking?.id) void looking?.picture(message).catch(() => {}); // One that can't be read is sent again.
       else if (message.type === 'view' && message.id === looking?.id) looking?.say(message.message);
     },
   });
@@ -105,7 +111,8 @@ export async function showRemote(root, link, onState) {
   // A phone stops everything in a page that's put away, so look again when it's back.
   document.addEventListener('visibilitychange', () => {
     if (!looking) return;
-    room.send(document.visibilityState === 'visible' ? { type: 'watch', id: looking.id } : { type: 'unwatch' });
+    if (document.visibilityState === 'visible') watch();
+    else room.send({ type: 'unwatch' });
   });
   return { close: () => room.close() };
 }

@@ -236,7 +236,7 @@
     if (!check || !places.has(check.id)) return null;
     const page = { top: window === window.top, viewWidth: innerWidth, viewHeight: innerHeight, pageX: scrollX, pageY: scrollY };
     const element = places.get(check.id);
-    if (!element) return { name: check.name, text: false, x: 0, y: 0, width: innerWidth, height: innerHeight, ...page };
+    if (!element) return { check: check.id, name: check.name, text: false, x: 0, y: 0, width: innerWidth, height: innerHeight, ...page };
     const text = check.name === 'Text CAPTCHA';
     const shownPart = text ? withPicture(element) : element;
     const inView = () => {
@@ -247,7 +247,7 @@
     const place = await myPlace();
     if (!place) return null;
     const { x, y, width, height } = shownPart.getBoundingClientRect();
-    return { name: check.name, text, x: place.x + x, y: place.y + y, width, height, ...page, pageX: scrollX, pageY: scrollY };
+    return { check: check.id, name: check.name, text, x: place.x + x, y: place.y + y, width, height, ...page, pageX: scrollX, pageY: scrollY };
   };
 
   /** Puts the keyboard in a Text CAPTCHA's box, for what the Applicant typed on another device. */

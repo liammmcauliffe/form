@@ -13,7 +13,7 @@ import { spec } from 'node:test/reporters';
 /** These take longest. Starting one of them last would leave everything else waiting for it. */
 const SLOWEST = ['logins', 'submit', 'lists', 'run', 'adp', 'signed-in', 'fill', 'careful', 'agreements'];
 /** Long files, and how many parts to run each one in. See parts.js. A file needs more tests than parts: a part without any never ends. @type {Record<string, number>} */
-const PARTS = { logins: 7, submit: 4, lists: 3, adp: 3, 'signed-in': 3 };
+const PARTS = { logins: 7, submit: 4, lists: 3, adp: 3, 'signed-in': 3, picture: 2 };
 /** A Chrome with Form in it uses about 650 MB. */
 const MEMORY_EACH = 1024 ** 3;
 const MOST = 12;
