@@ -373,6 +373,11 @@
     return { ...outcome, before };
   };
 
+  /** Kinds of question answered by typing. */
+  const TYPED = new Set(['text', 'rich', 'date', 'parts']);
+  /** Typed answers that a page may use to choose what a dropdown offers, such as the cities in a zip code. */
+  const PLACE = /\b(zip|post(al)?[ -]?code|city|town|county|state|province|region|country|address|location|school|university|college|employer|company)\b/i;
+
   form.fillers.push({
     matches: (/** @type {Element} */ element) => Boolean(fieldOf(element)),
 
@@ -386,10 +391,13 @@
       }
       const before = { error: field.error, value: JSON.stringify(form.valueOf(field)) };
       const outcome = await fillKind[field.kind](field, value);
-      form.looking(() => {
-        form.forgetOptions();
-        form.forgetFinders();
-      });
+      // Looking in every dropdown again takes far longer than typing, so only do it after an answer they could depend on.
+      if (!TYPED.has(field.kind) || PLACE.test(field.label)) {
+        form.looking(() => {
+          form.forgetOptions();
+          form.forgetFinders();
+        });
+      }
       return { ...outcome, before };
     },
 
