@@ -1,7 +1,8 @@
-import { after, before, test } from 'node:test';
+import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { field, startForm } from './harness.js';
+import { test } from './parts.js';
 import { promptPage } from './practice/lists.js';
 
 const QUESTION = 'How Did You Hear About Us?';
