@@ -398,17 +398,18 @@
       if (kind !== 'list') continue;
       const known = learned.get(id);
       if (known?.options || known?.search || element.disabled) continue;
-      const field = form.fieldOf(element);
-      if (!field) continue;
-      const info = about(field);
+      const info = about({ id });
       if (isPlain(element)) {
         info.search = true;
         continue;
       }
+      // Before anything that goes over the page, which would take a slow computer past its time.
       if (Date.now() - start >= LOOK_MS) {
         Object.assign(info, { unread: true, waited: info.waited ?? 'some' });
         continue;
       }
+      const field = form.fieldOf(element);
+      if (!field) continue;
       const original = isBox(element) ? element.value : '';
       const isPatient = !(isQuick && info.waited) && Date.now() - start < WAIT_MS;
       const { list, look } = await open(field, isPatient ? LOAD_MS : isQuick && !hasTried ? TRY_MS : 0);
