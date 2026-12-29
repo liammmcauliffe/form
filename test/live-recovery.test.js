@@ -136,6 +136,28 @@ async function insider(/** @type {string} */ secret) {
     },
   };
 }
+/** A page from before this file learned to recover: it keeps one name, and never asks for what it missed. */
+async function olderPage(/** @type {string} */ secret, /** @type {Awaited<ReturnType<typeof startRelay>>} */ relay) {
+  const { event, read } = await insider(secret);
+  const { tags } = relay.seen[0];
+  const name = 'ab'.repeat(12);
+  return {
+    name,
+    async enter() {
+      const from = relay.seen.length;
+      relay.pass(await event({ hello: true, from: name }, tags));
+      for (const deadline = Date.now() + 5000; Date.now() < deadline; await sleep(50)) {
+        for (const item of relay.seen.slice(from)) {
+          const message = await read(item);
+          if (message.welcome === name) return { to: message.from, from: name, session: message.session };
+        }
+      }
+      throw new Error('nobody let it in');
+    },
+    say: async (/** @type {any} */ session, /** @type {number} */ number, /** @type {string} */ type) =>
+      relay.pass(await event({ ...session, number, body: { kind: 'message', message: { type } } }, tags)),
+  };
+}
 /** Sends everything again as a dishonest relay would: under new ids, which nobody checks. */
 const replay = (/** @type {Awaited<ReturnType<typeof startRelay>>} */ relay, /** @type {any[]} */ events) => {
   for (const event of events) relay.pass({ ...event, id: crypto.randomUUID() });
@@ -199,35 +221,51 @@ describe('the private link', { concurrency: true }, () => {
     assert.equal(computer.joins(), 1);
   });
 
-  test('lets an older page back in, which always uses the same name', async (t) => {
+  test('lets an older page back in, which always uses the same name, and tells it what it missed', async (t) => {
     const { secret, relay, computer } = await connect(t);
-    const { event, read } = await insider(secret);
-    const { tags } = relay.seen[0];
-    const name = 'ab'.repeat(12);
-    const enter = async () => {
-      const from = relay.seen.length;
-      relay.pass(await event({ hello: true, from: name }, tags));
-      let welcome;
-      await until(() => relay.seen.length > from);
-      for (const deadline = Date.now() + 5000; !welcome && Date.now() < deadline; await sleep(50)) {
-        for (const item of relay.seen.slice(from)) {
-          const message = await read(item);
-          if (message.welcome === name) welcome = message;
-        }
-      }
-      return { to: welcome.from, from: name, session: welcome.session };
-    };
-    const say = async (/** @type {any} */ session, /** @type {number} */ number, /** @type {string} */ type) =>
-      relay.pass(await event({ ...session, number, body: { kind: 'message', message: { type } } }, tags));
-    const first = await enter();
-    await say(first, 1, 'here');
-    assert.ok(await until(() => computer.devices.has(name)));
-    await say(first, 2, 'bye');
-    assert.ok(await until(() => !computer.devices.has(name)));
-    const second = await enter();
+    const page = await olderPage(secret, relay);
+    const first = await page.enter();
+    await page.say(first, 1, 'here');
+    assert.ok(await until(() => computer.devices.has(page.name)));
+    const joins = computer.joins();
+    await page.say(first, 2, 'here');
+    await sleep(500);
+    assert.equal(computer.joins(), joins, 'nothing was missed');
+    // It said these while its network was away, and doesn't know to ask for the cards.
+    await page.say(first, 5, 'here');
+    assert.ok(await until(() => computer.joins() === joins + 1), 'it gets the cards again');
+
+    await page.say(first, 6, 'bye');
+    assert.ok(await until(() => !computer.devices.has(page.name)));
+    const second = await page.enter();
     assert.notEqual(second.session, first.session);
-    await say(second, 1, 'here');
-    assert.ok(await until(() => computer.devices.has(name)), 'it gets the cards again');
+    await page.say(second, 1, 'here');
+    assert.ok(await until(() => computer.devices.has(page.name)), 'it gets the cards after leaving, too');
+  });
+
+  test('a link that never drops says what it always has', async (t) => {
+    const { secret, relay, phone, computer } = await connect(t);
+    await sleep(13_000);
+    const { read } = await insider(secret);
+    const said = await Promise.all(relay.seen.map(async (event) => {
+      const message = await read(event);
+      return message.hello ? 'hello' : message.welcome ? 'welcome' : message.body.message.type;
+    }));
+    assert.deepEqual(said.slice(0, 5).sort(), ['cards', 'hello', 'here', 'here', 'welcome']);
+    assert.ok(said.length >= 9 && said.slice(5).every((kind) => kind === 'here'), said.join());
+    assert.deepEqual([computer.joins(), phone.states.join()], [1, 'looking,connected']);
+  });
+
+  test('a stalled link that comes back by itself keeps its session', async (t) => {
+    const { home, computer, phone } = await connect(t);
+    await home.shut();
+    await sleep(14_000);
+    await home.open();
+    computer.show('second');
+    const [name] = computer.devices.keys();
+    assert.ok(await until(() => phone.sees('second'), 30_000));
+    assert.deepEqual([...computer.devices.keys()], [name]);
+    assert.ok(!phone.states.includes('lost'));
   });
 
   test('an answer sent once is acted on once, whatever a relay sends again', async (t) => {

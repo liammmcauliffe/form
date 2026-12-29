@@ -24,7 +24,7 @@ const RETRY_MS = 20_000;
 const SPARE_RETRY_MS = 300_000;
 /** A page nobody has looked at for this long stops trying until they do. */
 const REST_MS = 300_000;
-/** This many heartbeats without a word back mean the way to the other device is broken. */
+/** This many heartbeats without a word back mean the straight way to the other device is broken. */
 const MOST_UNANSWERED = 2;
 const MOST_DEVICES = 6;
 /** Long enough for a last message to get out. */
@@ -179,9 +179,9 @@ class Device {
     this.lastHeard = Date.now();
     this.sent = 0;
     this.received = 0;
-    /** The highest number seen, whatever it was on. A jump means something was lost on the way. */
+    /** The highest number seen, whatever it was on, and how many before it never came. */
     this.highest = 0;
-    this.missed = false;
+    this.missing = 0;
     /** Heartbeats sent since the other device was last heard. A slow first answer isn't a broken connection, so this counts only after one. */
     this.unanswered = -Infinity;
     /** @type {RTCDataChannel | undefined} */
@@ -201,8 +201,9 @@ class Device {
     return this.channel?.readyState === 'open';
   }
 
-  get isSilent() {
-    return this.unanswered > MOST_UNANSWERED;
+  /** Chrome can call a connection open for minutes after its path is gone. */
+  get isStuck() {
+    return this.isDirect && this.unanswered > MOST_UNANSWERED;
   }
 
   heard() {
@@ -239,8 +240,10 @@ class Device {
 
   /** @param {any} message from the relays, already known to be for this session */
   async hear({ number, body }) {
-    if (number > this.highest + 1) this.missed = true;
-    this.highest = Math.max(this.highest, number);
+    if (number > this.highest) {
+      this.missing += number - this.highest - 1;
+      this.highest = number;
+    } else if (body.kind === 'candidate' && this.missing) this.missing--; // Only late. Anything else that's late is ignored below, so it stays missing.
     // Relays can deliver a message late or twice. Candidates are worth having in any order.
     if (body.kind !== 'candidate') {
       if (!(number > this.received)) return;
@@ -271,6 +274,12 @@ class Device {
   close() {
     this.closed = true;
     this.peer.close();
+  }
+
+  /** Says goodbye through the relays, because the straight way may be what broke. */
+  leave() {
+    void this.relay({ kind: 'message', message: { type: 'bye' } });
+    this.close();
   }
 }
 
@@ -316,8 +325,10 @@ export async function hostRoom({ secret, relays: addresses = RELAYS, stun = true
     const device = devices.get(id);
     if (!device || isClosing) return;
     // Nobody counts as joined until they've proved they got this session's welcome.
-    if (!joined.has(id)) {
+    // Whoever missed something is treated as new, so they get everything that's waiting.
+    if (!joined.has(id) || (device.missing && message?.type === 'here')) {
       joined.add(id);
+      device.missing = 0;
       onJoin(id, { send: (inner, once) => device.send(inner, once), isDirect: () => device.isDirect });
     }
     if (message?.type === 'here') return device.send({ type: 'here' }, true);
@@ -350,6 +361,8 @@ export async function hostRoom({ secret, relays: addresses = RELAYS, stun = true
 export async function joinRoom({ secret, relays: addresses = RELAYS, stun = true, direct = true, onMessage, onState }) {
   /** @type {Device | undefined} */
   let device;
+  /** A session that hasn't proved it works. Until it does, the one before it stays in use. @type {Device | undefined} */
+  let next;
   /**
    * What this device calls itself while it asks to be let in. Each name is good for one session: a
    * second one under the same name would count its messages from 1 again, so old ones could pass as new.
@@ -361,76 +374,92 @@ export async function joinRoom({ secret, relays: addresses = RELAYS, stun = true
     if (!closed && state !== lastState) onState((lastState = state));
   };
   const page = globalThis.document;
-  let hiddenAt = page?.hidden ? Date.now() : Infinity;
-  const isResting = () => Date.now() - hiddenAt > REST_MS;
+  let hiddenAt = Date.now();
+  const isResting = () => Boolean(page?.hidden) && Date.now() - hiddenAt > REST_MS;
   const hello = () => {
     if (closed || isResting()) return;
     asking ||= randomId();
     void relays.send({ hello: true, from: asking });
   };
-  const helloIfNeeded = () => (!device || device.isSilent) && hello();
+  const helloIfNeeded = () => !next && (!device || device.isStuck) && hello();
   const relays = new Relays(addresses, await keysFrom(secret), (message) => {
     if (asking && message.welcome === asking) {
-      const old = device;
-      device = new Device({
+      const mine = new Device({
         id: message.from, session: message.session, me: asking, relays, starts: true, stun, onChange: () => {},
         onMessage: (inner) => {
+          if (mine === next) {
+            next = undefined;
+            // The old one spoke again after all, so nothing has to change.
+            if (device && !device.isStuck) return mine.leave();
+            device?.leave();
+            device = mine;
+            // What was being looked at has to be asked for again, so each session says it's connected.
+            lastState = '';
+          }
+          if (mine !== device) return;
           if (inner?.type === 'bye') {
-            device?.close();
+            device.close();
             device = undefined;
             return say('lost');
           }
           // These hold everything that's waiting, so nothing from before them is missing any more.
-          if (inner?.type === 'cards' && device) device.missed = false;
+          if (inner?.type === 'cards') device.missing = 0;
           say('connected');
           if (inner?.type !== 'here') onMessage(inner);
         },
       });
+      next = mine;
       asking = '';
-      // What was being looked at has to be asked for again, so this session says it's connected too.
-      lastState = '';
-      device.send({ type: 'here' });
-      if (direct) void device.start().catch(() => {});
-      // The straight way there may be what broke, so this goes through the relays.
-      void old?.relay({ kind: 'message', message: { type: 'bye' } });
-      old?.close();
+      next.send({ type: 'here' });
+      if (direct) void next.start().catch(() => {});
       return;
     }
-    if (device && message.to === device.details.me && message.from === device.details.id && message.session === device.details.session) void device.hear(message).catch(() => {});
+    for (const one of [device, next]) {
+      if (one && message.to === one.details.me && message.from === one.details.id && message.session === one.details.session) void one.hear(message).catch(() => {});
+    }
   }, helloIfNeeded, isResting);
   say('looking');
+  const isGone = (/** @type {Device | undefined} */ one) => one && Date.now() - one.lastHeard > GONE_MS;
+  let beatAt = Date.now();
   const beat = () => {
-    if (device && Date.now() - device.lastHeard > GONE_MS) {
-      device.close();
+    beatAt = Date.now();
+    if (isGone(next)) {
+      next?.close();
+      next = undefined;
+    }
+    if (isGone(device)) {
+      device?.close();
       device = undefined;
       say('lost');
     }
     if (device) {
       // Heartbeats take only a couple of relays, and those may be the broken ones. The cards take them all.
-      const isUnsure = ++device.unanswered > 1 || device.missed;
+      const isUnsure = ++device.unanswered > 1 || device.missing > 0;
       device.send({ type: isUnsure ? 'list' : 'here' }, !isUnsure);
     }
+    next?.send({ type: 'here' }, true);
     helloIfNeeded();
   };
   const timer = setInterval(beat, HELLO_MS);
   const onVisibility = () => {
-    hiddenAt = page.hidden ? Date.now() : Infinity;
+    hiddenAt = Date.now();
     if (page.hidden) return;
     // A phone stops a page's clock while it's put away.
     relays.hurry();
-    beat();
+    if (Date.now() - beatAt >= HELLO_MS) beat();
   };
   page?.addEventListener('visibilitychange', onVisibility);
   return {
-    send: (/** @type {any} */ message) => device?.send(message),
+    send: (/** @type {any} */ message) => (device ?? next)?.send(message),
     isDirect: () => Boolean(device?.isDirect),
     close() {
-      device?.send({ type: 'bye' });
+      (device ?? next)?.send({ type: 'bye' });
       closed = true;
       clearInterval(timer);
       page?.removeEventListener('visibilitychange', onVisibility);
       setTimeout(() => {
         device?.close();
+        next?.close();
         relays.close();
       }, GOODBYE_MS);
     },
