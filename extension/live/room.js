@@ -18,6 +18,14 @@ const KIND = 25173;
 const HELLO_MS = 4000;
 /** A device that has said nothing for this long has gone. */
 const GONE_MS = 45_000;
+/** With every relay out of reach, each is tried this often, plus up to half as long again. */
+const RETRY_MS = 20_000;
+/** While another relay works, one that's down can wait. */
+const SPARE_RETRY_MS = 300_000;
+/** A page nobody has looked at for this long stops trying until they do. */
+const REST_MS = 300_000;
+/** This many heartbeats without a word back mean the way to the other device is broken. */
+const MOST_UNANSWERED = 2;
 const MOST_DEVICES = 6;
 /** Long enough for a last message to get out. */
 const GOODBYE_MS = 200;
@@ -52,11 +60,12 @@ async function keysFrom(secret) {
 
 /** The encrypted meeting place on the relays. */
 class Relays {
-  /** @param {string[]} addresses @param {{topic: string, key: CryptoKey}} keys @param {(message: any) => void} onMessage @param {() => void} onOpen */
-  constructor(addresses, keys, onMessage, onOpen) {
+  /** @param {string[]} addresses @param {{topic: string, key: CryptoKey}} keys @param {(message: any) => void} onMessage @param {() => void} onOpen @param {() => boolean} [isResting] whether to leave the relays alone for now */
+  constructor(addresses, keys, onMessage, onOpen, isResting = () => false) {
     this.keys = keys;
     this.onMessage = onMessage;
     this.onOpen = onOpen;
+    this.isResting = isResting;
     this.signer = utils.randomSecretKey();
     this.name = hex(schnorr.getPublicKey(this.signer));
     this.closed = false;
@@ -69,12 +78,18 @@ class Relays {
     this.seen = new Set();
     /** @type {Set<WebSocket>} */
     this.sockets = new Set();
+    /** Relays to try again, and when. @type {Map<string, ReturnType<typeof setTimeout> | undefined>} */
+    this.waiting = new Map();
+    this.hurry = this.hurry.bind(this);
+    globalThis.addEventListener?.('online', this.hurry);
     for (const address of addresses) this.connect(address, 1000);
   }
 
   /** @param {string} address @param {number} retryMs */
   connect(address, retryMs) {
     if (this.closed) return;
+    this.waiting.delete(address);
+    if (this.isResting()) return void this.waiting.set(address, undefined);
     /** @type {WebSocket} */
     let socket;
     try { socket = new WebSocket(address); } catch { return; }
@@ -97,8 +112,19 @@ class Relays {
     socket.onclose = () => {
       this.sockets.delete(socket);
       if (this.open.get(address) === socket) this.open.delete(address);
-      if (!this.closed && retryMs <= 60_000) setTimeout(() => this.connect(address, retryMs * 2), retryMs);
+      if (this.closed || retryMs === Infinity) return;
+      // The random part keeps everyone from coming back to a restarted relay at the same moment.
+      const wait = Math.min(retryMs, this.open.size ? SPARE_RETRY_MS : RETRY_MS) * (1 + Math.random() / 2);
+      this.waiting.set(address, setTimeout(() => this.connect(address, Math.min(retryMs * 2, SPARE_RETRY_MS)), wait));
     };
+  }
+
+  /** The network or the person is back, so there's no reason to wait any longer. */
+  hurry() {
+    for (const [address, timer] of [...this.waiting]) {
+      clearTimeout(timer);
+      this.connect(address, 1000);
+    }
   }
 
   /** @param {any} event */
@@ -136,6 +162,8 @@ class Relays {
 
   close() {
     this.closed = true;
+    globalThis.removeEventListener?.('online', this.hurry);
+    for (const timer of this.waiting.values()) clearTimeout(timer);
     for (const socket of this.sockets) socket.close();
   }
 }
@@ -151,6 +179,11 @@ class Device {
     this.lastHeard = Date.now();
     this.sent = 0;
     this.received = 0;
+    /** The highest number seen, whatever it was on. A jump means something was lost on the way. */
+    this.highest = 0;
+    this.missed = false;
+    /** Heartbeats sent since the other device was last heard. A slow first answer isn't a broken connection, so this counts only after one. */
+    this.unanswered = -Infinity;
     /** @type {RTCDataChannel | undefined} */
     this.channel = undefined;
     /** @type {string[]} */
@@ -168,6 +201,15 @@ class Device {
     return this.channel?.readyState === 'open';
   }
 
+  get isSilent() {
+    return this.unanswered > MOST_UNANSWERED;
+  }
+
+  heard() {
+    this.lastHeard = Date.now();
+    this.unanswered = 0;
+  }
+
   async start() {
     await this.peer.setLocalDescription(await this.peer.createOffer());
     await this.relay({ kind: 'offer', sdp: this.peer.localDescription?.sdp });
@@ -179,7 +221,7 @@ class Device {
     channel.onopen = () => this.details.onChange();
     channel.onclose = () => !this.closed && this.details.onChange();
     channel.onmessage = ({ data }) => {
-      this.lastHeard = Date.now();
+      this.heard();
       this.pieces.push(data.slice(1));
       if (this.pieces.length > 100) this.pieces = [];
       if (data[0] !== '.') return;
@@ -197,12 +239,14 @@ class Device {
 
   /** @param {any} message from the relays, already known to be for this session */
   async hear({ number, body }) {
+    if (number > this.highest + 1) this.missed = true;
+    this.highest = Math.max(this.highest, number);
     // Relays can deliver a message late or twice. Candidates are worth having in any order.
     if (body.kind !== 'candidate') {
       if (!(number > this.received)) return;
       this.received = number;
     }
-    this.lastHeard = Date.now();
+    this.heard();
     if (body.kind === 'message') this.details.onMessage(body.message);
     else if (body.kind === 'offer' || body.kind === 'answer') {
       await this.peer.setRemoteDescription({ type: body.kind, sdp: body.sdp });
@@ -240,8 +284,12 @@ export async function hostRoom({ secret, relays: addresses = RELAYS, stun = true
   const me = randomId();
   /** @type {Map<string, Device>} */
   const devices = new Map();
+  /** @type {Set<string>} */
+  const joined = new Set();
   const leave = (/** @type {string} */ id) => {
     devices.get(id)?.close();
+    // An older page comes back with the same id, and has to be let in again.
+    joined.delete(id);
     if (devices.delete(id)) onLeave(id);
   };
   let isClosing = false;
@@ -263,7 +311,6 @@ export async function hostRoom({ secret, relays: addresses = RELAYS, stun = true
     const device = message.to === me ? devices.get(message.from) : undefined;
     if (device && message.session === device.details.session) void device.hear(message).catch(() => {});
   }, () => {});
-  const joined = new Set();
   /** @param {string} id @param {any} message */
   const hear = (id, message) => {
     const device = devices.get(id);
@@ -301,53 +348,87 @@ export async function hostRoom({ secret, relays: addresses = RELAYS, stun = true
  * @param {{secret: string, relays?: string[], stun?: boolean, direct?: boolean, onMessage: (message: any) => void, onState: (state: 'looking' | 'connected' | 'lost') => void}} details `direct: false` is for tests
  */
 export async function joinRoom({ secret, relays: addresses = RELAYS, stun = true, direct = true, onMessage, onState }) {
-  const me = randomId();
   /** @type {Device | undefined} */
   let device;
+  /**
+   * What this device calls itself while it asks to be let in. Each name is good for one session: a
+   * second one under the same name would count its messages from 1 again, so old ones could pass as new.
+   */
+  let asking = '';
   let closed = false;
   let lastState = '';
   const say = (/** @type {'looking' | 'connected' | 'lost'} */ state) => {
     if (!closed && state !== lastState) onState((lastState = state));
   };
-  const hello = () => !closed && void relays.send({ hello: true, from: me });
+  const page = globalThis.document;
+  let hiddenAt = page?.hidden ? Date.now() : Infinity;
+  const isResting = () => Date.now() - hiddenAt > REST_MS;
+  const hello = () => {
+    if (closed || isResting()) return;
+    asking ||= randomId();
+    void relays.send({ hello: true, from: asking });
+  };
+  const helloIfNeeded = () => (!device || device.isSilent) && hello();
   const relays = new Relays(addresses, await keysFrom(secret), (message) => {
-    if (message.welcome === me && device?.details.session !== message.session) {
-      device?.close();
+    if (asking && message.welcome === asking) {
+      const old = device;
       device = new Device({
-        id: message.from, session: message.session, me, relays, starts: true, stun, onChange: () => {},
+        id: message.from, session: message.session, me: asking, relays, starts: true, stun, onChange: () => {},
         onMessage: (inner) => {
           if (inner?.type === 'bye') {
             device?.close();
             device = undefined;
             return say('lost');
           }
+          // These hold everything that's waiting, so nothing from before them is missing any more.
+          if (inner?.type === 'cards' && device) device.missed = false;
           say('connected');
           if (inner?.type !== 'here') onMessage(inner);
         },
       });
+      asking = '';
+      // What was being looked at has to be asked for again, so this session says it's connected too.
+      lastState = '';
       device.send({ type: 'here' });
       if (direct) void device.start().catch(() => {});
+      // The straight way there may be what broke, so this goes through the relays.
+      void old?.relay({ kind: 'message', message: { type: 'bye' } });
+      old?.close();
       return;
     }
-    if (device && message.to === me && message.from === device.details.id && message.session === device.details.session) void device.hear(message).catch(() => {});
-  }, () => !device && hello());
+    if (device && message.to === device.details.me && message.from === device.details.id && message.session === device.details.session) void device.hear(message).catch(() => {});
+  }, helloIfNeeded, isResting);
   say('looking');
-  const beat = setInterval(() => {
+  const beat = () => {
     if (device && Date.now() - device.lastHeard > GONE_MS) {
       device.close();
       device = undefined;
       say('lost');
     }
-    if (device) device.send({ type: 'here' }, true);
-    else hello();
-  }, HELLO_MS);
+    if (device) {
+      // Heartbeats take only a couple of relays, and those may be the broken ones. The cards take them all.
+      const isUnsure = ++device.unanswered > 1 || device.missed;
+      device.send({ type: isUnsure ? 'list' : 'here' }, !isUnsure);
+    }
+    helloIfNeeded();
+  };
+  const timer = setInterval(beat, HELLO_MS);
+  const onVisibility = () => {
+    hiddenAt = page.hidden ? Date.now() : Infinity;
+    if (page.hidden) return;
+    // A phone stops a page's clock while it's put away.
+    relays.hurry();
+    beat();
+  };
+  page?.addEventListener('visibilitychange', onVisibility);
   return {
     send: (/** @type {any} */ message) => device?.send(message),
     isDirect: () => Boolean(device?.isDirect),
     close() {
       device?.send({ type: 'bye' });
       closed = true;
-      clearInterval(beat);
+      clearInterval(timer);
+      page?.removeEventListener('visibilitychange', onVisibility);
       setTimeout(() => {
         device?.close();
         relays.close();
