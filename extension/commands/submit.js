@@ -90,7 +90,7 @@ function heldBy(old, now, before, after) {
 
 /** @param {number} tab @param {string} id @param {boolean | string} noticeAccepted the Applicant agreed to the notice beside the button, or to these words */
 async function pressButton(tab, id, noticeAccepted) {
-  const form = await readForm(tab);
+  const form = await readForm(tab, true);
   const button = form.buttons.find((/** @type {any} */ candidate) => candidate.id === id);
   if (!button) return { status: 'not_found', message: 'That button is no longer on the page. Choose one from this form.', form };
   if (button.kind === 'submit' || button.kind === 'unknown') {
