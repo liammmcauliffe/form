@@ -757,7 +757,9 @@
         ...((field.kind === 'select' ? isUntouched(field.element) : field.kind === 'date' && isTodayByDefault(field.element, label, value)) && { untouched: true }),
         ...(entry && { workEntry: entry }), type: form.typeOf(field) ?? type, required, value,
         ...(value === true && initialChecks.get(field.element) && { initiallyChecked: true }),
-        ...form.listed(form.optionsOf(field), field.kind === 'list' ? form.listInfo(field).total : undefined), description, error,
+        ...form.listed(form.optionsOf(field), field.kind === 'list' ? form.listInfo(field).total : undefined),
+        ...(field.kind === 'list' && !value?.length && form.listInfo(field).unread && { optionsUnread: true }), description, error,
+
       };
     });
   };

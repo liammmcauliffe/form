@@ -9,7 +9,9 @@
    * search that found it, and `inside` maps an option to the groups it was seen in, each as
    * the names to choose on the way there. `total` is how many options there are when `options`
    * doesn't have them all, and `isCut` says that Form stopped reading once it had enough to show.
-   * @type {Map<string, {options?: string[], total?: number, isCut?: boolean, multi: boolean, search: boolean, searches: Map<string, string>, inside: Map<string, string[][]>}>}
+   * A list is unread if still loading and silent if it stayed that way for the full wait.
+   * @type {Map<string, {options?: string[], total?: number, isCut?: boolean, unread?: boolean, silent?: boolean, multi: boolean, search: boolean, searches: Map<string, string>, inside: Map<string, string[][]>}>}
+
    */
   const learned = new Map();
   const about = (/** @type {any} */ field) => {
@@ -149,8 +151,8 @@
     await until(() => !isOpen(), 100);
   };
 
-  /** Opens a list and waits for its first options. */
-  const open = async (/** @type {any} */ field) => {
+  /** Opens a list and waits for its first options. @param {any} field @param {number} [loadMs] how long to wait for a list that says it's loading */
+  const open = async (field, loadMs = 5000) => {
     const { element } = field;
     // One left open would be mistaken for another question's.
     if (isPrompt(element)) await dismiss(element, () => openLists().length);
@@ -165,7 +167,10 @@
       key(element, 'ArrowDown');
       list = await until(look, isPrompt(element) ? 2000 : 300);
     }
-    if (list && !list.options.length) list = await until(() => { const now = look(); return now && !now.loading && now.options.length && now; }, list.loading ? 5000 : isPrompt(element) ? 2000 : 300) || look();
+    if (list && !list.options.length) list = await until(() => { const now = look(); return now && !now.loading && now.options.length && now; }, list.loading ? loadMs : isPrompt(element) ? 2000 : 300) || look();
+    about(field).unread = Boolean(list?.loading && !list.options.length);
+    // One that was silent answers after all, so the site may be back. Give the others another chance too.
+    if (list?.options.length && about(field).silent) for (const info of learned.values()) info.silent = false;
     return { list, look };
   };
 
@@ -360,8 +365,20 @@
     return found.skipped && about(field).isCut ? readAll(look, wanted) : found;
   };
 
-  /** Finds out what's in each dropdown that hasn't been opened yet. */
+  /**
+   * How long one look at every dropdown may go on starting to wait for slow ones, and may go on
+   * at all. A page has 45 seconds to answer, or nothing on it can be read.
+   */
+  const WAIT_MS = 35_000;
+  const LOOK_MS = 40_000;
+
+  /**
+   * Finds out what's in each dropdown that hasn't been opened yet. One that stayed silent is
+   * still opened, because its options may have come since, but isn't waited for again until an
+   * answer could have changed it.
+   */
   form.lookInside = async (/** @type {any[]} */ fields) => {
+    const start = Date.now();
     for (const { id, kind, element } of fields) {
       if (kind !== 'list') continue;
       const known = learned.get(id);
@@ -373,15 +390,21 @@
         info.search = true;
         continue;
       }
+      if (Date.now() - start >= LOOK_MS) {
+        info.unread = true;
+        continue;
+      }
       const original = isBox(element) ? element.value : '';
-      const { list, look } = await open(field);
+      const isPatient = !info.silent && Date.now() - start < WAIT_MS;
+      const { list, look } = await open(field, isPatient ? undefined : 0);
       info.multi = Boolean(list?.multi);
       info.search = canType(element) ? !list?.options.length : (list?.options.length ?? 0) >= 50 && Boolean(filterBox(field, list));
       // The Bot is only shown the start of a long list. Choosing from it reads all of it.
       const read = isPrompt(element) ? await readAll(look, undefined, form.SHOWN_OPTIONS) : undefined;
       info.options = read?.options ?? texts(list);
       Object.assign(info, { total: read?.total, isCut: read?.isCut });
-      if (list?.loading && !info.options?.length) Object.assign(info, { options: undefined, search: false });
+      info.unread = Boolean(list?.loading && !info.options?.length);
+      if (info.unread) Object.assign(info, { options: undefined, search: false, silent: info.silent || isPatient });
       await close(field, original);
     }
   };
@@ -389,7 +412,7 @@
   /** Answers can change what the unanswered dropdowns offer, so look in those again next time. */
   form.forgetOptions = () => {
     for (const field of form.scan()) {
-      if (field.kind === 'list' && !form.listValue(field).length) Object.assign(about(field), { options: undefined, search: false });
+      if (field.kind === 'list' && !form.listValue(field).length) Object.assign(about(field), { options: undefined, search: false, silent: false });
     }
   };
 

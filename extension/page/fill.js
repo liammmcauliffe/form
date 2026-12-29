@@ -445,6 +445,7 @@
     if (field.kind === 'list') {
       const before = JSON.stringify(form.listValue(field));
       const found = results(await form.searchList(field, query));
+      if (!found.options?.length && form.listInfo(field).unread) found.message = "The page was still loading this list, so Form couldn't see its options. Try again in a moment, or ask the Applicant to choose on the page.";
       const left = [form.listValue(fieldOf(element) ?? field)].flat().filter(Boolean);
       if (!left.length || JSON.stringify(form.listValue(fieldOf(element) ?? field)) === before) return found;
       return { ...found, message: `The page chose "${left.join('", "')}" during the search, and Form couldn't undo it. Correct this field with fill_form before going on.` };
