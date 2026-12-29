@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findCode, findReceipt, isFromSite, isReceipt, messagesFor, readFeed, realLink } from '../src/host/email.js';
+import { findCode, findReceipt, isFromSite, isOnlyReceipt, isReceipt, messagesFor, readFeed, realLink } from '../src/host/email.js';
 import { startForm } from './harness.js';
 
 const entry = (/** @type {{id: string, from: string, subject: string, text?: string, minutes?: number}} */ { id, from, subject, text = '', minutes = 1 }) => `<entry>
@@ -244,6 +244,83 @@ test('an unreadable replacement code prevents returning an older one', async () 
     entry({ id: 'c4', from: 'jobs@acme.com', subject: 'Your code is 123456', minutes: 2 }),
   ];
   assert.equal((await form.call('check_email', { tab })).status, 'nothing_yet');
+});
+
+test("receipts from other applications don't hold up a check, and each is opened once, if nothing else turns up", async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/5' });
+  const from = 'no-reply@us.greenhouse-mail.io';
+  const receipts = [1, 2, 3].map((n) => entry({ id: `a${n}`, from, subject: `Thank you for applying to Company ${n}`, text: 'We received your application.', minutes: n }));
+  for (const n of [1, 2, 3]) bodies[`a${n}`] = 'Thank you for applying. We will be in touch.';
+  const check = async () => {
+    const before = opened.length;
+    const { status, code, message } = await form.call('check_email', { tab });
+    return { status, code, message, opened: opened.slice(before) };
+  };
+
+  inbox = receipts;
+  const first = await check();
+  assert.deepEqual([first.status, first.opened], ['nothing_yet', []], 'the first check opened receipts');
+  assert.match(first.message, /look like receipts/);
+  // A code that was sent before the receipts is found behind them.
+  inbox = [...receipts, entry({ id: 'a4', from, subject: 'Your security code is 482913', minutes: 4 })];
+  assert.deepEqual([(await check()).code, opened.includes('a1')], ['482913', false]);
+
+  inbox = receipts;
+  assert.deepEqual((await check()).opened, []);
+  assert.deepEqual((await check()).opened, ['a1', 'a2', 'a3'], 'they are looked at last, not never');
+  assert.deepEqual((await check()).opened, [], 'they had nothing in them');
+
+  // Nothing in the list says that this one has a code.
+  bodies.a5 = 'Thank you for applying. <p>Your security code is 771204.</p>';
+  inbox = [entry({ id: 'a5', from, subject: 'Thank you for applying to Acme', text: 'We received your application.' }), ...receipts];
+  const hidden = await check();
+  assert.deepEqual([hidden.code, hidden.opened], ['771204', ['a5']]);
+
+  // This one says so, so it's opened straight away.
+  bodies.a6 = 'Thank you for applying. <p>Your security code is 660123.</p>';
+  inbox = [entry({ id: 'a6', from, subject: 'Thank you for applying to Acme', text: 'We received your application. Please confirm your email' }), ...receipts];
+  assert.equal((await check()).code, '660123');
+});
+
+test('a refused code is not repeated while a newer receipt could have the new one', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/refusing/jobs/2' });
+  const from = 'no-reply@us.greenhouse-mail.io';
+  bodies.a7 = 'Thank you for applying. <p>Your security code is 771204.</p>';
+  inbox = [entry({ id: 'a8', from, subject: 'Your verification code is 482913', minutes: 2 }), entry({ id: 'a7', from, subject: 'Thank you for applying to Acme' })];
+  assert.equal((await form.call('check_email', { tab })).code, '482913');
+  assert.equal((await form.call('enter_code', { tab, code: '482913' })).status, 'code_rejected');
+  assert.equal((await form.call('check_email', { tab })).status, 'nothing_yet');
+  assert.equal((await form.call('check_email', { tab })).code, '771204');
+});
+
+test('a receipt that may bring a code or a link is not put off', () => {
+  /** @type {[string, string][]} */
+  const mayBring = [
+    ['Thank you for applying to Acme – your security code', 'Hi Ada, thanks for applying.'],
+    ['Thank you for applying to Acme', 'We received your application. Confirm your email address to track it.'],
+    ['Thanks for applying! Please confirm your email', ''],
+    ['Application received: activate your candidate account', ''],
+    ['Your application has been submitted', 'Verify that this address is yours.'],
+    ['We received your application', 'Use the one-time password below to sign in.'],
+    ['Your application was submitted', 'Your PIN is in this message.'],
+    ['Thank you for your application', 'One more step: prove that this is your address.'],
+    ['Thank you for submitting your application', 'Click below to validate your address.'],
+    ['Application confirmation', 'Complete your registration for the Candidate Home.'],
+    ['Thanks for your application', 'Action required. Follow this link within 24 hours.'],
+    ['Thank you for applying at Acme', 'We created an account for you. Set your password.'],
+    ["You've applied to Acme", 'Please check your inbox and confirm this address.'],
+  ];
+  /** @type {[string, string][]} */
+  const only = [
+    ['Thank you for applying to Company 1', 'We received your application.'],
+    ['Thanks for applying to Acme!', "Hi Ada, thanks for your interest in Acme. We've received your application and will review it soon."],
+    ['Application received - Designer', 'If your background matches, a recruiter will contact you about next steps.'],
+    ['We have received your application', 'This is to confirm your application for Designer reached us.'],
+    ["You've applied to Baker", ''],
+  ];
+  for (const [expected, list] of /** @type {[boolean, [string, string][]][]} */ ([[false, mayBring], [true, only]])) {
+    for (const [subject, text] of list) assert.equal(isOnlyReceipt(/** @type {any} */ ({ subject, text })), expected, `${subject}. ${text}`);
+  }
 });
 
 test('Form says when Gmail is signed out', async () => {

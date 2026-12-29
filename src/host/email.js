@@ -128,6 +128,16 @@ export const isReceipt = ({ subject, text }) => {
   }));
 };
 
+/** Said beside a receipt, these can mean that the same message also brings a code or a link. */
+const MAY_BRING = /\b(?:codes?|pin|pass(?:code|word)s?|one.time|identity|(?:re)?verif\w*|(?:re)?activat\w*|validat\w*|regist\w*|accounts?|links?|click\w*|(?:confirm|check) (?:your|the|this|that) (?!(?:job )?application\b|submission\b)\w+|(?:one|last|final) (?:more |last |final )?(?:step|thing)|action (?:is )?(?:required|needed))\b/i;
+
+/**
+ * Whether a message reads as a receipt and nothing more. The inbox list only has the start of a
+ * message, so a code could still be further down.
+ * @param {Message} message
+ */
+export const isOnlyReceipt = (message) => isReceipt(message) && !MAY_BRING.test(`${message.subject}. ${message.text}`);
+
 const bare = (/** @type {string} */ text) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
 const spaced = (/** @type {string} */ text) => ` ${text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim()} `;
 
