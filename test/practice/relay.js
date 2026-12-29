@@ -15,39 +15,44 @@ export async function startRelay() {
 
   /** Another address for the same relay. Shutting it cuts off whoever uses it, and nobody else. */
   async function door() {
-    /** @type {WebSocketServer} */
-    let server;
-    let port = 0;
+    let isShut = false;
     /** How often someone connected. */
     let visits = 0;
-    const open = async () => {
-      server = new WebSocketServer({ port, host: '127.0.0.1' });
-      server.on('connection', (socket) => {
-        visits++;
-        socket.on('close', () => wants.delete(socket));
-        socket.on('message', (data) => {
-          const [kind, first, filter] = JSON.parse(String(data));
-          if (kind === 'REQ') {
-            wants.set(socket, { id: first, topic: filter['#x'][0] });
-            socket.send(JSON.stringify(['EOSE', first]));
-          } else if (kind === 'EVENT') {
-            seen.push(first);
-            socket.send(JSON.stringify(['OK', first.id, true, '']));
-            pass(first);
-          }
-        });
+    // A shut one refuses people but keeps its port, which something else could take otherwise.
+    const server = new WebSocketServer({ port: 0, host: '127.0.0.1', verifyClient: () => !isShut });
+    server.on('connection', (socket) => {
+      visits++;
+      socket.on('close', () => wants.delete(socket));
+      socket.on('message', (data) => {
+        const [kind, first, filter] = JSON.parse(String(data));
+        if (kind === 'REQ') {
+          wants.set(socket, { id: first, topic: filter['#x'][0] });
+          socket.send(JSON.stringify(['EOSE', first]));
+        } else if (kind === 'EVENT') {
+          seen.push(first);
+          socket.send(JSON.stringify(['OK', first.id, true, '']));
+          pass(first);
+        }
       });
-      await new Promise((resolve) => server.once('listening', () => resolve(undefined)));
-      port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
-    };
-    const shut = () => new Promise((resolve) => {
-      for (const socket of server.clients) socket.terminate();
-      server.close(resolve);
     });
-    await open();
-    return { url: `ws://127.0.0.1:${port}`, open, shut, visits: () => visits };
+    await new Promise((resolve) => server.once('listening', () => resolve(undefined)));
+    const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+    const shut = () => {
+      isShut = true;
+      for (const socket of server.clients) socket.terminate();
+    };
+    return {
+      url: `ws://127.0.0.1:${port}`,
+      shut,
+      open: () => void (isShut = false),
+      visits: () => visits,
+      close: () => new Promise((resolve) => {
+        shut();
+        server.close(resolve);
+      }),
+    };
   }
 
   const main = await door();
-  return { url: main.url, seen, door, pass, close: main.shut };
+  return { url: main.url, seen, door, pass, close: main.close };
 }

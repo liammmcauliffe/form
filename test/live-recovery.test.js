@@ -113,7 +113,7 @@ async function connect(/** @type {import('node:test').TestContext} */ t, { direc
     phone.close();
     await computer.close();
     await sleep(300);
-    for (const door of [home, away]) await door.shut();
+    for (const door of [home, away]) await door.close();
     await relay.close();
   });
   assert.ok(await until(() => phone.sees('first')), 'the phone connects');
@@ -168,10 +168,10 @@ describe('the private link', { concurrency: true }, () => {
     test(`comes back by itself after ${who === 'both' ? 'both ends were' : `the ${who} was`} offline for ${seconds} s`, async (t) => {
       const { home, away, computer, phone } = await connect(t);
       const lost = who === 'both' ? [home, away] : [who === 'phone' ? away : home];
-      for (const door of lost) await door.shut();
+      for (const door of lost) door.shut();
       await sleep(seconds * 1000);
       computer.show('second');
-      for (const door of lost) await door.open();
+      for (const door of lost) door.open();
       // The longest wait for a relay is 30 s, and the computer's may come after the phone's.
       assert.ok(await until(() => phone.sees('second'), 60_000), `the phone shows ${phone.shown.at(-1)}, after ${phone.states}`);
       phone.send({ type: 'answer', answer: 'Now' });
@@ -182,9 +182,9 @@ describe('the private link', { concurrency: true }, () => {
   test('asks for what it missed while the relay was away for a moment', async (t) => {
     const { home, away, computer, phone } = await connect(t);
     await sleep(500);
-    await home.shut();
+    home.shut();
     computer.show('second');
-    await home.open();
+    home.open();
     assert.ok(await until(() => phone.sees('second')), `the phone shows ${phone.shown.at(-1)}`);
     assert.equal(computer.joins(), 1, 'without joining again');
     assert.equal(away.visits(), 1);
@@ -258,9 +258,9 @@ describe('the private link', { concurrency: true }, () => {
 
   test('a stalled link that comes back by itself keeps its session', async (t) => {
     const { home, computer, phone } = await connect(t);
-    await home.shut();
+    home.shut();
     await sleep(14_000);
-    await home.open();
+    home.open();
     computer.show('second');
     const [name] = computer.devices.keys();
     assert.ok(await until(() => phone.sees('second'), 30_000));
@@ -277,10 +277,10 @@ describe('the private link', { concurrency: true }, () => {
     await sleep(1000);
     assert.deepEqual(computer.answers(), ['Yes'], 'in the same session');
 
-    await away.shut();
+    away.shut();
     await sleep(20_000);
     computer.show('second');
-    await away.open();
+    away.open();
     assert.ok(await until(() => phone.sees('second'), 45_000));
     const [joins, shown] = [computer.joins(), phone.shown.length];
     replay(relay, before);
@@ -297,7 +297,8 @@ describe('the private link', { concurrency: true }, () => {
     await sleep(500);
     const before = [...relay.seen];
     await computer.close();
-    assert.ok(await until(() => phone.states.includes('lost')));
+    // Its goodbye can get lost on a busy computer. Then the phone waits out 45 s of silence.
+    assert.ok(await until(() => phone.states.includes('lost'), 60_000));
     const next = await startComputer(secret, [home.url], ['second']);
     t.after(next.close);
     assert.ok(await until(() => phone.sees('second')));
@@ -343,6 +344,7 @@ describe('the private link', { concurrency: true }, () => {
     const computer = await startComputer(secret, [relay.url, gone.url]);
     t.after(async () => {
       await computer.close();
+      await gone.close();
       await relay.close();
     });
     await until(() => gone.visits());
@@ -354,7 +356,7 @@ describe('the private link', { concurrency: true }, () => {
         if (String(address).startsWith(gone.url)) tries++;
       }
     };
-    await gone.shut();
+    gone.shut();
     await sleep(70_000);
     globalThis.WebSocket = RealSocket;
     // After 1, 2, 4, 8, 16 and 32 seconds, or up to half as long again.
