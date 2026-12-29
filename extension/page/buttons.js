@@ -9,7 +9,7 @@
 (() => {
   const form = globalThis.__form;
   if (form.sections.buttons) return;
-  const { clean, visible, inChat, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
+  const { sleep, clean, visible, inChat, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
 
   const BUTTONS = 'button, input[type=submit], input[type=button], input[type=image], input[type=reset], a[href], a[onclick], [role=button], [onclick][class*=btn i], [onclick][class*=button i], div[onclick], span[onclick], div[tabindex="0"], span[tabindex="0"]';
   const PAGE_CHROME = 'nav, footer, [role=navigation], [role=contentinfo], [role=search], [id*=cookie i], [class*=cookie i], [id*=onetrust i]';
@@ -525,6 +525,7 @@
       empty: found.filter(isMissing).map((item) => item.id),
       wantsCode: found.filter((item) => /\b(verification|security|confirmation|one[- ]time)\b.*\bcode\b/i.test(item.label ?? '') && !item.value).map((item) => item.id).concat(form.emptyCodes?.() ?? []),
       sending: isSending(),
+      refused: refusal.isCertain,
       menu: [...document.querySelectorAll('[role=menuitem]')].filter(visible).map((option) => clean(/** @type {HTMLElement} */ (option).innerText)),
       busy: [...document.querySelectorAll('[aria-busy=true], [class*=spinner i], [class*=loading i]')].some(visible),
       dialog: openDialog(),
@@ -647,6 +648,61 @@
     element.click();
   };
 
+  /** How long the page gets to do something of its own once Chrome has refused to send its form. */
+  const REFUSED_MS = 500;
+  /** Whether Chrome's own check stopped the last press, and nothing on the page followed it. */
+  let refusal = { isCertain: false };
+
+  /**
+   * Clicks, and notes in `refusal` if Chrome then refuses to send the form because of a missing or wrong
+   * answer. It only shows a bubble, which isn't part of the page, so nothing else says so.
+   * @param {HTMLElement} outer
+   */
+  const clickToSend = (outer) => {
+    const own = ownerForm(outer);
+    if (!own || !sendsForm(outer)) return click(outer);
+
+    const now = refusal;
+    /** Whether the page did, or began, anything itself. If it can't report that, Form has to assume so. */
+    let hasMore = true;
+    /** @type {Event | undefined} */
+    let clicked;
+    /** @type {Event[]} */
+    const refused = [];
+    const noteMore = () => void (hasMore = true);
+    const onInvalid = (/** @type {any} */ event) => {
+      if (event.target.form !== own) return;
+      // Chrome checks the form once the click has been to every listener. Any earlier, the page is asking.
+      const isChromes = event.isTrusted && clicked?.eventPhase === Event.NONE && !own.noValidate && !(/** @type {any} */ (outer).formNoValidate);
+      if (isChromes) refused.push(event);
+      else noteMore();
+    };
+
+    const whileClicking = new AbortController();
+    const after = new AbortController();
+    const watcher = new MutationObserver(noteMore);
+    after.signal.addEventListener('abort', () => watcher.disconnect());
+    addEventListener('form.reporting', () => void (hasMore = false), { signal: whileClicking.signal });
+    addEventListener('click', (event) => {
+      if (event.target === outer) clicked ??= event;
+    }, { capture: true, signal: whileClicking.signal });
+    addEventListener('invalid', onInvalid, { capture: true, signal: whileClicking.signal });
+    addEventListener('submit', noteMore, { capture: true, signal: after.signal });
+    addEventListener('form.working', noteMore, { signal: after.signal });
+    /** @type {any} */ (globalThis).navigation?.addEventListener('navigate', noteMore, { signal: after.signal });
+    watcher.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+
+    dispatchEvent(new Event('form.pressing'));
+    click(outer);
+    whileClicking.abort();
+    // A page that cancels the bubble shows an error of its own instead, maybe later.
+    if (!refused.length || refused.some((event) => event.defaultPrevented)) return after.abort();
+    void sleep(REFUSED_MS).catch(noteMore).then(() => {
+      now.isCertain = !hasMore && !watcher.takeRecords().length;
+      after.abort();
+    });
+  };
+
   /** The button Form last pressed, which can show that the page is still sending. @type {HTMLElement | undefined} */
   let pressed;
   const isSending = () =>
@@ -666,10 +722,11 @@
     if (now.label !== label || !isSame) return 'changed';
     if (now.disabled) return 'disabled';
     pressed = element;
+    refusal = { isCertain: false };
     if (now.verifies) await form.settleCodes();
     if (maySend) {
       held.until = 0;
-      click(element);
+      clickToSend(element);
       form.stir();
     } else await withoutSubmitting(() => click(element), true);
     return 'pressed';
