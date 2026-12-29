@@ -12,7 +12,10 @@
   if (globalThis.__form) return;
 
   /** Waits without using the page's own timers, which Chrome slows in background tabs. */
-  const sleep = (/** @type {number} */ ms) => chrome.runtime.sendMessage({ type: 'form.sleep', ms });
+  const sleep = (/** @type {number} */ ms) => {
+    notLooking();
+    return chrome.runtime.sendMessage({ type: 'form.sleep', ms });
+  };
 
   /** Polls until `test` returns something truthy. */
   const until = async (/** @type {() => any} */ test, limitMs = 1000) => {
@@ -72,13 +75,19 @@
    * @template T @param {() => T} work @returns {T}
    */
   const looking = (work) => {
-    if (found) return work();
-    found = new Map();
+    const isOuter = !found;
+    found ??= new Map();
     try {
-      return work();
+      const result = work();
+      if (result instanceof Promise) throw new Error("Form can't wait for anything inside looking().");
+      return result;
     } finally {
-      found = null;
+      if (isOuter) found = null;
     }
+  };
+  /** Called before Form waits or does anything to the page, after which what was found may be wrong. */
+  const notLooking = () => {
+    if (found) throw new Error("Form can't change the page or wait inside looking().");
   };
   /** Makes `find` run once inside looking(), and every time outside it. @template T @param {() => T} find @returns {() => T} */
   const onceWhileLooking = (find) => () => {
@@ -105,7 +114,7 @@
     return [...known].filter(([, entry]) => entry.element?.isConnected).map(([id]) => id);
   };
 
-  /** @type {Record<string, () => object[] | Promise<object[]>>} */
+  /** Only `fields` may press things and wait. The others are read inside looking(). @type {Record<string, () => object[] | Promise<object[]>>} */
   const sections = {};
   /** @typedef {{status: string, message?: string, options?: string[], optionsTotal?: number}} Outcome */
   /** @type {{matches: (element: Element) => boolean, fill: (element: any, value: any) => Promise<Outcome>, check?: (element: any, value: any, filled: Outcome) => Outcome}[]} */
@@ -114,7 +123,12 @@
   const read = async () => {
     /** @type {Record<string, object[]>} */
     const result = {};
-    for (const [name, list] of Object.entries(sections)) result[name] = await list();
+    const { fields, ...others } = sections;
+    result.fields = await fields();
+    // Each one goes through looking() itself too, so that one which waits is refused.
+    looking(() => {
+      for (const [name, list] of Object.entries(others)) result[name] = /** @type {object[]} */ (looking(list));
+    });
     return result;
   };
 
@@ -165,6 +179,6 @@
   };
 
   globalThis.__form = {
-    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, onceWhileLooking, read, fill, check, checkAll, settle, stir,
+    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, notLooking, onceWhileLooking, read, fill, check, checkAll, settle, stir,
   };
 })();

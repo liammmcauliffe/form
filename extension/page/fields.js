@@ -362,7 +362,7 @@
    * Describes each question: its label, help text, error and whether it's required.
    * @returns {Field[]}
    */
-  const scan = form.onceWhileLooking(() => {
+  const scan = form.onceWhileLooking(() => form.looking(() => {
     if (isCaptcha || (window !== top && (innerWidth < 10 || innerHeight < 10))) return [];
     const questions = gather();
     /** Which question each control, and each choice's label, belongs to. @type {Map<Element, number>} */
@@ -706,7 +706,7 @@
       counts.set(name, (counts.get(name) ?? 0) + 1);
       return [{ ...field, id: idOf(field.element, name, `${counts.get(name)} of ${totals.get(name)}`) }];
     });
-  });
+  }));
 
   const fieldOf = (/** @type {Element} */ element) => scan().find((/** @type {Field} */ field) => field.element === element);
 

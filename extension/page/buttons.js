@@ -103,8 +103,8 @@
     (/(^|\.)saashr\.com$/i.test(location.hostname) && /\.careers$/i.test(location.pathname) && new URLSearchParams(location.search).has('ShowJob'))) &&
     !document.querySelector('input[type=file], textarea, input[type=password]');
 
-  /** The controls that ask the Applicant something. */
-  const questions = () => {
+  /** The controls that ask the Applicant something. @type {() => Element[]} */
+  const questions = form.onceWhileLooking(() => {
     if (isPosting()) return [];
     const controls = [...document.querySelectorAll('input, select, textarea, [role=combobox]:not(input), [contenteditable=true]')].filter((control) => {
       const type = control instanceof HTMLInputElement ? control.type : '';
@@ -127,7 +127,7 @@
       if (isEmail && /\b(subscribe|newsletter|alerts?|notify|sign up|stay in touch|join)\b/i.test(`${own?.textContent ?? ''} ${nameOf(control).replace(/[_-]/g, ' ')} ${[...(/** @type {any} */ (control).labels ?? [])].map((label) => label.textContent).join(' ')}`)) return false;
       return !(control.matches('select, [role=combobox]') && JOB_FILTER.test(nameOf(control)));
     });
-  };
+  });
 
   // Some job pages render Apply only after their content enters the viewport.
   form.revealPosting = async () => {
@@ -140,13 +140,15 @@
     if (scrollY === distance) scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  const seenText = () => (document.body?.innerText ?? '').slice(0, 40_000);
+  /** @type {() => string} */
+  const seenText = form.onceWhileLooking(() => (document.body?.innerText ?? '').slice(0, 40_000));
 
   const REVIEWING = /\breview\b.*\b(application|answers|details|information|submit)\b/i;
-  const isReview = () => [...document.querySelectorAll('h1, h2, h3, legend')].some((heading) => visible(heading) && REVIEWING.test(clean(heading.textContent)));
+  /** @type {() => boolean} */
+  const isReview = form.onceWhileLooking(() => [...document.querySelectorAll('h1, h2, h3, legend')].some((heading) => visible(heading) && REVIEWING.test(clean(heading.textContent))));
 
-  /** Whether the page says there's nothing after this step. */
-  const isLastStep = () => {
+  /** Whether the page says there's nothing after this step. @type {() => boolean} */
+  const isLastStep = form.onceWhileLooking(() => {
     const steps = [...seenText().matchAll(/(\bcurrent\s+)?\b(?:step|page|section|part)\s+(\d+)\s*(?:of|\/)\s*(\d+)/gi)];
     // A page can list every step, and mark the one it's on.
     const current = steps.filter(([, mark]) => mark);
@@ -161,15 +163,16 @@
       const now = Number(bar.getAttribute('value') ?? bar.getAttribute('aria-valuenow') ?? NaN);
       return visible(bar) && !bar.closest('[class*=upload i], [class*=file i]') && now > 0 && now >= Number(bar.getAttribute('max') ?? bar.getAttribute('aria-valuemax') ?? 100);
     });
-  };
+  });
 
   const ENDING = /\b(confirmation|confirmed|complete|completed|done|finished|submitted|success|thank(s| you))\b/i;
 
   /**
    * Whether the page itself says another step follows this one. Saying nothing isn't enough:
    * a last page can look like any other.
+   * @type {() => boolean}
    */
-  const hasMoreSteps = () => {
+  const hasMoreSteps = form.onceWhileLooking(() => {
     if (isLastStep()) return false;
     if (/\/sites\/[^/]+\/job\/[^/]+\/apply\/email\/?$/i.test(location.pathname) &&
         document.querySelector('input[type=email],input[autocomplete=email]') &&
@@ -188,7 +191,7 @@
       while (all.length && ENDING.test(clean(all.at(-1)?.textContent))) all.pop();
       return visible(item) && all.includes(item) && all.at(-1) !== item;
     });
-  };
+  });
 
   /** Whether a button that says "Continue" may really be the last one. @param {Element} element */
   const mayBeFinal = (element) => {
@@ -634,6 +637,7 @@
   };
 
   const click = (/** @type {HTMLElement} */ outer) => {
+    form.notLooking();
     outer.scrollIntoView({ block: 'center' });
     const element = /** @type {HTMLElement} */ (buttonIn(outer) ?? outer);
     const options = { bubbles: true, cancelable: true, composed: true, button: 0 };

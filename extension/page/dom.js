@@ -18,6 +18,15 @@
    */
   const inChat = (/** @type {Element} */ element) => Boolean(element.closest('ai-assistant-container, ai-assistant-widget, ph-chatbot, ph-chatbot-widget, [data-ph-id="ph-chatbot"], #chatbot-widget, .chatbot-widget, [aria-label="Chatbot" i], [placeholder="Enter text to search for help guides" i]'));
 
+  /** What each form on the page says, by form. Laying that text out again for every question in it is slow. @type {() => Map<HTMLElement, string>} */
+  const copies = form.onceWhileLooking(() => new Map());
+  const copyOf = (/** @type {HTMLElement} */ area) => {
+    const known = copies();
+    const copy = known.get(area) ?? clean(area.innerText);
+    known.set(area, copy);
+    return copy;
+  };
+
   /**
    * Whether an element belongs to a career site's job search or its job alerts, which sit beside a
    * job and aren't part of applying. A search inside another form may well be a question.
@@ -29,7 +38,7 @@
         element.closest('[id*=cookie i], [class*=cookie i], [id*=onetrust i], [id*=language-switch i], [class*=language-switch i], [class*=share-job i]')) return true;
     const area = /** @type {HTMLElement | null} */ (element.closest('form,[role=form],[class*=job-alert i],[id*=jobAlert i],[class*=newsletter i]'));
     if (area && !area.querySelector('input[type=file],input[type=password],[autocomplete=given-name][required] ~ [autocomplete=family-name][required]')) {
-      const copy = clean(area.innerText);
+      const copy = copyOf(area);
       if (area.matches('form[action*="auto_join" i], [class*=job-alert i], [id*=jobAlert i], [class*=newsletter i]') ||
           /^(?:sign up for job alerts?|join our mailing list|subscribe to (?:our |the )?newsletter|create (?:a )?job alert)\b|\bsend me jobs!?\s*$/i.test(copy) ||
           /\b(?:talk to us about|contact us)\b/i.test(copy) && /\b(?:what can we help you with|comments ?\/ ?questions|send message)\b/i.test(copy) ||
@@ -262,6 +271,7 @@
 
   // Chrome sends no focus events in a background tab, so these fill in when it doesn't.
   const focus = (/** @type {HTMLElement} */ element) => {
+    form.notLooking();
     let noticed = document.activeElement === element && document.hasFocus();
     const notice = () => (noticed = true);
     element.addEventListener('focus', notice, { once: true });
@@ -273,6 +283,7 @@
   };
 
   const blur = (/** @type {HTMLElement} */ element) => {
+    form.notLooking();
     let noticed = false;
     const notice = () => (noticed = true);
     element.addEventListener('blur', notice, { once: true });
@@ -284,6 +295,7 @@
   };
 
   const key = (/** @type {Element} */ element, /** @type {string} */ name) => {
+    form.notLooking();
     for (const type of ['keydown', 'keyup']) {
       element.dispatchEvent(new KeyboardEvent(type, { key: name, code: name, bubbles: true, cancelable: true }));
     }
@@ -291,6 +303,7 @@
 
   /** Clicks the way a mouse does: some pages act on the press, others on the click. */
   const press = (/** @type {HTMLElement} */ element) => {
+    form.notLooking();
     const box = element.getBoundingClientRect();
     const at = {
       bubbles: true, cancelable: true, composed: true, button: 0, detail: 1,
@@ -306,6 +319,7 @@
 
   /** Puts text in a box the way typing does, so pages that manage their own state notice. */
   const type = (/** @type {HTMLInputElement | HTMLTextAreaElement} */ input, /** @type {string} */ text) => {
+    form.notLooking();
     const name = text.at(-1) ?? 'Backspace';
     const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     input.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));

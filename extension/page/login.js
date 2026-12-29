@@ -78,8 +78,8 @@
 
   // Codes
 
-  /** @returns {HTMLInputElement[][]} each code's boxes: one, or one for each character */
-  const codeBoxes = () => {
+  /** Each code's boxes: one, or one for each character. @type {() => HTMLInputElement[][]} */
+  const codeBoxes = form.onceWhileLooking(() => {
     const boxes = inputs(document, ['text', 'tel', 'number', 'password']);
     const singles = boxes.filter((box) => box.maxLength === 1 || /\b(digit|character)\b/i.test(labelOf(box)));
     for (let node = singles[0]?.parentElement; node && singles.length >= 4; node = node.parentElement) {
@@ -105,7 +105,7 @@
     if (!codes.length) codes.push(...labelledCodes());
     // No page asks for this many codes at once. Paradox gives each character a box, and nothing says so.
     return codes.length >= 4 && codes.length <= 10 ? [codes] : codes.map((box) => [box]);
-  };
+  });
 
   /**
    * Boxes for a code that only the reading of the page's questions finds: ADP can keep one inside an
@@ -169,8 +169,8 @@
 
   /** @typedef {{scope: Element, kind: 'create' | 'existing' | 'reset', emails: HTMLInputElement[], passwords: HTMLInputElement[]}} LoginForm */
 
-  /** @returns {LoginForm[]} */
-  const logins = () => {
+  /** @type {() => LoginForm[]} */
+  const logins = form.onceWhileLooking(() => {
     const codes = codeBoxes().flat();
     /** @type {Map<Element, HTMLInputElement[]>} */
     const scopes = new Map();
@@ -239,7 +239,7 @@
       }
     }
     return found;
-  };
+  });
 
   /** The box that asks where to send a password reset, on a page or in a dialog that asks for nothing else. */
   const resetBox = () => inputs(document, ['text', 'email', '']).find((box) => {
@@ -386,6 +386,7 @@
 
   /** Presses whatever switches the page to signing up, or back to signing in. */
   form.showLogin = (/** @type {'create' | 'existing'} */ kind) => {
+    form.notLooking();
     // Leaving a page that's being filled in would lose the answers.
     if (isPastLogin() || (!logins().length && document.querySelector('input[type="file"], textarea'))) return false;
     const way = kind === 'existing' ? emailWay() : undefined;
@@ -547,6 +548,7 @@
 
   /** Presses the button that sends a new code, or says that the page isn't offering it yet. */
   form.resendCode = () => {
+    form.notLooking();
     if (!codeBoxes().length) return 'no_code';
     const button = /** @type {HTMLElement | undefined} */ (buttonsWithin(document, LINK).find((/** @type {any} */ element) => visible(element) && RESEND_CODE.test(wordsOn(element))));
     if (button && !isOff(button)) {
@@ -577,7 +579,7 @@
   form.emptyCodes = () => codeBoxes().filter((boxes) => boxes.some((box) => !box.value)).map(codeId);
 
   const { questions } = form;
-  form.questions = () => {
+  form.questions = () => form.looking(() => {
     noticeSecrets();
     const split = codeBoxes().filter((boxes) => boxes.length > 1).flat();
     const gated = logins().filter(gatedAccount);
@@ -589,7 +591,7 @@
           && gated.some(({ scope }) => scope.contains(elementOf(field.id)))) return { ...field, required: true, accountConsent: true };
       return field;
     });
-  };
+  });
 
   const fill = form.fill;
   form.fill = (/** @type {string} */ id, /** @type {any} */ value) => {
