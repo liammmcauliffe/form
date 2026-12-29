@@ -22,7 +22,12 @@ export class Link {
           throw new FormError('unknown_method', 'The MCP server takes no requests.');
         },
       );
-      socket.once('connect', () => resolve(peer));
+      socket.once('connect', () => {
+        // Once the agent's app has gone, an idle connection mustn't keep the server running. A request
+        // under way still does, through its own timer, so a tool with several steps finishes first.
+        socket.unref();
+        resolve(peer);
+      });
       socket.on('data', lineDecoder((message) => void peer.receive(message)));
       socket.on('error', reject);
       socket.on('close', () => {

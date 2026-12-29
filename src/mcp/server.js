@@ -50,4 +50,8 @@ for (const tool of tools) {
   );
 }
 
+// An app that has gone can't read replies. That mustn't stop the tools still under way, so only its
+// commands are closed, and the server ends once those tools have finished.
+process.stdout.on('error', () => process.stdin.destroy());
+
 await server.connect(new StdioServerTransport());
