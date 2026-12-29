@@ -13,6 +13,12 @@ let url = '';
 /** What the page's server was sent. @type {any[]} */
 const seen = [];
 
+/** A code that leads to a page which draws its questions a while after it has loaded. */
+const LATE_CODE = `<!doctype html><title>Verify</title><h1>Check your email</h1><p>We sent a verification code to ada@example.com.</p>
+<label for=otp>Verification code</label><input id=otp autocomplete=one-time-code><button type=button onclick="location.href='/late-form'">Verify</button>`;
+const LATE_FORM = `<!doctype html><title>Job</title><h1>Your application</h1><form id=f></form>
+<script>setTimeout(() => { f.innerHTML = '<label for=t>Job title</label><input id=t><button>Submit application</button>'; }, 1500)</script>`;
+
 before(async () => {
   server = createServer(async (request, response) => {
     if (request.url === '/seen') {
@@ -22,6 +28,8 @@ before(async () => {
       return response.end();
     }
     response.setHeader('content-type', 'text/html');
+    if (request.url === '/late-code') return response.end(LATE_CODE);
+    if (request.url === '/late-form') return response.end(LATE_FORM);
     response.end(request.url === '/server-done' ? donePage : serverPage(/** @type {any} */ (request.url?.slice('/server-'.length))));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
@@ -80,4 +88,11 @@ test('a locked email address is not taken for an accepted code', async () => {
   const locked = await form.call('enter_code', { tab, code: CODE });
   assert.equal(locked.status, 'code_locked', JSON.stringify(locked));
   assert.match(locked.message, /15 minutes/);
+});
+
+test('after a code, questions that the next page draws late are waited for', async () => {
+  const { tab } = await form.call('open_application', { url: `${url}/late-code` });
+  const result = await form.call('enter_code', { tab, code: CODE });
+  assert.equal(result.status, 'accepted', JSON.stringify(result));
+  assert.ok(field(result, 'Job title'));
 });

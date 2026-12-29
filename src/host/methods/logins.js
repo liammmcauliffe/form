@@ -475,7 +475,7 @@ export const loginMethods = {
       ? { status: 'code_rejected', message: `The code here is ${room} characters long. Check the email again.` }
       : result === 'site_error' ? await recoverCode(tab, code, extension)
       : { status: result, ...CODE_ANSWERS[result] };
-    return { ...answer, ...(said.length ? { said } : {}), form: await extension('form.read', { tab }) };
+    return { ...answer, ...(said.length ? { said } : {}), form: await extension('form.read', { tab, isNew: result === 'accepted' }) };
   },
 
   /** Opens a link from an email, but only on a site where Form has made a login. Anyone can send an email. */

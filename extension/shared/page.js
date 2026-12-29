@@ -145,6 +145,22 @@ export function inTab(tab, work) {
   return run;
 }
 
+/**
+ * Puts the page engine in the frames that don't have it yet. Loading its files again changes
+ * nothing, but it takes the page longer than most calls do, and filling a form makes dozens.
+ * @param {number} tab @param {chrome.scripting.InjectionTarget} target
+ */
+async function addEngine(tab, target) {
+  // `copyPage` comes from the last file, so a frame that only got some of them gets them all again.
+  const frames = await chrome.scripting.executeScript({ target, injectImmediately: true, func: () => Boolean(globalThis.__form?.copyPage) });
+  const without = frames.filter(({ result }) => !result).map(({ documentId }) => documentId);
+  await Promise.all(without.map((id) =>
+    chrome.scripting.executeScript({ target: { tabId: tab, documentIds: [id] }, files: ENGINE, injectImmediately: true }).catch((error) => {
+      // That frame has moved on since. callPage() finds it without an engine, and starts again there.
+      if (!/^No document with id/i.test(error.message)) throw error;
+    })));
+}
+
 /** Page engine functions that only look. */
 const READS = new Set(['settle', 'read', 'present', 'lookForLogin']);
 
@@ -167,7 +183,7 @@ export async function callPage(tab, name, args = [], frame, retries = 5) {
   let started = false;
   try {
     await wake(tab).catch(() => {});
-    await inTime(awake(tab, chrome.scripting.executeScript({ target, files: ENGINE, injectImmediately: true })), ANSWER_MS);
+    await inTime(awake(tab, addEngine(tab, target)), ANSWER_MS);
     started = true;
     const running = chrome.scripting.executeScript({
       target,
