@@ -2,10 +2,12 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { WebSocket } from 'ws';
 import { field, startForm } from './harness.js';
 import { adpPage, adpScript, addressPage, codePage, livePage, ownButtonsPage, phonePage, samePage, verifyPage } from './practice/adp.js';
 
@@ -26,11 +28,26 @@ const seen = [];
 async function detachBrowser() {
   await form.browser.close();
   const chrome = spawn(chromium.executablePath(), [
-    '--headless=new', '--no-first-run', '--use-mock-keychain', `--user-data-dir=${join(dirname(form.formHome), 'profile')}`,
+    '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--use-mock-keychain', `--user-data-dir=${join(dirname(form.formHome), 'profile')}`,
     `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, 'about:blank',
   ], { env: form.env, stdio: 'ignore' });
   const gone = once(chrome, 'exit');
   form.browser = /** @type {any} */ ({ close: async () => { chrome.kill(); await gone; } });
+}
+
+/** Runs code in the extension's service worker, without attaching to any tab. @param {string} expression */
+async function inExtension(expression) {
+  const [port] = (await readFile(join(dirname(form.formHome), 'profile', 'DevToolsActivePort'), 'utf8')).split('\n');
+  const targets = /** @type {any[]} */ (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json());
+  const worker = targets.find(({ type, url: address }) => type === 'service_worker' && address.startsWith('chrome-extension://'));
+  assert.ok(worker, "Form's service worker is running");
+  const socket = new WebSocket(worker.webSocketDebuggerUrl);
+  await once(socket, 'open');
+  const answer = once(socket, 'message');
+  socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `{${expression}}` } }));
+  const { result } = JSON.parse(String((await answer)[0]));
+  socket.close();
+  assert.equal(result?.exceptionDetails, undefined);
 }
 
 /** Opens a page once the new browser has connected to Form. @param {string} address */
@@ -89,6 +106,20 @@ test('a page that draws itself in animation frames can be read and filled in a b
   const filled = await form.call('fill_form', { tab, answers: [{ field: first.id, value: 'Sam' }] });
   assert.equal(filled.results[0].status, 'filled');
   assert.equal(field(filled, 'First Name').value, 'Sam');
+});
+
+test('a page that loads before its tab is on the list still draws itself', async () => {
+  await open(`${url}/lone`); // Form's part of Chrome is running once this is back.
+  await inExtension(`globalThis.save = chrome.storage.session.set;
+    chrome.storage.session.set = async (items) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return save.call(chrome.storage.session, items);
+    }`);
+  try {
+    assert.deepEqual(labels(await open(`${url}/job`)), ['Apply', 'Share this job', 'Agree and proceed']);
+  } finally {
+    await inExtension('chrome.storage.session.set = globalThis.save');
+  }
 });
 
 test('frames in a background tab can be cancelled, and never come faster than in one in view', async () => {
