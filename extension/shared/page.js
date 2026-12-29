@@ -181,7 +181,10 @@ chrome.webNavigation.onErrorOccurred.addListener(mayHaveLeft);
  * @template T @param {number} tab @param {Asked[]} asked @param {Promise<T[]>} work @returns {Promise<T[]>}
  */
 function whileThere(tab, asked, work) {
-  const { frameId, documentId } = asked.find((frame) => frame.frameId === 0) ?? asked[0];
+  const first = asked.find((frame) => frame.frameId === 0) ?? asked[0];
+  // Chrome names no document at all if the page left at that very moment.
+  if (!first) return work;
+  const { frameId, documentId } = first;
   /** @type {(tab: number) => void} */
   let tell = () => {};
   const left = new Promise((resolve, reject) => {
