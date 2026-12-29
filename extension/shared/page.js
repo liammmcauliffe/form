@@ -3,7 +3,7 @@ import { isFormTab } from './tabs.js';
 
 /** Scripts that make up the page engine, in load order. */
 const ENGINE = [
-  'page/engine.js', 'page/dom.js', 'page/lists.js', 'page/finders.js', 'page/calendar.js', 'page/fields.js', 'page/fill.js',
+  'page/engine.js', 'page/dom.js', 'page/moving.js', 'page/lists.js', 'page/finders.js', 'page/calendar.js', 'page/fields.js', 'page/fill.js',
   'page/upload.js', 'page/buttons.js', 'page/login.js', 'page/checks.js', 'page/report.js',
 ];
 

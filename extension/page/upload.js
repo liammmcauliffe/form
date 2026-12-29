@@ -413,7 +413,8 @@
     const outcome = async (/** @type {number} */ limitMs) => {
       const deadline = Date.now() + limitMs;
       for (;;) {
-        await settle(400, 3000);
+        // The site's answer to a file can take a while, and a page that moves may be waiting for it.
+        await settle(400, 3000, false, true);
         const { shows, busy, error } = look();
         if (!busy && error) return { status: 'rejected', message: `The page said: ${error}` };
         if (!busy && (shows || (!sap && holds()))) return { status: 'attached', file: name, shows };
