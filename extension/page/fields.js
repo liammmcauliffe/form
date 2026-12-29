@@ -721,9 +721,9 @@
 
   const SHOWN_OPTIONS = 100;
   form.SHOWN_OPTIONS = SHOWN_OPTIONS;
-  /** Long lists are cut short, with the count alongside. `total` is for one that Form didn't read to its end. */
+  /** Long lists are cut short, with the full count alongside. `total` is that count for one that wasn't read to its end. */
   form.listed = (/** @type {string[] | undefined} */ options, /** @type {number} */ total = 0) =>
-    options && Math.max(options.length, total) > Math.min(options.length, SHOWN_OPTIONS)
+    options && options.length > SHOWN_OPTIONS
       ? { options: options.slice(0, SHOWN_OPTIONS), optionsTotal: Math.max(options.length, total) }
       : { options };
 

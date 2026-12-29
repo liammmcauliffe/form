@@ -433,9 +433,9 @@
     },
   });
 
-  /** @param {string[]} options @param {number} [total] */
-  const results = (options, total) =>
-    options.length ? listed(options, total) : { options, message: 'Nothing matched. Try a shorter search, or "Other" if the list may not have the answer.' };
+  /** @param {string[]} options */
+  const results = (options) =>
+    options.length ? listed(options) : { options, message: 'Nothing matched. Try a shorter search, or "Other" if the list may not have the answer.' };
 
   /** Options for a search, for the Bot to choose from. @param {string} id @param {string} query */
   form.search = async (id, query) => {
@@ -444,8 +444,7 @@
     if (!field) return undefined;
     if (field.kind === 'list') {
       const before = JSON.stringify(form.listValue(field));
-      const { options, total } = await form.searchList(field, query);
-      const found = results(options, total);
+      const found = results(await form.searchList(field, query));
       const left = [form.listValue(fieldOf(element) ?? field)].flat().filter(Boolean);
       if (!left.length || JSON.stringify(form.listValue(fieldOf(element) ?? field)) === before) return found;
       return { ...found, message: `The page chose "${left.join('", "')}" during the search, and Form couldn't undo it. Correct this field with fill_form before going on.` };

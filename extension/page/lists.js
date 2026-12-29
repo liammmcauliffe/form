@@ -7,10 +7,9 @@
   /**
    * What each list turned out to be, by field id. `searches` maps an option to the
    * search that found it, and `inside` maps an option to the groups it was seen in, each as
-   * the names to choose on the way there. `total` is how many options there are if `options`
-   * isn't all of them, `read` is how a searchable list was last read, and `isDeaf` is one
-   * that didn't answer a search.
-   * @type {Map<string, {options?: string[], multi: boolean, search: boolean, total?: number, read?: any, isDeaf?: boolean, searches: Map<string, string>, inside: Map<string, string[][]>}>}
+   * the names to choose on the way there. `total` is how many options there are when `options`
+   * doesn't have them all, and `isCut` says that Form stopped reading once it had enough to show.
+   * @type {Map<string, {options?: string[], total?: number, isCut?: boolean, multi: boolean, search: boolean, searches: Map<string, string>, inside: Map<string, string[][]>}>}
    */
   const learned = new Map();
   const about = (/** @type {any} */ field) => {
@@ -249,92 +248,116 @@
 
   const texts = (/** @type {{options: {text: string}[]} | undefined} */ list) => [...new Set((list?.options ?? []).map(({ text }) => text))];
 
-  const rowsOf = (/** @type {OpenList | undefined} */ list) => JSON.stringify((list?.options ?? []).map(({ text }) => text));
-  /** Whether a row is an answer by itself, and not a group with more inside. */
-  const isLeaf = (/** @type {Element} */ row) => {
-    const LEAF = 'input[type="radio"], input[type="checkbox"], [data-automation-id="promptLeafNode"]';
-    return row.matches(LEAF) || Boolean(row.querySelector(LEAF));
-  };
+  /** How long the page gets to draw the rows after a scroll, unless they're all there sooner. */
+  const DRAW_MS = 50;
+  /** The same for rows that aren't there yet though the page says so. Waiting DRAW_MS took about this long altogether. */
+  const LATE_MS = 80;
 
-  /** The part of an open list that scrolls. @param {() => OpenList | undefined} look */
-  const scroller = (look) =>
-    /** @type {any} */ (look()?.lists.flatMap((list) => [list, ...(list.parentElement ? [list.parentElement] : []), ...list.querySelectorAll('*')])
-      .find((node) => node.scrollHeight > node.clientHeight + 1 && node.clientHeight > 0 && /auto|scroll/.test(getComputedStyle(node).overflowY)));
-  const scrollTo = async (/** @type {any} */ node, /** @type {number} */ top) => {
-    node.scrollTop = top;
-    // Chrome sends no scroll events in a background tab.
-    node.dispatchEvent(new Event('scroll'));
-    await sleep(50);
+  /** How many rows there are in all, if the page says so and only has some of them. @param {OpenList | undefined} list */
+  const sizeOf = (list) => {
+    const sizes = new Set((list?.options ?? []).map(({ element }) => (Number(element.getAttribute('aria-posinset')) > 0 ? Number(element.getAttribute('aria-setsize')) : 0)));
+    const [size] = sizes;
+    return list && !list.loading && sizes.size === 1 && size > list.options.length ? size : 0;
   };
 
   /**
-   * Reads a searchable list. A long one only has the rows in view on the page, so this
-   * scrolls through it. With `wanted`, `found` has the rows that say that, and the list is
-   * left where the first can be pressed.
+   * Whether the page has drawn every row that's in view: they're numbered without a gap, fill the
+   * view, and none of them still has the words of a row seen somewhere else.
+   * @param {OpenList | undefined} list @param {any} node the part that scrolls @param {Map<string, string>} places where each option was seen
+   */
+  const isDrawn = (list, node, places) => {
+    const size = sizeOf(list);
+    if (!size) return false;
+    const { top, bottom } = node.getBoundingClientRect();
+    const options = /** @type {OpenList} */ (list).options.map(({ element, text }) => ({ text, place: element.getAttribute('aria-posinset'), box: element.getBoundingClientRect() }));
+    const last = options[options.length - 1];
+    return options[0].box.top <= top + 1 && (last.box.bottom >= bottom - 1 || Number(last.place) === size) &&
+      options.every(({ text, place, box }, index) => (places.get(text) ?? place) === place &&
+        (!index || (Number(place) === Number(options[index - 1].place) + 1 && Math.abs(box.top - options[index - 1].box.bottom) <= 1)));
+  };
+
+  /**
+   * Reads a searchable list to its end. A long one only has the rows in view on the page,
+   * so this scrolls through it. With `wanted`, `found` has the rows that say that, and the
+   * list is left where the first can be pressed.
    *
-   * With `enough`, it stops once it has more options than that. It never does while looking
-   * for an answer among groups, because a search doesn't find those.
-   * `cut` says that it stopped there, and `total` is how many options there are when it
-   * didn't reach the end, as far as the page says.
+   * With `enough`, it stops once it has more options than that, if the page says how many there
+   * are. `isCut` says that it did. `total` is the page's number, if some rows weren't seen, and
+   * `skipped` says whether that's because they weren't drawn in time.
    * @param {() => OpenList | undefined} look @param {string} [wanted] @param {number} [enough]
    */
   const readAll = async (look, wanted, enough = Infinity) => {
     /** @type {Map<string, {text: string, top: number}>} */
     const rows = new Map();
-    const seen = new Set();
-    const first = { rows: rowsOf(look()), height: scroller(look)?.scrollHeight };
-    let [size, flat, cut, isWhole] = [0, true, false, false];
+    /** @type {Map<string, string>} */
+    const places = new Map();
+    const numbers = new Set();
+    const scroller = () =>
+      /** @type {any} */ (look()?.lists.flatMap((list) => [list, ...(list.parentElement ? [list.parentElement] : []), ...list.querySelectorAll('*')])
+        .find((node) => node.scrollHeight > node.clientHeight + 1 && node.clientHeight > 0 && /auto|scroll/.test(getComputedStyle(node).overflowY)));
+    const scrollTo = (/** @type {any} */ node, /** @type {number} */ top) => {
+      node.scrollTop = top;
+      // Chrome sends no scroll events in a background tab.
+      node.dispatchEvent(new Event('scroll'));
+    };
     const start = Date.now();
+    let [steps, size, isCut] = [0, 0, false];
+    // Going faster asks the page for rows sooner. It still gets as long to bring them as if every step had taken LATE_MS.
+    const left = () => Math.max(LATE_MS, start + steps * LATE_MS - Date.now());
+    const hasGap = () => Math.max(0, ...numbers) > numbers.size;
     for (;;) {
-      const node = scroller(look);
+      const node = scroller();
       const edge = node ? node.getBoundingClientRect().top - node.scrollTop : 0;
-      for (const { element, text } of look()?.options ?? []) {
+      const list = look();
+      size = node ? sizeOf(list) : 0;
+      for (const { element, text } of list?.options ?? []) {
         const at = Math.round(element.getBoundingClientRect().top - edge);
-        const place = element.getAttribute('aria-posinset') ?? String(at);
+        const number = element.getAttribute('aria-posinset');
+        const place = number ?? String(at);
         if (NOTHING.test(text)) continue;
         rows.set(`${place} ${text}`, { text, top: node?.scrollTop ?? 0 });
-        seen.add(text);
-        size = Math.max(size, Number(element.getAttribute('aria-setsize')) || 0);
-        flat &&= isLeaf(element);
+        places.set(text, place);
+        if (size) numbers.add(Number(number));
       }
-      isWhole = !node;
-      cut = Boolean(node) && seen.size > enough && (wanted === undefined || flat);
-      if (!node || cut || Date.now() - start > 6000) break;
+      // One that can't be chosen isn't an option, but it isn't missing either.
+      if (size) for (const row of list?.lists.flatMap((part) => [...part.querySelectorAll('[role="option"][aria-disabled="true"][aria-posinset]')]) ?? []) numbers.add(Number(row.getAttribute('aria-posinset')));
+      isCut = size > 0 && places.size > enough && !hasGap();
+      if (!node || isCut || Date.now() - start > 6000) break;
       const before = node.scrollTop;
-      await scrollTo(node, before + Math.max(20, node.clientHeight * 0.8));
-      if (node.scrollTop <= before) {
-        isWhole = true;
-        break;
+      steps += 1;
+      scrollTo(node, before + Math.max(20, node.clientHeight * 0.8));
+      if (!size) await sleep(DRAW_MS);
+      else {
+        await sleep(0);
+        if (!isDrawn(look(), node, places)) await until(() => isDrawn(look(), node, places), left());
       }
+      if (node.scrollTop > before) continue;
+      // The page says there's more, so it may still be adding rows at the end.
+      const hasMore = () => node.scrollTop + node.clientHeight < node.scrollHeight - 1;
+      if (!size || numbers.size >= size || !(await until(hasMore, left()))) break;
     }
-    // The page can say that it has more, which it may not have loaded yet.
-    isWhole &&= size <= rows.size;
     const all = [...rows.values()];
     const { option, several } = wanted === undefined ? { option: undefined, several: false } : match(all, wanted);
-    const node = scroller(look);
-    const last = { rows: rowsOf(look()), top: node?.scrollTop ?? 0 };
-    if (node) await scrollTo(node, option?.top ?? 0);
-    const options = [...seen];
+    const node = scroller();
+    if (node) {
+      scrollTo(node, option?.top ?? 0);
+      await sleep(DRAW_MS);
+    }
     return {
-      options, option: option && match(look()?.options ?? [], option.text).option, several, cut, isWhole, first, last,
-      total: isWhole ? undefined : Math.max(size, options.length),
+      options: [...new Set(all.map(({ text }) => text))], option: option && match(look()?.options ?? [], option.text).option, several,
+      isCut, total: size > numbers.size ? size : undefined, skipped: hasGap(),
     };
   };
 
   /**
-   * Reads as much of a searchable list as the Bot is shown. One that's as long as last time,
-   * with the same rows where reading it began and ended, hasn't changed, so it isn't read again.
-   * @param {() => OpenList | undefined} look @param {Awaited<ReturnType<typeof readAll>>} [known] what was read last time
+   * Reads a searchable list to its end, to choose from. Form may only have looked at its start before.
+   * If this was the first time that the page was asked for some rows, and they came too late, reading
+   * it once more finds them.
+   * @param {any} field @param {() => OpenList | undefined} look @param {string} wanted
    */
-  const readStart = async (look, known) => {
-    const node = known && scroller(look);
-    if (node && node.scrollHeight === known.first.height && rowsOf(look()) === known.first.rows) {
-      await scrollTo(node, known.last.top);
-      const isSame = rowsOf(look()) === known.last.rows;
-      await scrollTo(node, 0);
-      if (isSame) return known;
-    }
-    return readAll(look, undefined, form.SHOWN_OPTIONS);
+  const readToChoose = async (field, look, wanted) => {
+    const found = await readAll(look, wanted);
+    return found.skipped && about(field).isCut ? readAll(look, wanted) : found;
   };
 
   /** Finds out what's in each dropdown that hasn't been opened yet. */
@@ -354,8 +377,10 @@
       const { list, look } = await open(field);
       info.multi = Boolean(list?.multi);
       info.search = canType(element) ? !list?.options.length : (list?.options.length ?? 0) >= 50 && Boolean(filterBox(field, list));
-      if (isPrompt(element)) info.read = await readStart(look, info.read);
-      Object.assign(info, isPrompt(element) ? { options: info.read.options, total: info.read.total } : { options: texts(list) });
+      // The Bot is only shown the start of a long list. Choosing from it reads all of it.
+      const read = isPrompt(element) ? await readAll(look, undefined, form.SHOWN_OPTIONS) : undefined;
+      info.options = read?.options ?? texts(list);
+      Object.assign(info, { total: read?.total, isCut: read?.isCut });
       if (list?.loading && !info.options?.length) Object.assign(info, { options: undefined, search: false });
       await close(field, original);
     }
@@ -428,18 +453,19 @@
     await sleep(80);
   };
 
-  const noMatch = (/** @type {string} */ wanted, /** @type {{several: boolean, offered: string[], total?: number}} */ { several, offered, total }) => ({
+  const noMatch = (/** @type {string} */ wanted, /** @type {{several: boolean, offered: string[]}} */ { several, offered }) => ({
     status: 'no_match',
     message: several
       ? `More than one option says "${wanted}". Ask the Applicant to choose on the page.`
       : offered.length
         ? `No option says "${wanted}". Choose one of the options exactly as written, or search for another.`
         : `Nothing was found for "${wanted}". Use search_options with a shorter search.`,
-    ...form.listed(offered, total),
+    ...form.listed(offered),
   });
 
   const has = (/** @type {any} */ field, /** @type {string} */ answer) => chips(field).some(({ text }) => same(text, answer));
   const chosenTexts = (/** @type {any} */ field) => chips(field).map(({ text }) => text);
+  const rowsOf = (/** @type {OpenList | undefined} */ list) => JSON.stringify((list?.options ?? []).map(({ text }) => text));
 
   /**
    * Waits for a searchable list to answer a search or a press. It either chooses something
@@ -447,19 +473,17 @@
    * stay, so those are never taken for the answer.
    * @param {any} field @param {() => OpenList | undefined} look @param {() => void} act
    * @param {string} [query] a search whose results can be the options already there
-   * @param {{limitMs?: number, saw?: (options: OpenList['options']) => void}} [more] how long to wait, and who to show the options to meanwhile
    * @returns {Promise<'chosen' | 'changed' | 'same'>}
    */
-  const react = async (field, look, act, query, { limitMs = 8000, saw } = {}) => {
+  const react = async (field, look, act, query) => {
     const old = { rows: rowsOf(look()), chosen: JSON.stringify(chosenTexts(field)) };
     act();
     const start = Date.now();
     let [last, since] = ['', start];
     for (;;) {
       await sleep(60);
-      const list = look();
-      saw?.(list?.options ?? []);
       if (JSON.stringify(chosenTexts(field)) !== old.chosen) return 'chosen';
+      const list = look();
       const now = Date.now();
       const rows = rowsOf(list);
       if (rows !== last) [last, since] = [rows, now];
@@ -471,7 +495,7 @@
         if (options.length && rows !== old.rows && quiet >= 300) return 'changed';
         if (query && options.length && quiet >= 900 && options.every(({ text }) => text.toLowerCase().includes(query.toLowerCase()))) return 'changed';
       }
-      if (now - start >= limitMs) return 'same';
+      if (now - start >= 8000) return 'same';
     }
   };
 
@@ -480,11 +504,11 @@
     // The row's own parts may be what listens, so press the innermost, as a mouse would.
     react(field, look, () => press(element.querySelector('[data-automation-id="promptOption"]') ?? element));
 
-  const searchFor = (/** @type {any} */ field, /** @type {() => OpenList | undefined} */ look, /** @type {string} */ query, /** @type {Parameters<typeof react>[4]} */ more = {}) =>
+  const searchFor = (/** @type {any} */ field, /** @type {() => OpenList | undefined} */ look, /** @type {string} */ query) =>
     react(field, look, () => {
       type(field.element, query);
       key(field.element, 'Enter');
-    }, query, more);
+    }, query);
 
   /** Notes which group some options are in. @param {any} field @param {string[]} options @param {string[]} path */
   const remember = (field, options, path) => {
@@ -511,59 +535,16 @@
   };
 
   /**
-   * Finds an answer in a long list by searching, if that proves it's the only one that says
-   * this. Options with the same words are found by the same search, so its results have all
-   * of them. The search is typed in the other case: finding the answer then shows that a
-   * difference in case hides nothing.
-   * @param {any} field @param {() => OpenList | undefined} look @param {string} wanted
-   * @returns {Promise<Partial<Awaited<ReturnType<typeof readAll>>> & {several: boolean} | undefined>} nothing if it proves nothing. Without an option, the page has chosen it
-   */
-  const searchProof = async (field, look, wanted) => {
-    const before = chosenTexts(field);
-    const text = about(field).searches.get(wanted.toLowerCase()) ?? wanted;
-    const query = text === text.toLowerCase() ? text.toUpperCase() : text.toLowerCase();
-    const says = (/** @type {string} */ option) => clean(option).toLowerCase() === clean(wanted).toLowerCase();
-    const isProof = (/** @type {string} */ option) => says(option) && (query.toLowerCase() === query.toUpperCase() || !option.includes(query));
-    let several = false;
-    const result = await searchFor(field, look, query, { limitMs: 4000, saw: (options) => { several ||= options.filter((option) => says(option.text)).length > 1; } });
-    if (several) return { several };
-    if (result === 'chosen') {
-      const added = chosenTexts(field).filter((answer) => !before.includes(answer));
-      if (added.length === 1 && isProof(added[0])) return { several };
-    } else if (result === 'changed') {
-      const found = await readAll(look, wanted);
-      if (found.several && found.options.some(says)) return found;
-      if (found.option && found.isWhole && isProof(found.option.text)) return found;
-    } else about(field).isDeaf = true;
-    await removeOthers(field, before);
-    return undefined;
-  };
-
-  /**
    * Finds an answer in a searchable list and chooses it, leaving the list open.
    * @param {any} field @param {string} wanted
-   * @returns {Promise<{several: boolean, offered: string[], total?: number, inside?: string[]}>} what there was to choose from
+   * @returns {Promise<{several: boolean, offered: string[], inside?: string[]}>} what there was to choose from
    */
   const choosePrompt = async (field, wanted) => {
-    let { look } = await open(field);
-    const paths = about(field).inside.get(wanted.toLowerCase()) ?? [];
-    const canSearch = canType(field.element) && !about(field).isDeaf && !paths.length;
-    let top = await readAll(look, wanted, canSearch ? form.SHOWN_OPTIONS : undefined);
-    if (top.cut && !top.several) {
-      const start = top;
-      const proof = await searchProof(field, look, wanted);
-      if (proof) {
-        const outcome = { several: proof.several, offered: [...new Set([...(proof.options ?? []), ...start.options])], total: start.total };
-        return proof.option && !proof.several ? { ...outcome, ...(await choose(field, look, proof.option, [])) } : outcome;
-      }
-      // Read all of it, once it shows everything again and not what the search found.
-      await close(field, '');
-      ({ look } = await open(field));
-      if (!(await until(() => rowsOf(look()) === start.first.rows, 2000))) return { several: false, offered: start.options, total: start.total };
-      top = await readAll(look, wanted);
-    }
-    const outcome = { several: top.several, offered: top.options, total: top.total };
+    const { look } = await open(field);
+    const top = await readToChoose(field, look, wanted);
+    const outcome = { several: top.several, offered: top.options };
     if (top.several) return outcome;
+    const paths = about(field).inside.get(wanted.toLowerCase()) ?? [];
     const elsewhere = paths.filter(([first]) => !same(first, wanted));
     if (elsewhere.length + (top.option ? 1 : 0) > 1) return { ...outcome, several: true };
     if (top.option) return { ...outcome, ...(await choose(field, look, top.option, [])) };
@@ -639,13 +620,12 @@
     const before = chosenTexts(field);
     for (const answer of wanted) {
       if (has(field, answer)) continue;
-      const { several, offered, total, inside } = await choosePrompt(field, answer);
+      const { several, offered, inside } = await choosePrompt(field, answer);
       await close(field, '');
-      // The page can choose one of several by itself, and that might be the wrong one.
-      if (!several && has(field, answer)) continue;
+      if (has(field, answer)) continue;
       await settle(field, before, 1500);
       if (inside?.length) return { status: 'no_match', message: `"${answer}" is a group. Choose one of the options inside it, exactly as written.`, ...form.listed(inside) };
-      return noMatch(answer, { several, offered, total });
+      return noMatch(answer, { several, offered });
     }
     await removeOthers(field, wanted);
     await close(field, '');
@@ -655,51 +635,38 @@
   /**
    * What a searchable list offers: what's in a group, the results of a search, or the first
    * options again if nothing was found.
-   * @param {any} field @param {string} query @returns {Promise<{options: string[], total?: number}>}
+   * @param {any} field @param {string} query @returns {Promise<string[]>}
    */
   const searchPrompt = async (field, query) => {
     const before = chosenTexts(field);
-    let { look } = await open(field);
-    let top = await readAll(look, query, canType(field.element) ? form.SHOWN_OPTIONS : undefined);
+    const { look } = await open(field);
+    const top = await readToChoose(field, look, query);
+    let options = top.options;
     // A search that has said nothing yet can still answer later than one that has.
     let quietMs = 0;
-    /** @type {{options: string[], total?: number} | undefined} */
-    let found;
-    const bySearch = async () => {
-      const result = await searchFor(field, look, query);
-      quietMs = result === 'same' ? 3000 : 1500;
-      const results = result === 'changed' ? await readAll(look, undefined, form.SHOWN_OPTIONS)
-        : { options: result === 'chosen' ? chosenTexts(field).filter((text) => !before.includes(text))
-          // Choosing the answer that's already there changes nothing.
-          : before.filter((text) => text.toLowerCase().includes(query.toLowerCase())) };
-      for (const option of results.options) about(field).searches.set(option.toLowerCase(), query);
-      if (results.options.length) found = results;
-    };
-    const hasSearched = Boolean(query && top.cut && !top.option);
-    if (hasSearched) {
-      await bySearch();
-      if (!found) {
-        // The search may not know an option that's further down.
-        const start = top;
-        await close(field, '');
-        ({ look } = await open(field));
-        top = await readAll(look, query);
-        if (!top.option) top = start;
-      }
-    }
-    if (!found && top.option) {
+    if (top.option) {
       // Only an option with nothing inside has a button of its own, or this name.
-      found = { options: [top.option.text] };
-      const result = isLeaf(top.option.element) ? undefined : await pressRow(field, look, top.option);
+      const single = top.option.element.querySelector('input[type="radio"], input[type="checkbox"], [data-automation-id="promptLeafNode"]');
+      options = [top.option.text];
+      const result = single ? undefined : await pressRow(field, look, top.option);
       if (result) quietMs = result === 'same' ? 3000 : 500;
       if (result === 'changed') {
-        found = await readAll(look);
-        remember(field, found.options, [top.option.text]);
+        options = (await readAll(look)).options;
+        remember(field, options, [top.option.text]);
       }
-    } else if (!found && query && !hasSearched) await bySearch();
+    } else if (query) {
+      const result = await searchFor(field, look, query);
+      quietMs = result === 'same' ? 3000 : 1500;
+      const found = result === 'changed' ? (await readAll(look)).options
+        : result === 'chosen' ? chosenTexts(field).filter((text) => !before.includes(text))
+        // Choosing the answer that's already there changes nothing.
+        : before.filter((text) => text.toLowerCase().includes(query.toLowerCase()));
+      for (const option of found) about(field).searches.set(option.toLowerCase(), query);
+      if (found.length) options = found;
+    }
     await close(field, '');
     await settle(field, before, quietMs);
-    return found ?? top;
+    return options;
   };
 
   /** @param {any} field @param {string[]} wanted */
@@ -763,7 +730,7 @@
     return { status: 'filled' };
   };
 
-  /** What a list offers for a search. @param {any} field @param {string} query @returns {Promise<{options: string[], total?: number}>} */
+  /** What a list offers for a search. @param {any} field @param {string} query */
   form.searchList = async (field, query) => {
     const { element } = field;
     if (isPrompt(element)) return searchPrompt(field, query);
@@ -778,7 +745,7 @@
       options = texts(await loadMore(look, () => false)).filter((option) => option.toLowerCase().includes(query.toLowerCase()));
     }
     await close(field, original);
-    return { options };
+    return options;
   };
 
   Object.assign(form, { same, match });
