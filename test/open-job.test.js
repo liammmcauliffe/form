@@ -1,3 +1,4 @@
+import { saveHandoff, finishHandoff, answerHandoff } from '../src/store/handoffs.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -104,6 +105,38 @@ test('a reused tab number cannot log or close another job', async (t) => {
   assert.equal(reply.logged, undefined);
   assert.ok(!calls.includes('tabs.close'));
   assert.equal((await call('list_applications')).jobs[0].outcome, 'started');
+});
+
+test('replies surface answers and finish only confirmed CAPTCHA Handoffs', async (t) => {
+  const replies = {
+    'application.open': page,
+    'handoff.set_aside': { id: '', tab: 1, jobUrl: job.url },
+    'handoff.states': {},
+    'handoff.refresh': {},
+    'application.submit': { status: 'rejected', form: { ...page, tab: 2, jobUrl: job.url + '2' } },
+    'tabs.close': { results: [{ status: 'closed' }] },
+  };
+  const { call, calls } = practice(t, replies);
+  await call('open_application', job);
+  const request = { ...job, tab: 1, session: 'practice', reason: 'captcha', note: 'Check', sendWhenSolved: true };
+  const { id } = saveHandoff(request);
+  replies['handoff.set_aside'].id = id;
+  const other = saveHandoff({ ...request, tab: 3, reason: 'agreement', question: 'Sign?' });
+  answerHandoff(other.id, 'Yes');
+  replies['handoff.states'] = { [id]: { tab_open: true }, [other.id]: { tab_open: true } };
+  const waiting = await call('set_aside', request);
+  assert.equal(waiting.logged, 'waiting on applicant');
+  assert.ok(waiting.handoffs.some((/** @type {any} */ h) => h.id === other.id && h.can_sign));
+  replies['application.open'] = replies['application.submit'].form;
+  await call('open_application', { ...job, url: job.url + '2', employer: 'Second' });
+  finishHandoff(id, { status: 'unclear' });
+  const pending = await call('submit_application', { tab: 2 });
+  assert.ok(pending.handoffs.some((/** @type {any} */ h) => h.result?.status === 'unclear' && !h.finished));
+  assert.ok(!calls.includes('tabs.close'));
+  finishHandoff(id, { status: 'submitted', evidence: 'Received' });
+  const sent = await call('submit_application', { tab: 2 });
+  assert.ok(sent.handoffs.some((/** @type {any} */ h) => h.id === id && h.finished && h.result.closed));
+  assert.deepEqual((await call('list_handoffs')).handoffs.map((/** @type {any} */ h) => h.id), [other.id]);
 });
 
 test('a job opened with goOn waits for review when Auto-submit is off', async (t) => {
