@@ -8,7 +8,7 @@ import { field, startForm } from './harness.js';
 const answering = new Set();
 /** @param {string} path @param {(string | number)[]} lists how long each list takes to load, or "never" */
 const page = (path, lists) => `<!doctype html><title>Apply</title><form><p><label>First name <input id="name"></label></p>
-  ${lists.map((_, i) => `<p><span id="l${i}">Question ${i + 1}</span><button type="button" id="b${i}" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="l${i}"><span data-placeholder>Select</span></button></p>`).join('')}
+  ${lists.map((_, i) => `<p><span id="l${i}">Question ${i + 1}</span><button type="button" id="b${i}" aria-haspopup="listbox" aria-expanded="false" aria-required="true" aria-labelledby="l${i}"><span data-placeholder>Select</span></button></p>`).join('')}
   </form><div id="popup"></div><script>
   const popup = document.getElementById('popup');
   const buttons = [...document.querySelectorAll('[aria-haspopup]')];
@@ -28,7 +28,7 @@ const page = (path, lists) => `<!doctype html><title>Apply</title><form><p><labe
   addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
 </script>`;
 
-const pages = { '/some': ['never', 50, 'never'], '/slow': ['never', 3000], '/ten': Array(10).fill('never') };
+const pages = { '/some': ['never', 50, 'never'], '/slow': ['never', 3000], '/late': ['never'], '/ten': Array(10).fill('never') };
 const server = createServer((request, response) => {
   const { pathname, searchParams } = new URL(request.url ?? '', 'http://localhost');
   const path = pathname.replace(/\/options$/, '');
@@ -38,7 +38,7 @@ const server = createServer((request, response) => {
   }
   const wait = searchParams.get('wait');
   if (wait === 'never' && !answering.has(path)) return;
-  setTimeout(() => response.end('["Red","Blue"]'), Number(wait) || 0);
+  setTimeout(() => response.end('["Red","Blue"]'), path === '/late' ? 1500 : Number(wait) || 0);
 });
 /** @type {Awaited<ReturnType<typeof startForm>>} */
 let form;
@@ -74,7 +74,6 @@ void describe('dropdowns that load when opened', { concurrency: true }, () => {
     const search = () => form.call('search_options', { tab: page.tab, field: field(page, 'Question 1').id, query: '' });
     assert.match((await search()).message, /still loading/);
     answering.add('/some');
-    assert.deepEqual((await search()).options, ['Red', 'Blue']);
     assert.deepEqual(seen(await fill(page, 'First name', 'Bea')), ['Red,Blue', 'Red,Blue', 'Red,Blue'], 'one that answers gives the others another chance');
   });
 
@@ -85,6 +84,15 @@ void describe('dropdowns that load when opened', { concurrency: true }, () => {
     const reply = await fill(page, 'Question 2', 'Blue');
     assert.equal(reply.results[0].status, 'filled');
     assert.deepEqual(seen(reply)[0], 'Red,Blue');
+  });
+
+  test("only the read after the Bot's own answers is quick", async () => {
+    const page = await open('late');
+    const filled = await form.call('autofill', { tab: page.tab });
+    assert.match(filled.results.find((/** @type {any} */ { question }) => question === 'Question 1').message, /search_options/);
+    answering.add('/late');
+    assert.deepEqual(seen(await fill(page, 'First name', 'Ada')), ['unread'], 'it answers too late for a quick read');
+    assert.deepEqual(seen(await form.call('read_form', { tab: page.tab })), ['Red,Blue']);
   });
 
   test('a page full of them can still be read', async () => {

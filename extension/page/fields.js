@@ -759,14 +759,13 @@
         ...(value === true && initialChecks.get(field.element) && { initiallyChecked: true }),
         ...form.listed(form.optionsOf(field), field.kind === 'list' ? form.listInfo(field).total : undefined),
         ...(field.kind === 'list' && !value?.length && form.listInfo(field).unread && { optionsUnread: true }), description, error,
-
       };
     });
   };
 
-  form.sections.fields = async () => {
+  form.sections.fields = async (/** @type {boolean | undefined} */ isQuick) => {
     // Looking inside a dropdown can make the page redraw, so finish that before describing anything.
-    await form.lookInside(scan());
+    await form.lookInside(scan(), isQuick);
     await form.lookInFinders(scan());
     return form.questions();
   };

@@ -58,13 +58,13 @@ async function checkFields(tab, answers) {
   return held;
 }
 
-/** What's on the page right now. @param {number} tab */
-async function snapshot(tab) {
-  let frames = await callPage(tab, 'read');
+/** What's on the page right now. @param {number} tab @param {boolean} [isQuick] whether not to wait again for dropdowns that stayed silent */
+async function snapshot(tab, isQuick = false) {
+  let frames = await callPage(tab, 'read', [isQuick]);
   if (!frames.some(({ frame }) => frame === 0)) {
     // The page moved on while Form was reading it, as a bot check does when it passes by itself.
     await settle(tab);
-    frames = await callPage(tab, 'read');
+    frames = await callPage(tab, 'read', [isQuick]);
   }
   const { url, title } = await requireTab(tab);
   /** @type {Record<string, any[]>} */
@@ -192,7 +192,8 @@ export const applicationCommands = {
     return page.loading || lacksApply(page) || isNew && offersNothing(page) ? readNewForm(tab) : page;
   }),
 
-  'form.fill': ({ tab, answers }) =>
+  /** `isQuick` is for the Bot's own answers, which it often sends a few at a time. Every other read waits for silent dropdowns again. */
+  'form.fill': ({ tab, answers, isQuick = false }) =>
     inTab(tab, async () => {
       await requireTab(tab);
       const before = await fieldIds(tab);
@@ -205,7 +206,7 @@ export const applicationCommands = {
       await settle(tab);
       const held = await checkFields(tab, filled.filter((answer) => answer.filled.status === 'filled'));
       const results = filled.map((answer) => ({ field: answer.field, ...(answer.filled.status === 'filled' ? held.get(answer) ?? GONE : answer.filled) }));
-      const form = await snapshot(tab);
+      const form = await snapshot(tab, isQuick);
       const appeared = form.fields.filter((/** @type {any} */ { id }) => !before.has(id)).map((/** @type {any} */ { id }) => id);
       return { results, ...(appeared.length ? { appeared } : {}), form };
     }),
