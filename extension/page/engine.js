@@ -4,7 +4,8 @@
  *
  * - `sections` add lists to what read() returns. Every item needs an `id` from idOf().
  * - `fillers` each handle some kinds of field. The first whose `matches` finds something wins,
- *   and `fill` is given what it found, so it needn't go over the page again.
+ *   and `fill` is given what it found, so it needn't go over the page again. An optional `find`
+ *   gets the same thing from an id, and may know it without going over the page at all.
  *   An optional `check` says what the page holds once everything has settled.
  * - `finders` go over the page again and call idOf() on what they find, so ids
  *   keep working after the page replaces an element.
@@ -194,7 +195,7 @@
   /** @type {Record<string, () => object[] | Promise<object[]>>} */
   const sections = {};
   /** @typedef {{status: string, message?: string, options?: string[], optionsTotal?: number}} Outcome */
-  /** @type {{matches: (element: Element) => any, fill: (element: any, value: any, matched: any) => Promise<Outcome>, check?: (element: any, value: any, filled: Outcome) => Outcome}[]} */
+  /** @type {{matches: (element: Element) => any, find?: (id: string) => any, fill: (element: any, value: any, matched: any) => Promise<Outcome>, check?: (element: any, value: any, filled: Outcome) => Outcome}[]} */
   const fillers = [];
 
   const read = async () => {
@@ -214,6 +215,10 @@
 
   const fill = async (/** @type {string} */ id, /** @type {any} */ value) => {
     const { element, filler, matched } = looking(() => {
+      for (const filler of fillers) {
+        const matched = filler.find?.(id);
+        if (matched) return { element: matched.element, filler, matched };
+      }
       refresh();
       const element = elementOf(id);
       for (const filler of element ? fillers : []) {
