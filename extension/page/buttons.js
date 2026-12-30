@@ -731,6 +731,52 @@
       node instanceof HTMLElement && visible(node) && /^saving( (your )?(draft|application|progress|changes|answers))?[.…]*$/i.test(clean(node.innerText)));
   };
 
+  // A late draft can clear the previous step after Next has removed its controls.
+  // Keep neither the answers nor a strong reference to the old form.
+  /** @typedef {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement} Control */
+  /** @type {Map<string, {label: string, controls: WeakRef<Control>[]}>} */
+  const previous = new Map();
+  /** @param {Control} control */
+  const answered = (control) => control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(control.type)
+    ? control.checked : control.value !== '';
+
+  /** @param {string[]} filled @param {boolean} next */
+  function checkAnswers(filled, next) {
+    const noted = new Set(filled);
+    const questions = form.questions();
+    const emptied = questions.filter((/** @type {any} */ item) => noted.has(item.id) && isBlankAnswer(item));
+    if (emptied.length) return emptied.map((/** @type {any} */ item) => item.label);
+
+    if (!next && !previous.size) return;
+
+    // A replacement on the current step takes precedence over an old, detached box.
+    const current = new Set(questions.map((/** @type {any} */ item) => item.id));
+    for (const id of current) previous.delete(id);
+    const earlier = [];
+    for (const [id, { label, controls }] of previous) {
+      if (!noted.has(id)) previous.delete(id);
+      else if (controls.some((ref) => {
+        const node = ref.deref();
+        return node && !node.isConnected && !answered(node);
+      })) earlier.push(label);
+    }
+    if (earlier.length) return { earlier };
+
+    if (next) {
+      // Share the scan that questions() just used, including its exclusions for login fields.
+      for (const { id, label, controls } of form.scan()) {
+        if (!noted.has(id) || !current.has(id)) continue;
+        const held = [];
+        for (const node of controls) {
+          if ((node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement) && answered(node)) {
+            held.push(new WeakRef(node));
+          }
+        }
+        if (held.length) previous.set(id, { label, controls: held });
+      }
+    }
+  }
+
   /**
    * Presses a button, as long as it's still what the command read.
    * @param {string} id @param {{label: string, kind: string, maySend: boolean, accepted?: string, filled?: string[]}} expected
@@ -748,9 +794,8 @@
     // The worker may have waited for storage since it last looked. Don't yield between this check and the first pointer event.
     if (filled?.length) {
       if (savingDraft(element)) return 'saving';
-      const noted = new Set(filled);
-      const emptied = form.questions().filter((/** @type {any} */ item) => noted.has(item.id) && isBlankAnswer(item));
-      if (emptied.length) return emptied.map((/** @type {any} */ item) => item.label);
+      const problem = form.looking(() => checkAnswers(filled, kind === 'next'));
+      if (problem) return problem;
     }
     pressed = element;
     refusal = { isCertain: false };

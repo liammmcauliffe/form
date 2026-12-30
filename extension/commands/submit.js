@@ -46,7 +46,7 @@ const noticeNeeded = (button, tool) =>
 /** An earlier Yes covers only the words it was given for. @param {boolean | string} accepted @param {any} button */
 const accepts = (accepted, button) => accepted === true || (typeof accepted === 'string' && accepted === button.description);
 
-/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean | string} [noticeAccepted] @param {string[]} [filled] @returns {Promise<'pressed' | 'changed' | 'disabled' | 'saving' | string[]>} */
+/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean | string} [noticeAccepted] @param {string[]} [filled] @returns {Promise<'pressed' | 'changed' | 'disabled' | 'saving' | string[] | {earlier: string[]}>} */
 async function press(tab, button, maySend, noticeAccepted = false, filled = []) {
   const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
   const prefix = frame + '-';
@@ -57,7 +57,15 @@ async function press(tab, button, maySend, noticeAccepted = false, filled = []) 
   return answers?.[0]?.result ?? 'pressed';
 }
 
-const SAVING = "Form didn't press the button. The site is still saving answers. Wait for it to finish, then try again.";
+/** @param {string | string[] | {earlier: string[]}} outcome */
+function heldMessage(outcome) {
+  if (outcome === 'saving') return "Form didn't press the button. The site is still saving answers. Wait for it to finish, then try again.";
+  if (Array.isArray(outcome)) return warning(outcome);
+  if (typeof outcome === 'object') {
+    const labels = outcome.earlier.map((label) => `"${label.slice(0, 200)}"`).join('; ');
+    return `The site cleared earlier fields after Next: ${labels}. Nothing was sent. Use the site's Back or Edit button to check and refill them. If you can't return, leave the tab for the Applicant.`;
+  }
+}
 
 const shape = (/** @type {any[]} */ frames) =>
   JSON.stringify(frames.map(({ frame, loadedAt, address, questions, errors, headings, menu, isApplication }) => [frame, loadedAt, address, questions, errors, headings, menu, isApplication]));
@@ -130,7 +138,8 @@ async function pressButton(tab, id, noticeAccepted) {
   const isVerifying = verifiesCode(button);
   const pressedIn = /** @type {number} */ (splitId(button.id)?.frame);
   const outcome = await press(tab, button, movesOn || (button.kind === 'other' && !button.calendar), noticeAccepted, checked);
-  if (outcome === 'saving' || Array.isArray(outcome)) return { status: 'rejected', message: outcome === 'saving' ? SAVING : warning(outcome), form: await readForm(tab) };
+  const message = heldMessage(outcome);
+  if (message) return { status: 'rejected', message, form: await readForm(tab) };
   if (outcome !== 'pressed') return { status: 'not_found', message: 'The page changed before Form could press that. Try again.', form: await readForm(tab) };
   const changed = await waitForChange(tab, before, oldTab, isVerifying ? VERIFY_MS : movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS, pressedIn);
 
@@ -403,7 +412,8 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   const outcome = await press(tab, button, true, noticeAccepted, filled);
   if (outcome !== 'pressed') {
     await updateRecord(tab, { sent: record.sent, pressedAt: record.pressedAt, refusals: record.refusals, step: record.step, codeSent: record.codeSent });
-    if (outcome === 'saving' || Array.isArray(outcome)) return { status: 'rejected', message: outcome === 'saving' ? SAVING : warning(outcome), form: await readForm(tab) };
+    const message = heldMessage(outcome);
+    if (message) return { status: 'rejected', message, form: await readForm(tab) };
     if (outcome === 'disabled') return turnedOff;
     throw changed;
   }
