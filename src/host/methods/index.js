@@ -9,6 +9,7 @@
  * @typedef {Record<string, (params: any, context: HostContext) => any>} HostMethods
  */
 
+import { maySendCode } from '../code-requests.js';
 import { emailMethods } from './email.js';
 import { handoffMethods } from './handoffs.js';
 import { liveMethods } from './live.js';
@@ -32,4 +33,6 @@ export const hostMethods = {
   ...memoryMethods,
   ...reportMethods,
   ...submitMethods,
+  'application.submit': maySendCode(submitMethods['application.submit']),
+  'login.signIn': maySendCode(loginMethods['login.signIn']),
 };

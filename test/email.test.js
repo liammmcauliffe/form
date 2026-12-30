@@ -38,6 +38,8 @@ before(async () => {
       // A site that takes the application, says nothing and goes back to its jobs.
       if (pathname.startsWith('/search')) return response.end('<title>Jobs</title><h1>Open jobs</h1><a href="/acme/jobs/1">Designer</a>');
       if (pathname.startsWith('/silent')) return response.end(`<title>Designer</title><form onsubmit="event.preventDefault(); location.href = '/search'"><label>Name <input value="Ada"></label><button>Submit application</button></form>`);
+      if (pathname.startsWith('/delayed')) return response.end(`<title>Designer</title><form onsubmit="event.preventDefault(); document.getElementById('box').hidden = false">
+        <label>Name <input value="Ada"></label><label hidden id="box">Enter the security code we emailed you <input name="code"></label><button>Submit application</button></form>`);
       if (pathname.startsWith('/refusing')) return response.end('<title>Verify</title><h1>Check your email</h1><form onsubmit="event.preventDefault(); said.textContent = `That code is incorrect.`"><label>Verification code <input name="code"></label><p id=said role=alert></p><button>Verify</button></form>');
       if (pathname.startsWith('/failing')) return response.end('<title>Verify</title><h1>Check your email</h1><form onsubmit="event.preventDefault(); said.textContent = `Unexpected system error has occurred. Please try again.`"><label>Verification code <input name="code"></label><p id=said role=alert></p><button>Verify</button><button type=button onclick="said.textContent = ``; this.form.code.value = ``">Resend Code</button></form>');
       return response.end('<title>Designer at Acme</title><form><label>Security code <input name="code"></label></form>');
@@ -320,7 +322,7 @@ test('reading receipts stops once a code is found or the tab is closed', async (
     const before = opened.length;
     assert.equal((await check(tab)).status, 'nothing_yet');
     if (job === 9) {
-      inbox.unshift(entry({ id: 'b3', from: service, subject: 'Your security code is 482913', minutes: 0 }));
+      inbox.unshift(entry({ id: 'b3d', from: service, subject: 'Your security code is 482913', minutes: 0 }));
       assert.equal((await check(tab)).code, '482913');
     } else await form.call('close_tabs', { tabs: [tab] });
     await quiet();
@@ -411,4 +413,17 @@ test('codes, senders and links are recognised', () => {
   assert.deepEqual([message.id, message.from, message.subject], ['f0', 'a@b.com', "Tom & Jo's"]);
   assert.equal(messagesFor([message], 'https://b.com').length, 1);
   assert.equal(realLink('https://acme.com/verify'), 'https://acme.com/verify');
+});
+
+test('while a new code is in flight, the last job’s unread code stays private', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/delayed/jobs/1' });
+  const from = 'no-reply@us.greenhouse-mail.io';
+  inbox = [entry({ id: 'de1', from, subject: 'Your security code is 391254' })];
+  assert.equal((await form.call('submit_application', { tab })).status, 'code_needed');
+  const early = await form.call('check_email', { tab });
+  assert.equal(early.status, 'nothing_yet');
+  assert.doesNotMatch(JSON.stringify(early), /391254|greenhouse/);
+  inbox.push(entry({ id: 'de2', from, subject: 'Your security code is 826145', minutes: 0 }));
+  assert.equal((await form.call('submit_application', { tab })).status, 'code_needed');
+  assert.equal((await form.call('check_email', { tab })).code, '826145');
 });

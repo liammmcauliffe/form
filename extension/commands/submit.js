@@ -420,5 +420,10 @@ export const submitCommands = {
   }),
 
   // The Bot can't reach this. The host sends it, after reading Auto-submit itself.
-  'internal.submit': ({ tab, maySubmit, notSent, noticeAccepted }) => inTab(tab, () => submit(tab, maySubmit === true, notSent === true, noticeAccepted)),
+  'internal.submit': ({ tab, maySubmit, notSent, noticeAccepted }) => inTab(tab, async () => {
+    const answer = await submit(tab, maySubmit === true, notSent === true, noticeAccepted);
+    // The code box may have appeared long after an earlier press.
+    if (answer.status === 'code_needed') return { ...answer, codeRequestedAt: (await recordOf(tab)).pressedAt ?? null };
+    return answer;
+  }),
 };

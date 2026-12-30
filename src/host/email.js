@@ -47,6 +47,18 @@ export function siteOf(host) {
   return parts.slice(isPaired ? -3 : -2).join('.');
 }
 
+const workday = ['myworkday.com', 'myworkdayjobs.com', 'myworkdaysite.com', 'workday.com'];
+const providers = [workday, ['greenhouse.io', 'greenhouse-mail.io'], ['workable.com', 'workablemail.com'],
+  ['successfactors.com', 'successfactors.eu', 'sapsf.com', 'sapsf.eu'], ['ultipro.com', 'ukg.com']];
+
+/** Sites that can send indistinguishable codes share one turn. @param {string} page */
+export function mailService(page) {
+  const { hostname, pathname } = new URL(page);
+  const site = siteOf(hostname);
+  if (/\/CandidateExperience\/|\/sites\/[^/]+\/job\/[^/]+\/apply/i.test(pathname)) return 'oraclecloud.com';
+  return providers.find(group => group.includes(site))?.[0] ?? site;
+}
+
 /**
  * Whether a message could come from the site a job is on. A job on an applications service can
  * also get mail from the employer named in its address, such as "/acme/jobs/1" and acme.com.
@@ -58,7 +70,6 @@ export function isFromSite({ from }, page) {
   const sender = siteOf(from.split('@').at(-1) ?? '');
   const site = siteOf(hostname);
   // A recent message from another tenant is not evidence for this application.
-  const workday = ['myworkday.com', 'myworkdayjobs.com', 'myworkdaysite.com', 'workday.com'];
   // Shared Workday shards put the employer in /recruiting/<tenant>/<site>/...
   const tenant = site === 'myworkdaysite.com' && /^wd\d+\./.test(hostname)
     ? /^\/recruiting\/([^/]+)\//i.exec(pathname)?.[1].toLowerCase()
@@ -70,8 +81,6 @@ export function isFromSite({ from }, page) {
   }
   if (sender === site) return true;
   if (SERVICES.includes(sender)) {
-    const providers = [workday, ['greenhouse.io', 'greenhouse-mail.io'], ['workable.com', 'workablemail.com'],
-      ['successfactors.com', 'successfactors.eu', 'sapsf.com', 'sapsf.eu'], ['ultipro.com', 'ukg.com']];
     if (providers.some((group) => group.includes(sender) && group.includes(site))) return true;
     if (/\/CandidateExperience\/|\/sites\/[^/]+\/job\/[^/]+\/apply/i.test(pathname)) return sender === 'oraclecloud.com';
     return false;
