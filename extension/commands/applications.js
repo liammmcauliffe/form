@@ -159,10 +159,11 @@ async function fieldIds(tab) {
 /** @type {import('./index.js').Commands} */
 export const applicationCommands = {
   async 'application.open'({ url }) {
+    const openedAt = Date.now();
     const tab = await openTab(url);
     try {
       const page = await inTab(tab, async () => {
-        await updateRecord(tab, { jobUrl: url });
+        await updateRecord(tab, { jobUrl: url, openedAt });
         return readNewForm(tab, true);
       });
       await followHandoff(url, tab);

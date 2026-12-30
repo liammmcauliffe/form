@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findCode, findReceipt, isFromSite, isReceipt, messagesFor, readFeed, realLink } from '../src/host/email.js';
+import { findCode, findReceipt, isFromSite, isOnlyReceipt, isReceipt, messagesFor, readFeed, realLink } from '../src/host/email.js';
 import { startForm } from './harness.js';
 
 const entry = (/** @type {{id: string, from: string, subject: string, text?: string, minutes?: number}} */ { id, from, subject, text = '', minutes = 1 }) => `<entry>
@@ -244,6 +244,118 @@ test('an unreadable replacement code prevents returning an older one', async () 
     entry({ id: 'c4', from: 'jobs@acme.com', subject: 'Your code is 123456', minutes: 2 }),
   ];
   assert.equal((await form.call('check_email', { tab })).status, 'nothing_yet');
+});
+
+const service = 'no-reply@us.greenhouse-mail.io';
+const receipt = (/** @type {string} */ id, /** @type {number} */ minutes, text = 'We received your application.') =>
+  entry({ id, from: service, subject: `Thank you for applying to Company ${id}`, text, minutes });
+/** One check, and which messages were open by the time it answered. @param {number} tab */
+async function check(tab) {
+  const before = opened.length;
+  const { status, code, url, message } = await form.call('check_email', { tab });
+  return { status, code, url, message, opened: opened.slice(before) };
+}
+/** Waits until nothing has been opened for a while. */
+async function quiet() {
+  for (let count = -1; count !== opened.length || form.browser.pages().some((page) => page.url().includes('mail.google.com'));) {
+    count = opened.length;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+}
+
+test('receipts from before the job was opened are read while the Bot waits, once each', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/5' });
+  for (const id of ['a1', 'a2', 'a3']) bodies[id] = 'Thank you for applying. We will be in touch.';
+  inbox = [receipt('a1', 3), receipt('a2', 4), receipt('a3', 5)];
+  const start = opened.length;
+  const first = await check(tab);
+  assert.deepEqual([first.status, first.opened.length < 2], ['nothing_yet', true], 'the first check waited for receipts');
+  assert.match(first.message, /still reading/);
+  // Other commands carry on meanwhile.
+  assert.equal((await form.call('read_form', { tab })).tab, tab);
+  assert.ok(opened.length - start < 3, 'reading a form waited for the receipts');
+  // The next check waits for what's left.
+  assert.equal((await check(tab)).status, 'nothing_yet');
+  assert.deepEqual(opened.slice(start), ['a1', 'a2', 'a3']);
+  assert.doesNotMatch((await check(tab)).message, /still reading/);
+  await quiet();
+  assert.deepEqual(opened.slice(start), ['a1', 'a2', 'a3'], 'they had nothing in them');
+});
+
+test('a code in an older receipt is there at the next check, even once Gmail counts it as read', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/6' });
+  bodies.a4 = 'Thank you for applying. <p>Your security code is 771204.</p>';
+  inbox = [receipt('a4', 3)];
+  assert.equal((await check(tab)).status, 'nothing_yet');
+  inbox = [];
+  assert.equal((await check(tab)).code, '771204');
+  assert.equal((await check(tab)).status, 'nothing_yet', 'it is given once');
+});
+
+test('a receipt that could answer this application is read before the check ends', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/7' });
+  bodies.a5 = 'Thank you for applying. <p>Your security code is 771205.</p>';
+  inbox = [receipt('a5', 0)];
+  assert.equal((await check(tab)).code, '771205');
+});
+
+test('an older code is never given before a newer receipt has been read', async () => {
+  const { tab } = await form.call('open_application', { url: 'https://job-boards.greenhouse.io/acme/jobs/8' });
+  bodies.a6 = 'Thank you for applying. <p>Your security code is 771206.</p>';
+  const older = entry({ id: 'a7', from: service, subject: 'Your security code is 482913', minutes: 5 });
+  inbox = [receipt('a6', 3), older];
+  assert.equal((await check(tab)).code, '771206');
+  // The same when the older one only comes into view after the receipt left the list.
+  inbox = [receipt('a6', 3)];
+  assert.equal((await check(tab)).status, 'nothing_yet');
+  inbox = [older];
+  assert.equal((await check(tab)).code, '771206');
+});
+
+test('reading receipts stops once a code is found or the tab is closed', async () => {
+  for (const [ids, job] of /** @type {[string[], number][]} */ ([[['b1a', 'b1b', 'b1c'], 9], [['b2a', 'b2b', 'b2c'], 10]])) {
+    const { tab } = await form.call('open_application', { url: `https://job-boards.greenhouse.io/acme/jobs/${job}` });
+    for (const id of ids) bodies[id] = 'Thank you for applying. We will be in touch.';
+    inbox = ids.map((id, at) => receipt(id, 3 + at));
+    const before = opened.length;
+    assert.equal((await check(tab)).status, 'nothing_yet');
+    if (job === 9) {
+      inbox.unshift(entry({ id: 'b3', from: service, subject: 'Your security code is 482913', minutes: 0 }));
+      assert.equal((await check(tab)).code, '482913');
+    } else await form.call('close_tabs', { tabs: [tab] });
+    await quiet();
+    assert.ok(opened.length - before < 3, `job ${job}: every receipt was still opened`);
+  }
+});
+
+test('a receipt that may bring a code or a link is not put off', () => {
+  /** @type {[string, string][]} */
+  const mayBring = [
+    ['Thank you for applying to Acme – your security code', 'Hi Ada, thanks for applying.'],
+    ['Thank you for applying to Acme', 'We received your application. Confirm your email address to track it.'],
+    ['Thanks for applying! Please confirm your email', ''],
+    ['Application received: activate your candidate account', ''],
+    ['Your application has been submitted', 'Verify that this address is yours.'],
+    ['We received your application', 'Use the one-time password below to sign in.'],
+    ['Your application was submitted', 'Your PIN is in this message.'],
+    ['Thank you for your application', 'One more step: prove that this is your address.'],
+    ['Thank you for submitting your application', 'Click below to validate your address.'],
+    ['Application confirmation', 'Complete your registration for the Candidate Home.'],
+    ['Thanks for your application', 'Action required. Follow this link within 24 hours.'],
+    ['Thank you for applying at Acme', 'We created an account for you. Set your password.'],
+    ["You've applied to Acme", 'Please check your inbox and confirm this address.'],
+  ];
+  /** @type {[string, string][]} */
+  const only = [
+    ['Thank you for applying to Company 1', 'We received your application.'],
+    ['Thanks for applying to Acme!', "Hi Ada, thanks for your interest in Acme. We've received your application and will review it soon."],
+    ['Application received - Designer', 'If your background matches, a recruiter will contact you about next steps.'],
+    ['We have received your application', 'This is to confirm your application for Designer reached us.'],
+    ["You've applied to Baker", ''],
+  ];
+  for (const [expected, list] of /** @type {[boolean, [string, string][]][]} */ ([[false, mayBring], [true, only]])) {
+    for (const [subject, text] of list) assert.equal(isOnlyReceipt(/** @type {any} */ ({ subject, text })), expected, `${subject}. ${text}`);
+  }
 });
 
 test('Form says when Gmail is signed out', async () => {
