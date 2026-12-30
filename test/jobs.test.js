@@ -48,9 +48,11 @@ test('looking up an employer finds whole names only, and a list leaves out what 
 test('answers about pay and work rights are never copied here', async () => {
   const url = 'https://jobs.lever.co/beta/1';
   const reply = await call('save_job', { url, employer: 'Beta', job: 'Cook', answers: [
-    { question: 'What salary do you expect?', answer: '61234' }, { question: 'Why Beta?', answer: 'Bread.' },
+    { question: 'What salary do you expect?', answer: '61234' }, { question: 'Are you authorized to work in the US?', answer: 'Yes' },
+    { question: 'What pay are you looking for?', answer: '70000' }, { question: 'Why Beta?', answer: 'Bread.' },
   ] });
-  assert.deepEqual(reply.leftOut, ['What salary do you expect?']);
-  assert.doesNotMatch(JSON.stringify(await call('get_jobs', { employer: 'Beta' })), /61234/);
+  assert.deepEqual(reply.leftOut, ['What salary do you expect?', 'Are you authorized to work in the US?', 'What pay are you looking for?']);
+  const [beta] = (await call('get_jobs', { employer: 'Beta' })).jobs;
+  assert.deepEqual(beta.answers, [{ question: 'Why Beta?', answer: 'Bread.' }]);
   assert.equal((await call('save_job', { url: 'file:///etc/hosts', employer: 'X', job: 'Y' })).error, 'bad_address');
 });

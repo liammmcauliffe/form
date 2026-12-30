@@ -7,7 +7,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { WebSocket, WebSocketServer } from 'ws';
-import { startForm } from './harness.js';
+import { pollEvery, startForm } from './harness.js';
 import { test } from './parts.js';
 import { startRelay } from './practice/relay.js';
 
@@ -18,7 +18,7 @@ const MOST_BYTES = 32_768;
 
 /** A way to the relay that refuses big messages, as public relays do, and can lose some or be cut. @param {string} target */
 async function startDoor(target) {
-  const door = { url: '', most: MOST_BYTES, refused: 0, biggest: 0, bytes: 0, loses: (/** @type {number} */ _size) => false, cut: () => server.clients.forEach((socket) => socket.terminate()), close: () => {} };
+  const door = { url: '', most: MOST_BYTES, refused: 0, bytes: 0, loses: (/** @type {number} */ _size) => false, cut: () => server.clients.forEach((socket) => socket.terminate()), close: () => {} };
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   server.on('connection', (socket) => {
     const relay = new WebSocket(target);
@@ -31,7 +31,6 @@ async function startDoor(target) {
     socket.on('close', () => relay.close());
     socket.on('message', (data) => {
       const text = String(data);
-      door.biggest = Math.max(door.biggest, text.length);
       door.bytes += text.length;
       if (text.length > door.most) {
         door.refused++;
@@ -109,14 +108,7 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-const until = async (/** @type {() => any} */ check, limitMs = 20_000) => {
-  const deadline = Date.now() + limitMs;
-  for (;;) {
-    const value = await check();
-    if (value || Date.now() > deadline) return value;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-};
+const until = pollEvery(50, 20_000);
 const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** One phone for each way. Form lets in six devices, and a page that was closed counts for 45 s. @type {Map<string, Promise<import('playwright').Page>>} */
@@ -177,11 +169,18 @@ for (const [way, extra] of [['straight', ''], ['through the relays only', '&rela
 test('only the part that changed is sent', async () => {
   const { page } = await show('blink', '&relayed');
   await sleep(2000);
-  const before = doors[0].bytes;
-  await sleep(6000);
-  // A whole picture is over 60 KB on its way, and it changes several times in this time.
-  const bytes = doors[0].bytes - before;
-  assert.ok(bytes < 60_000, `${bytes} bytes`);
+  const before = doors.map((door) => door.bytes);
+  const shades = new Set();
+  for (let i = 0; i < 20; i++) {
+    await sleep(300);
+    shades.add(await page.locator('.picture').evaluate((element) => {
+      const canvas = /** @type {HTMLCanvasElement} */ (element);
+      return canvas.getContext('2d')?.getImageData(27 / 412 * canvas.width, 23 / 592 * canvas.height, 1, 1).data[0];
+    }));
+  }
+  assert.ok(shades.size > 1, 'the caret blinked on the phone');
+  const bytes = doors.map((door, i) => door.bytes - before[i]);
+  assert.ok(bytes.some((size) => size > 0) && bytes.every((size) => size < 60_000), `${bytes} bytes`);
 });
 
 test('the phone asks again if the request for a picture was lost', async () => {
@@ -279,9 +278,9 @@ test('a drag stays under the finger while pictures are taken', async () => {
   const { page, computer } = await show('blink', '');
   const frame = computer.frames().at(-1);
   await frame?.evaluate(() => {
-    const path = /** @type {any} */ (window).path = /** @type {number[][]} */ ([]);
+    const path = /** @type {any} */ (window).path = /** @type {[number, number, string][]} */ ([]);
     for (const name of ['pointerdown', 'pointermove', 'pointerup']) {
-      addEventListener(name, (event) => /** @type {PointerEvent} */ (event).buttons + Number(name === 'pointerup') && path.push([/** @type {PointerEvent} */ (event).clientX, /** @type {PointerEvent} */ (event).clientY]), true);
+      addEventListener(name, (event) => /** @type {PointerEvent} */ (event).buttons + Number(name === 'pointerup') && path.push([/** @type {PointerEvent} */ (event).clientX, /** @type {PointerEvent} */ (event).clientY, name]), true);
     }
   });
   const box = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator('.picture').boundingBox());
@@ -293,12 +292,14 @@ test('a drag stays under the finger while pictures are taken', async () => {
     await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x) });
   }
   await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  /** @type {number[][]} */
+  /** @type {[number, number, string][]} */
   const path = await until(async () => {
     const now = await frame?.evaluate(() => /** @type {any} */ (window).path);
-    return now.at(-1)?.[0] > 335 && now;
+    return now.at(-1)?.[2] === 'pointerup' && now.at(-1)[0] > 335 && now;
   });
   assert.ok(path && path.length > 10, `${path?.length} moves`);
+  assert.equal(path[0][2], 'pointerdown');
+  assert.ok(Math.abs(path[0][0] - 50) < 5 && Math.abs(path[path.length - 1][0] - 350) < 5);
   assert.deepEqual(path.filter(([x, y], index) => Math.abs(y - 300) > 4 || x < (path[index - 1]?.[0] ?? 0) - 4), []);
 });
 
@@ -420,18 +421,15 @@ test('whatever gets lost, late, doubled or out of order, the phone never shows a
     const canvas = document.createElement('canvas');
     const shown = new ShownPicture(canvas);
     let trouble = 0.3;
-    let biggest = 0;
     /** @type {string[]} */
     const wrong = [];
     let pictures = 0;
     /** Loses, doubles and delays. @param {(message: any) => void} hear */
     const line = (hear) => (/** @type {any} */ message) => {
       const text = JSON.stringify(message);
-      biggest = Math.max(biggest, text.length);
       for (let copies = random() < trouble ? 0 : random() < trouble ? 2 : 1; copies > 0; copies--) setTimeout(() => hear(JSON.parse(text)), 20 + random() * 600 * trouble);
     };
-    const isRight = () => {
-      const sent = sender.shown?.frame.message.data;
+    const isRight = (/** @type {string} */ sent) => {
       const { width, colours } = made.get(sent) ?? { width: 0, colours: [] };
       if (canvas.width !== width) return `${canvas.width} wide, not ${width}`;
       const dots = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')).getImageData(0, 0, canvas.width, canvas.height).data;
@@ -443,17 +441,21 @@ test('whatever gets lost, late, doubled or out of order, the phone never shows a
       return '';
     };
     const toComputer = line((message) => sender.hear(message));
+    const expected = new Map();
+    const deliver = line(async (message) => {
+      if (!(await shown.add(message))) return;
+      pictures++;
+      const problem = isRight(expected.get(`${shown.view}:${shown.number}`));
+      if (problem) wrong.push(`${shown.number}: ${problem}`);
+      toComputer({ type: 'seen', view: shown.view, number: shown.number });
+    });
     const sender = new PictureSender({
       isDirect: () => true,
-      send: line(async (message) => {
-        if (!(await shown.add(message))) return;
-        pictures++;
-        // Told directly here, so what it holds can be looked up before anything else happens.
-        sender.arrived(shown.number);
-        const problem = sender.shown?.number === shown.number ? isRight() : '';
-        if (problem) wrong.push(`${shown.number}: ${problem}`);
-        toComputer({ type: 'seen', view: shown.view, number: shown.number });
-      }),
+      send: (message) => {
+        const frame = sender.going.find(({ number }) => number === message.number)?.frame;
+        if (frame) expected.set(`${message.view}:${message.number}`, frame.message.data);
+        deliver(message);
+      },
     });
     const ask = () => sender.hear({ type: 'watch', id: 'one', parts: shown.ask() });
     ask();
@@ -467,9 +469,9 @@ test('whatever gets lost, late, doubled or out of order, the phone never shows a
     const last = await picture();
     sender.show(last);
     for (let tries = 0; tries < 200 && sender.shown?.frame.message.data !== last.data; tries++) await new Promise((resolve) => setTimeout(resolve, 400));
-    const isLast = sender.shown?.frame.message.data === last.data && !isRight();
+    const isLast = sender.shown?.frame.message.data === last.data && !isRight(last.data);
     sender.hear({ type: 'unwatch' });
-    return { wrong, pictures, biggest, isLast };
+    return { wrong, pictures, isLast };
   });
   assert.deepEqual(result.wrong, []);
   assert.ok(result.isLast, 'it ends with the newest picture');

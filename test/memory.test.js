@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { Link } from '../src/mcp/link.js';
 import { markSensitive } from '../src/mcp/sensitive.js';
 import { CATALOGUE } from '../extension/shared/catalogue.js';
-import { startForm } from './harness.js';
+import { eventually, startForm } from './harness.js';
 import { startUploads } from './practice/uploads.js';
 
 /** @type {Awaited<ReturnType<typeof startForm>>} */
@@ -33,18 +33,6 @@ const memoryPage = async () => {
 const add = async (/** @type {import('playwright').Page} */ page, /** @type {string} */ label) => {
   await page.locator('#unknown details').evaluate((list) => list.setAttribute('open', ''));
   await page.locator('#unknown').getByRole('button', { name: label, exact: true }).click();
-};
-
-const eventually = async (/** @type {() => Promise<void> | void} */ check) => {
-  const deadline = Date.now() + 8000;
-  for (;;) {
-    try {
-      return await check();
-    } catch (error) {
-      if (Date.now() > deadline) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-  }
 };
 
 test('the memory page opens by itself the first time, and says how to begin', async () => {
@@ -374,7 +362,7 @@ test('the Bot can save the résumé it was given, but nothing that could hold se
     for (const name of ['keys.txt', '.hidden/cv.pdf', 'link.pdf']) {
       await assert.rejects(form.call('save_document', { path: path(name) }), { code: 'bad_file' }, name);
     }
-    assert.equal((await form.call('get_memory')).resume.name, 'Ada Lovelace.pdf');
+    assert.deepEqual((await form.call('get_memory')).documents, [{ name: 'Grades.pdf', kind: 'transcript' }]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

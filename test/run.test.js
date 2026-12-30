@@ -197,6 +197,9 @@ async function check({ form, bot, jobs, messages, practice, logins, steps, heard
   }
 
   // Two employers wanted accounts. One was used twice, with the same password.
+  assert.deepEqual(logins.received.map(({ host }) => host).sort(), ['garden.localhost', 'museum.localhost', 'museum.localhost']);
+  const museum = logins.received.filter(({ host }) => host === 'museum.localhost');
+  assert.equal(museum[0].password, museum[1].password);
   const passwords = new Map(logins.received.map(({ host, email, password }) => (assert.equal(email, EMAIL), [host, password])));
   assert.deepEqual([...logins.accounts.keys()].sort(), [`garden.localhost ${EMAIL}`, `museum.localhost ${EMAIL}`]);
   assert.equal(new Set(passwords.values()).size, 2);

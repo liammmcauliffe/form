@@ -48,7 +48,8 @@ export function canWork(label, fact) {
 
   const onSite = () => needs('onsite_work');
   take(/\b(\d) days?(?: (?:a|per|each|every) week| weekly)\b/, ([, days]) => {
-    if (Number(days) >= 4) needs('onsite_five_days');
+    if (Number(days) > 5) holds = false;
+    else if (Number(days) >= 4) needs('onsite_five_days');
     else onSite();
   });
   // "In our Lincoln office" and "on-site in Laramie, WY" name a place the Applicant has to be.
@@ -58,7 +59,12 @@ export function canWork(label, fact) {
     const city = (fact('city') ?? '').toLowerCase();
     const states = stateNames(fact('state_region'));
     const isHome = Boolean(city) && [city, ...states.map((state) => `${city} ${state}`)].includes(words);
-    if (words && !isHome) needs('relocation');
+    if (words && !isHome) {
+      // Without a state or an office marker, “in rotating shifts” also looks like a place.
+      if (!/\b(office|offices|hq|headquarters|campus|facility)\b/.test(place) &&
+          ![1, 2].some((length) => stateNames(words.split(' ').slice(-length).join(' ')).length === 2)) holds = false;
+      else needs('relocation');
+    }
   };
   const dated = `(?= (?:for|from|during|through|this|next|starting|beginning|summer|\\d|${MONTH.slice(1, -1)})\\b|\\s*$)`;
   take(new RegExp(`\\b(?:(?:work )?(?:on ?site|in person)|work) (?:in|at|from|out of) ((?:(?!for\\b|from\\b|during\\b)[a-z]+ ?){1,5}?)${dated}`), ([, place]) => near(place));

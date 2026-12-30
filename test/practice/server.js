@@ -102,7 +102,7 @@ export async function startPractice() {
       response.end();
     } else if (page && request.method === 'POST') {
       const values = await readValues(request);
-      if (searchParams.has('captcha') && !searchParams.get('captcha')?.endsWith('-passes') && !solved.has(job)) {
+      if (searchParams.has('captcha') && !solved.has(job)) {
         refused.push({ job, reason: 'captcha' });
         response.statusCode = 403;
         return send('text/html', '<h1>Please solve the CAPTCHA</h1>');

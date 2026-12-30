@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 test('someone who starts from the store is told how to install the rest', async () => {
   const dir = mkdtempSync('/tmp/form-store-test-');
   try {
-    const packed = spawnSync(process.execPath, [join(root, 'store/package.js')], { encoding: 'utf8' });
+    const packed = spawnSync(process.execPath, [join(root, 'store/package.js')], { env: { ...process.env, FORM_STORE_OUTPUT: dir }, encoding: 'utf8' });
     assert.equal(packed.status, 0, packed.stderr);
     const zip = /Made (.+\.zip)/.exec(packed.stdout)?.[1] ?? '';
     const extension = join(dir, 'extension');

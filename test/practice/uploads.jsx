@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 // The site reports what it received, so tests can check the bytes themselves.
@@ -86,7 +86,6 @@ function Lever() {
 
 /** Ashby: an autofill upload above the real one, and an input that takes no space at all. */
 function AshbyDrop({ slot, id, children }) {
-  const input = useRef(null);
   const [name, setName] = useState('');
   const take = async (file) => {
     await receive(slot, file);
@@ -94,7 +93,7 @@ function AshbyDrop({ slot, id, children }) {
   };
   return (
     <div className="dropzone" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void take(event.dataTransfer.files[0]); }}>
-      <input ref={input} id={id} type="file" tabIndex={-1} style={{ display: 'none' }} onChange={(event) => { void take(event.target.files[0]); event.target.value = ''; }} />
+      <input id={id} type="file" tabIndex={-1} style={{ display: 'none' }} onChange={(event) => { void take(event.target.files[0]); event.target.value = ''; }} />
       {name ? <p>{name}</p> : children}
     </div>
   );

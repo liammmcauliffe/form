@@ -13,6 +13,7 @@ import { chromium } from 'playwright';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { readServer } from '../src/install/settings.js';
+import { nativeDecoder } from '../src/shared/framing.js';
 import { SKILLS } from '../src/install/places.js';
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
@@ -27,7 +28,7 @@ function realHome() {
   let server = null;
   try { server = JSON.stringify(readServer(readFileSync(at('.codex/config.toml'), 'utf8'))); } catch { /* none */ }
   return {
-    files: [formManifest, '.agents/skills/form', '.agents/skills/form-setup', '.claude/skills/form', '.form/host.sh', '.form/install.json', 'Form/package.json'].map(modified),
+    files: [formManifest, '.claude.json', '.cursor/mcp.json', '.gemini/settings.json', ...Object.keys(SKILLS).flatMap((name) => [`.agents/skills/${name}`, `.claude/skills/${name}`]), '.form/host.sh', '.form/install.json', 'Form/package.json'].map(modified),
     copies: existsSync(at('.codex')) ? readdirSync(at('.codex')).filter((name) => name.includes('before-form')).length : 0,
     unchangedServer: server,
   };
@@ -382,10 +383,10 @@ test('the installed connector starts with no environment at all', async () => {
   const child = spawn(at('.form/host.sh'), [], { env: {} });
   try {
     const said = await new Promise((resolve, reject) => {
-      child.stdout.once('data', (chunk) => resolve(chunk.subarray(4).toString()));
+      child.stdout.on('data', nativeDecoder(resolve));
       child.once('close', () => reject(new Error('the connector stopped')));
     });
-    assert.equal(JSON.parse(said).method, 'host.ready');
+    assert.equal(said.method, 'host.ready');
     assert.equal(mode('.form/form.sock'), 0o600);
   } finally {
     child.kill();
@@ -464,17 +465,17 @@ test('setup connects the agent it is told to, and leaves the others alone', () =
   }
 });
 
-test('Claude Code and Gemini read what setup wrote', () => {
-  for (const [id, command] of [['claude', 'claude'], ['gemini', 'gemini']]) {
-    const found = spawnSync('/usr/bin/which', [command], { encoding: 'utf8' }).stdout.trim();
-    if (!found) continue;
+for (const id of ['claude', 'gemini']) {
+  test(`${id} reads what setup wrote`, (t) => {
+    const found = spawnSync('/usr/bin/which', [id], { encoding: 'utf8' }).stdout.trim();
+    if (!found) return t.skip(`${id} is not installed`);
     form(['setup', '--agent', id]);
     const { stdout, stderr } = spawnSync(found, ['mcp', 'list'], {
       encoding: 'utf8', cwd: home, timeout: 60_000, env: { HOME: home, PATH: process.env.PATH, GEMINI_CLI_TRUST_WORKSPACE: 'true' },
     });
     assert.match(stdout + stderr, /form: .*server\.js.*Connected/);
-  }
-});
+  });
+}
 
 test('a second agent joins the first, and setup remembers both', () => {
   form(['setup', '--agent', 'cursor']);

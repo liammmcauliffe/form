@@ -6,7 +6,7 @@ import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findCode, findReceipt, isFromSite, isOnlyReceipt, isReceipt, messagesFor, readFeed, realLink } from '../src/host/email.js';
-import { startForm } from './harness.js';
+import { eventually, startForm } from './harness.js';
 
 const entry = (/** @type {{id: string, from: string, subject: string, text?: string, minutes?: number}} */ { id, from, subject, text = '', minutes = 1 }) => `<entry>
 <title>${subject}</title><summary>${text}</summary>
@@ -67,6 +67,10 @@ before(async () => {
     autoSubmit: true,
     chromeArgs: [`--host-resolver-rules=MAP mail.google.com:443 127.0.0.1:${port},MAP job-boards.greenhouse.io:443 127.0.0.1:${port}`, '--ignore-certificate-errors'],
   });
+  const settings = await form.formPage('memory.html');
+  await settings.locator('#read-email:not([disabled])').check();
+  await settings.locator('#read-email-state', { hasText: 'Saved' }).waitFor();
+  await settings.close();
   await form.call('save_fact', { key: 'email', question: 'Email?', value: 'a.da+jobs@gmail.com', source: 'applicant' });
 });
 after(async () => {
@@ -76,7 +80,11 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('Form looks in Gmail only once the Applicant turns that on, and stops when they turn it off', async () => {
+test('Form looks in Gmail only once the Applicant turns that on, and stops when they turn it off', async (t) => {
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const form = await startForm({ chromeArgs: [`--host-resolver-rules=MAP mail.google.com:443 127.0.0.1:${port}`, '--ignore-certificate-errors'] });
+  t.after(() => form.close());
+  await form.call('save_fact', { key: 'email', question: 'Email?', value: 'ada@gmail.com', source: 'applicant' });
   assert.equal((await form.call('form_status')).readEmail, false);
   assert.equal((await form.call('check_email')).status, 'turned_off');
 
@@ -321,10 +329,11 @@ test('reading receipts stops once a code is found or the tab is closed', async (
     inbox = ids.map((id, at) => receipt(id, 3 + at));
     const before = opened.length;
     assert.equal((await check(tab)).status, 'nothing_yet');
+    await eventually(() => assert.ok(ids.includes(opened[before])));
     if (job === 9) {
       inbox.unshift(entry({ id: 'b3d', from: service, subject: 'Your security code is 482913', minutes: 0 }));
       assert.equal((await check(tab)).code, '482913');
-    } else await form.call('close_tabs', { tabs: [tab] });
+    } else assert.equal((await form.call('close_tabs', { tabs: [tab] })).results[0].status, 'closed');
     await quiet();
     assert.ok(opened.length - before < 3, `job ${job}: every receipt was still opened`);
   }

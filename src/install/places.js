@@ -59,8 +59,6 @@ export function findPlaces(home = homedir(), { platform = process.platform, env 
 
 /** @typedef {ReturnType<typeof findPlaces>} Places */
 
-export { stableNode } from './platform.js';
-
 /** @param {string} path @returns {string | null} */
 export function readText(path) {
   try {

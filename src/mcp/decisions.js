@@ -1,3 +1,6 @@
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { folder, readJson, writeAtomic } from '../store/files.js';
 /**
  * Uses what the Applicant has already decided about notices and agreements: for this job, or, for
  * privacy notices only, with the choice on Form's memory page to accept them all.
@@ -58,28 +61,39 @@ export function markDecisions(result) {
   return result;
 }
 
-/** The notice each tab last stopped at, for when the Applicant's Yes comes back. @type {Map<number, {job: string | undefined, notice: string}>} */
-const asked = new Map();
-
 /**
  * Presses something that accepts a notice. When the Applicant has already settled that notice, it
  * goes ahead. Otherwise the reply says to ask.
  * @param {import('./link.js').Link} link @param {string} method @param {any} input @param {{timeoutMs?: number}} [options]
  */
 export async function pressWithNotice(link, method, input, options) {
-  const before = asked.get(input.tab);
-  if (input.noticeAccepted === true && before) saveDecision(before.job, before.notice, true);
-  let result = /** @type {any} */ (await link.request(method, input, options));
+  // Separate CLI calls have no shared process. Keep the unanswered prompt beside the decisions.
+  const pending = join(folder('decisions'), `pending-${input.tab}.json`);
+  const action = JSON.stringify([method, input.button, input.mode]);
+  const before = input.noticeAccepted && readJson(pending);
+  rmSync(pending, { force: true });
+  if (input.noticeAccepted) {
+    const form = /** @type {any} */ (await link.request('form.read', { tab: input.tab }));
+    if (!before?.notice || before.action !== action || !before.job || before.job !== (form.jobUrl ?? form.url)) {
+      return { status: 'needs_applicant', form, message: 'No matching notice for this action and job. Check the page again before continuing.' };
+    }
+  }
+  const request = before ? { ...input, noticeAccepted: before.notice } : input;
+  let result = /** @type {any} */ (await link.request(method, request, options));
+  if (before && !result.notice) saveDecision(before.job, before.notice, true);
   // Another notice can follow the first.
   for (let tries = 0; tries < 2 && result.status === 'needs_applicant' && result.notice && !input.noticeAccepted; tries++) {
     const { notice, form } = result;
     const field = { label: notice, type: 'checkbox' };
-    if (!recallDecision(form?.jobUrl, notice) && !coveredByChoice(field)) break;
+    const prior = recallDecision(form?.jobUrl, notice);
+    if (prior ? prior.answer !== true : !coveredByChoice(field)) break;
     result = await link.request(method, { ...input, noticeAccepted: notice }, options);
-    result.noticeAccepted = { notice, why: recallDecision(form?.jobUrl, notice) ? 'The Applicant already accepted this for this job.' : 'The Applicant chose to accept every privacy notice.' };
+    result.noticeAccepted = { notice, why: prior ? 'The Applicant already accepted this for this job.' : 'The Applicant chose to accept every privacy notice.' };
   }
-  if (result.status === 'needs_applicant' && result.notice) asked.set(input.tab, { job: result.form?.jobUrl, notice: result.notice });
-  else asked.delete(input.tab);
+  if (result.status === 'needs_applicant' && result.notice) {
+    const job = result.form?.jobUrl ?? result.form?.url;
+    writeAtomic(pending, JSON.stringify({ job, action, notice: result.notice }));
+  }
   delete result.notice;
   return result;
 }

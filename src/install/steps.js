@@ -7,10 +7,10 @@ import { dirname, join } from 'node:path';
 import { FormError } from '../../extension/shared/peer.js';
 import { EXTENSION_ID, HOST_NAME, storeId } from '../shared/paths.js';
 import { AGENTS, agentName, OTHER } from './agents.js';
-import { command, readJson, readText, root, serverFile, SKILLS, stableNode, writeWhole } from './places.js';
+import { command, readJson, readText, root, serverFile, SKILLS, writeWhole } from './places.js';
 import {
   chromeMissingMessage, copyText, createDirectoryLink, launchChrome, npmInvocation, readChromeRegistration,
-  removeChromeRegistration, removeFilesystemLink, samePath, wrapperText, writeChromeRegistration,
+  removeChromeRegistration, removeFilesystemLink, samePath, stableNode, wrapperText, writeChromeRegistration,
 } from './platform.js';
 
 /** @typedef {import('./places.js').Places} Places */
@@ -90,6 +90,7 @@ export function refuseConflicts(places, agents, { readRegistration = readChromeR
   }
   if (places.platform === 'win32') {
     const registration = readRegistration();
+    if (registration.kind === 'error') throw new FormError('chrome_registration_failed', registration.message);
     if (registration.kind === 'found' && !isOurChromeManifest(places, registration.path)) {
       throw new FormError('name_taken', `Another program is using Form's place in Chrome. Move this file somewhere else, then run setup again: ${registration.path}`);
     }
@@ -193,7 +194,7 @@ function changeSettings(settings, change) {
       rmSync(copy);
       continue;
     }
-    writeWhole(file, after, statSync(file).mode & 0o777);
+    writeWhole(file, after === '' && settings.endsWith('.json') ? '{}\n' : after, statSync(file).mode & 0o777);
     return copy;
   }
 }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const HEAD = '<!doctype html><meta charset="utf-8"><title>Apply</title>';
@@ -74,8 +74,7 @@ const server = createServer((request, response) => {
 });
 
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
   await form.call('save_fact', { key: 'first_name', question: 'First name?', value: 'Ada', source: 'applicant' });
   await form.call('save_fact', { key: 'last_name', question: 'Last name?', value: 'Lovelace', source: 'applicant' });
@@ -87,8 +86,7 @@ beforeEach(async () => {
 
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 const open = (/** @type {string} */ path) => form.call('open_application', { url: url + path });

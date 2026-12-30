@@ -51,6 +51,7 @@ const draw = (creating) => {
     '<button type="button" id="swap">' + (creating ? 'Sign In' : 'Create Account') + '</button>';
   $('swap').onclick = () => draw(!creating);
   $('go').onclick = async () => {
+    if (creating && (!$('p').value || $('v').value !== $('p').value)) return $('error').textContent = 'Passwords do not match';
     const { error } = await send(creating ? '/api/join' : '/api/login', { email: $('e').value, password: $('p').value });
     if (error) $('error').textContent = error;
     else if (creating) draw(false);
@@ -84,6 +85,7 @@ const draw = (creating) => {
     event.preventDefault();
     if (!passed) return;
     if (creating && !$('c').checked) { $('error').textContent = 'Please check the box to continue'; return; }
+    if (creating && (!$('p').value || $('v').value !== $('p').value)) return $('error').textContent = 'Passwords do not match';
     const { error } = await send(creating ? '/api/join' : '/api/login', { email: $('e').value, password: $('p').value });
     const confirm = new URLSearchParams(location.search).get('confirm');
     if (error) $('error').textContent = error;
@@ -117,6 +119,7 @@ const draw = (creating) => {
   if ($('forgot')) $('forgot').onclick = forgot;
   if ($('again')) $('again').onclick = async () => { await send('/api/resend', { email: $('e').value }); $('error').textContent = 'We sent you another email.'; };
   $('go').onclick = async () => {
+    if (creating && (!$('p').value || $('v').value !== $('p').value)) return $('error').textContent = 'Passwords do not match';
     const { error } = await send(creating ? '/api/join' : '/api/login', { email: $('e').value, password: $('p').value });
     if (error) $('error').textContent = error;
     else if (creating) draw(false);
@@ -136,6 +139,7 @@ const reset = page('Reset Password', `
 <p>Password must be at least 8 characters.</p><p id="error" role="alert"></p><button>Submit</button></form>`, `
 $('form').onsubmit = async (event) => {
   event.preventDefault();
+  if ((!$('p').value || $('v').value !== $('p').value)) return $('error').textContent = 'Passwords do not match';
   const { error } = await send('/api/reset', { email: 'ada@example.com', password: $('p').value });
   if (error) $('error').textContent = error; else document.body.innerHTML = '<p>Your password has been changed.</p><a href="/locked">Sign In</a>';
 };`);

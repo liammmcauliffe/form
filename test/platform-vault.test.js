@@ -8,8 +8,6 @@ import { join } from 'node:path';
 import { createPlatformVault, storeName } from '../src/store/platform-vault.js';
 import { readDocument, saveDocument, saveResume } from '../src/store/documents.js';
 
-const EMPTY = Buffer.alloc(0);
-
 /** @param {Buffer | string} [stdout] @param {number} [code] @param {Buffer | string} [stderr] */
 const response = (stdout = '', code = 0, stderr = '') => ({
   code,
@@ -146,11 +144,7 @@ test('Linux fails safely when secret-tool or Secret Service is unavailable', asy
   const home = tempHome();
   const service = `Form test ${randomUUID()}`;
   const password = 'Never-Write-This-Secret-42';
-  /** @param {string} command @param {string[]} args @param {string | Buffer} [input] */
-  const missing = async (command, args, input) => {
-    void command;
-    void args;
-    void input;
+  const missing = async () => {
     const error = /** @type {Error & {code?: string}} */ (new Error('spawn secret-tool ENOENT'));
     error.code = 'ENOENT';
     throw error;
@@ -284,11 +278,7 @@ test('Windows DPAPI failures never fall back to plaintext or overwrite a vault',
   const secret = 'Existing-Secret-99';
   const { run: workingRun } = fakeWindowsRunner();
   const working = createPlatformVault({ platform: 'win32', env: { FORM_KEYCHAIN_SERVICE: service }, home, run: workingRun });
-  /** @param {string} command @param {string[]} args @param {string | Buffer} [input] */
-  const unavailableRun = async (command, args, input) => {
-    void command;
-    void args;
-    void input;
+  const unavailableRun = async () => {
     throw new Error('Windows PowerShell missing');
   };
   const unavailable = createPlatformVault({ platform: 'win32', env: { FORM_KEYCHAIN_SERVICE: service }, home, run: unavailableRun });

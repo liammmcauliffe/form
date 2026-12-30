@@ -7,8 +7,6 @@
  *   and `fill` is given what it found, so it needn't go over the page again. An optional `find`
  *   gets the same thing from an id, and may know it without going over the page at all.
  *   An optional `check` says what the page holds once everything has settled.
- * - `finders` go over the page again and call idOf() on what they find, so ids
- *   keep working after the page replaces an element.
  */
 (() => {
   if (globalThis.__form) return;
@@ -181,9 +179,7 @@
     }
   }
 
-  /** @type {(() => unknown)[]} */
-  const finders = [];
-  const refresh = () => finders.forEach((find) => find());
+  const refresh = () => globalThis.__form.scan();
 
   /** The element behind an id, if it's still on the page. */
   const elementOf = (/** @type {string} */ id) => {
@@ -283,6 +279,6 @@
   };
 
   globalThis.__form = {
-    sleep, until, idOf, elementOf, present, sections, fillers, finders, looking, onceWhileLooking, read, fill, check, checkAll, settle, stir,
+    sleep, until, idOf, elementOf, present, sections, fillers, looking, onceWhileLooking, read, fill, check, checkAll, settle, stir,
   };
 })();

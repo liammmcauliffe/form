@@ -109,7 +109,7 @@ const EXPIRED = words(`\\b(?:link|token|request)\\b.{0,40}(?:expired|no longer v
 /** What it says once it has sent an email, or would have if there were an account. */
 const MAILED = words('\\b(?:e-?mail|link|instructions)\\b.{0,60}\\b(?:sent|on (?:its|the) way)\\b', '\\bsent\\b.{0,60}\\b(?:e-?mail|link|instructions)\\b', '\\bif\\b.{0,60}\\b(?:account|e-?mail)\\b.{0,80}\\b(?:receive|sent|send|get)\\b', '\\b(?:check|open)\\b.{0,20}\\b(?:e-?mail|inbox)');
 const VERIFIED = /\b(?:verified|(?:code|pin|passcode) (?:was |is |has been )?accepted)\b/i;
-const NOT_VERIFIED = words(`\\b${NOT}\\b`, '\\b(?:until|once|after|unless|to be|must|failed)\\b');
+const NOT_VERIFIED = words("n['’]t\\b", `\\b${NOT}\\b`, '\\b(?:until|once|after|unless|to be|must|failed)\\b');
 
 /** What the site may be saying about a login. Once the application shows, its questions and advice aren't about that. @param {Look} now */
 const about = (now) => (now.pastLogin ? now.complaints : now.lines);

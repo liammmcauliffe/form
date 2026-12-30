@@ -50,10 +50,11 @@ export const settingsWith = (extra) => ({
 
   /** @param {string} text */
   remove(text) {
-    const { mcpServers, ...rest } = parse(text);
+    const settings = parse(text);
+    const { mcpServers } = settings;
     if (mcpServers?.form === undefined) return text;
-    const { form, ...others } = mcpServers;
-    const settings = Object.keys(others).length ? { ...parse(text), mcpServers: others } : rest;
+    delete mcpServers.form;
+    if (!Object.keys(mcpServers).length) delete settings.mcpServers;
     return Object.keys(settings).length ? print(text, settings) : '';
   },
 });

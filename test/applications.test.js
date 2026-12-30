@@ -1,7 +1,7 @@
 /** The Application Log, reading postings without Chrome, and working out what a batch will ask. */
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const home = mkdtempSync('/tmp/form-applications-');
@@ -46,7 +46,7 @@ test('only failures that can go away are tried again, each time later', () => {
   assert.equal(checkHistory({ url: url(3), employer: 'Employer 3' }), 'retry_later');
   recordApplications([job(3)]);
   const [second] = recordApplications([job(3, { outcome: 'failed', cause: 'unreachable' })]);
-  assert.ok(Date.parse(second.retryAt ?? '') - Date.now() > at - Date.now(), 'the second wait is longer');
+  assert.ok(Date.parse(second.retryAt ?? '') - Date.parse(second.updatedAt) > at - Date.parse(first.updatedAt), 'the second wait is longer');
 
   const [closed] = recordApplications([job(4, { outcome: 'failed', cause: 'closed' })]);
   assert.equal(mayRetry(closed, Date.now() + 1e12), false);
@@ -57,10 +57,11 @@ test('only failures that can go away are tried again, each time later', () => {
 });
 
 test('a submitted job stays submitted', () => {
+  const before = /** @type {Record<string, number>} */ (summarize()).submitted ?? 0;
   recordApplications([job(7, { outcome: 'submitted', evidence: 'Thank you' })]);
   assert.throws(() => recordApplications([job(7, { outcome: 'failed', cause: 'other' })]), { code: 'already_submitted' });
   assert.equal(checkHistory({ url: `${url(7)}?utm_source=x` }), 'duplicate_job');
-  assert.equal(/** @type {Record<string, number>} */ (summarize()).submitted, 3);
+  assert.equal(/** @type {Record<string, number>} */ (summarize()).submitted, before + 1);
 });
 
 /** Answers instead of the internet. @param {Record<string, [number, any]>} pages */
@@ -98,17 +99,31 @@ test('postings are read without Chrome, and each says what it can', async () => 
   assert.equal(asked.some((address) => /127\.0\.0\.1|192\.168/.test(address)), false, 'nothing on this network is asked');
 });
 
+test('a second attempt at an Ashby board makes a fresh request after a connection failure', async () => {
+  const id = '00000000-aaaa-bbbb-cccc-000000000000';
+  let tries = 0;
+  globalThis.fetch = async () => {
+    if (++tries === 1) throw new TypeError('connection lost');
+    return Response.json({ jobs: [{ id, title: 'Writer', descriptionPlain: 'Write.' }] });
+  };
+  const [posting] = await readPostings([`https://jobs.ashbyhq.com/acme/${id}`]);
+  assert.equal(posting.title, 'Writer');
+  assert.equal(tries, 2);
+});
+
 test('a batch says once what it will ask, and leaves out what Form knows', () => {
   saveFact({ key: 'first_name', question: 'First name', value: 'Robin', source: 'applicant' });
   const question = (/** @type {string} */ label, type = 'text', more = {}) => ({ label, type, required: true, ...more });
   const posting = (/** @type {any[]} */ questions) => ({ url: '', status: /** @type {const} */ ('open'), questions });
   const { open, answeredByForm, decisions } = forecast([
-    { employer: 'Acme', posting: posting([question('First Name'), question('What is your desired salary?'), question('Why do you want to work here?', 'long_text')]) },
+    { employer: 'Acme', posting: posting([question('First Name'), question('What is your desired salary?'), question('What is your desired salary?'), question('Résumé', 'file'), question('Sample', 'file'), question('Sample'), question('Why do you want to work here?', 'long_text')]) },
     { employer: 'Globex', posting: posting([question('First Name'), question('What is your desired salary?'), question('I have read the privacy policy', 'checkbox')]) },
   ]);
   assert.equal(answeredByForm, 2);
   assert.equal(decisions, 1);
   const salary = open.filter((item) => /salary/.test(item.question));
+  assert.deepEqual(open.filter((item) => item.question === 'Sample').map((item) => item.type).sort(), ['file', 'text']);
+  assert.equal(open.some((item) => item.question === 'Résumé'), false);
   assert.equal(salary.length, 1);
   assert.equal(salary[0].jobs, 2);
   assert.equal(open.find((item) => /Why/.test(item.question))?.kind, 'write');
@@ -119,4 +134,33 @@ test('a decision counts for one job and its exact words', () => {
   assert.equal(recallDecision(`${url(1)}?utm_source=x`, 'We keep  your data for a year. ')?.answer, true);
   assert.equal(recallDecision(url(1), 'We keep your data for two years.'), null);
   assert.equal(recallDecision(url(2), 'We keep your data for a year.'), null);
+});
+
+test('a résumé replaced under different capitalization keeps a single file with the new contents', async () => {
+  const { saveResume } = await import('../src/store/documents.js');
+  saveResume('CV.pdf', Buffer.from('%PDF-1.7 old'));
+  saveResume('cv.pdf', Buffer.from('%PDF-1.7 new'));
+  assert.deepEqual(readdirSync(join(home, 'resume')), ['CV.pdf']);
+  assert.equal(readFileSync(join(home, 'resume', 'CV.pdf'), 'utf8'), '%PDF-1.7 new');
+});
+
+test('a bad row leaves the entire batch unsaved', () => {
+  assert.throws(() => recordApplications([job(80), job(81, { outcome: 'failed' })]), { code: 'cause_needed' });
+  assert.ok(!listApplications().some((item) => item.url === url(80)));
+});
+
+test('a refusal overrides blanket acceptance, and text messages need their own decision', async () => {
+  const { pressWithNotice, decided } = await import('../src/mcp/decisions.js');
+  const { saveSettings } = await import('../src/store/settings.js');
+  saveSettings({ acceptPrivacy: true });
+  try {
+    const notice = 'I consent to the processing of personal data';
+    saveDecision(url(99), notice, 'No');
+    const link = /** @type {any} */ ({ request: async (_method = '', input = { noticeAccepted: false }) =>
+      input.noticeAccepted ? { status: 'pressed' } : { status: 'needs_applicant', notice, form: { jobUrl: url(99) } } });
+    assert.equal((await pressWithNotice(link, 'form.press', { tab: 99 })).status, 'needs_applicant');
+    assert.equal(decided({ label: 'Privacy preferences', required: true, type: 'choice', options: ['Yes, send SMS messages', 'No'] }, url(99)), undefined);
+  } finally {
+    saveSettings({ acceptPrivacy: false });
+  }
 });

@@ -1,10 +1,10 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { startForm } from './harness.js';
+import { closeServer, listen, startForm } from './harness.js';
 
 /** Acts on an answer only after a while, as a page does that asks its server first. */
-const server = createServer((request, response) => {
+const server = createServer((_request, response) => {
   response.setHeader('content-type', 'text/html');
   response.end(`<!doctype html><title>Apply</title><form>${Array.from({ length: 30 }, (_, index) => `<p><label>Project detail ${index + 1} <input></label></p>`).join('')}</form><script>
     const boxes = [...document.querySelectorAll('input')];
@@ -22,14 +22,12 @@ const server = createServer((request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 /** @param {string} path */
@@ -43,11 +41,12 @@ async function fillAll(path) {
 
 test('answers lost when the page draws itself again are filled once more', async () => {
   const { said, held } = await fillAll('/forgets');
-  assert.deepEqual([new Set(said), new Set(held)], [new Set(['filled']), new Set(['Six months'])]);
+  assert.deepEqual([said, held], [Array(30).fill('filled'), Array(30).fill('Six months')]);
 });
 
 test('an answer that the page undoes a moment later is not reported as filled', async () => {
   const { said, held } = await fillAll('/refuses');
   assert.deepEqual([said[0], held[0]], ['empty', '']);
-  assert.deepEqual(new Set(said.slice(1)), new Set(['filled']));
+  assert.deepEqual(said.slice(1), Array(29).fill('filled'));
+  assert.deepEqual(held.slice(1), Array(29).fill('Six months'));
 });

@@ -1,7 +1,7 @@
 import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 import { test } from './parts.js';
 import { promptPage } from './practice/lists.js';
 
@@ -65,14 +65,12 @@ const server = createServer((request, response) => {
 });
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 /** Opens a practice page. @param {string} name */
@@ -88,7 +86,7 @@ const open = async (name) => {
       return { ...filled.results[0], holds: field(filled, QUESTION).value };
     },
     holds: async () => field(await form.call('read_form', { tab: page.tab }), QUESTION).value,
-    site: form.page(`/${name}`),
+    site: /** @type {import('playwright').Page} */ (form.browser.pages().findLast((site) => site.url() === `${url}/${name}`)),
   };
 };
 
@@ -179,6 +177,7 @@ test('an option in two groups is chosen from the group that was looked in', asyn
   assert.match(unclear.message, /More than one/);
   await first.search('Social Media');
   assert.deepEqual((await first.fill('Other')).holds, ['Other']);
+  assert.equal(await first.site.evaluate(() => /** @type {any} */ (window).chosenGroup), 'Social Media');
   const second = await open('plain');
   await second.search('Social Media');
   await second.search('Job Board');
@@ -237,7 +236,6 @@ test('autofill finds employer websites inside referral groups', async () => {
   }
 });
 
-const scrolls = (/** @type {any} */ site) => site.evaluate(() => /** @type {any} */ (window).scrolls);
 
 test('a long list says how many options it has, whether or not Form read them all', async () => {
   for (const [name, total] of /** @type {[string, number | undefined][]} */ ([

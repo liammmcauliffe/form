@@ -36,9 +36,9 @@ async function answer(device, message) {
   if (message?.type === 'answer') {
     try {
       await askHost('handoffs.answer', { id: message.id, answer: message.answer });
-      send(device, { type: 'answered', id: message.id });
+      send(device, { type: 'answered', id: message.id, request: message.request });
     } catch (/** @type {any} */ error) {
-      send(device, { type: 'answered', id: message.id, problem: error.message });
+      send(device, { type: 'answered', id: message.id, request: message.request, problem: error.message });
     }
     return;
   }

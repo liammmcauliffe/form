@@ -1,13 +1,13 @@
 /** Works out, before any application is opened, what a batch of them will ask that Form can't answer yet. */
 import { listFacts } from '../store/facts.js';
 import { recallMatch } from '../store/matches.js';
-import { factReader } from './autofill.js';
+import { reader } from './autofill.js';
 import { answerKnown, optionsOf, plain } from './known-questions.js';
 import { isAgreementField, isPrivacyField, needsFact, onlyAcknowledges } from './sensitive.js';
 import { looksSensitive } from '../../extension/shared/catalogue.js';
 
 const MOST_OPTIONS = 15;
-const FILES = /\b(?:resume|résumé|cv|cover letter)\b/i;
+const FILES = /\b(?:resume|cv|cover letter)\b/i;
 
 /**
  * - `ask`: about the Applicant, so only they or the résumé can say
@@ -27,8 +27,8 @@ function kindOf({ label, type }) {
 
 /** @param {{employer: string, posting: import('./postings.js').Posting}[]} jobs */
 export function forecast(jobs) {
-  const { fact } = factReader();
   const facts = new Map(listFacts().map((item) => [item.key, item]));
+  const { fact } = reader(facts);
   /** @type {Map<string, {kind: Kind, question: string, type: string, options?: string[], optionsTotal?: number, required: boolean, jobs: number, employers: string[]}>} */
   const open = new Map();
   let answered = 0;
@@ -37,9 +37,10 @@ export function forecast(jobs) {
   for (const { employer, posting } of jobs) {
     if (posting.status !== 'open' || !posting.questions) continue;
     seen++;
+    const counted = new Set();
     const labels = posting.questions.map(({ label }) => plain(label));
     for (const question of posting.questions) {
-      if (question.type === 'file' && FILES.test(question.label)) continue;
+      if (question.type === 'file' && FILES.test(plain(question.label))) continue;
       const field = { id: '', value: '', ...question };
       // Notices and signatures are decided one job at a time.
       if (isAgreementField(field) || isPrivacyField(field)) {
@@ -55,10 +56,10 @@ export function forecast(jobs) {
       if (!question.required && kind !== 'ask') continue;
       // The same question in the employer's own name is still the same question.
       const name = plain(employer);
-      const same = JSON.stringify([plain(question.label).replaceAll(name || '\0', 'us'), (question.options ?? []).map(plain).sort()]);
+      const same = JSON.stringify([question.type, plain(question.label).replaceAll(name || '\0', 'us'), (question.options ?? []).map(plain).sort()]);
       const known = open.get(same);
       if (known) {
-        known.jobs++;
+        if (!counted.has(same)) known.jobs++;
         known.required ||= question.required;
         if (known.employers.length < 3 && !known.employers.includes(employer)) known.employers.push(employer);
       } else {
@@ -67,6 +68,7 @@ export function forecast(jobs) {
           ...(question.options && { options: question.options.slice(0, MOST_OPTIONS), ...(question.options.length > MOST_OPTIONS && { optionsTotal: question.options.length }) }),
         });
       }
+      counted.add(same);
     }
   }
   const order = { ask: 0, document: 1, check: 2, write: 3 };

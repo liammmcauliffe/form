@@ -135,7 +135,7 @@ const ODD = {
     <script>form.onsubmit = async (event) => { event.preventDefault(); await fetch('/send/${job}', { method: 'POST' });
       document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><h2>Congratulations!</h2><p>Your application has successfully been submitted.</p></div>'); };</script>`,
   // A message over the form that's only about the résumé.
-  resume: (job) => `<main><form>${text('name', 'Name')}<button>Submit application</button></form></main><script>
+  resume: () => `<main><form>${text('name', 'Name')}<button>Submit application</button></form></main><script>
     document.querySelector('input').onchange = () => document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><p>Your resume has been received.</p><button type="button">Close</button></div>');</script>`,
   // SAP's job page: job alerts beside a menu, or a link, that leads to the application.
   sapjob: (job) => `<main><h1>${job}</h1><button type="button" aria-haspopup="true" onclick="document.querySelector('#menu').hidden = false">Apply now</button>

@@ -85,9 +85,7 @@ export function saveHandoff({ tab, session, url, reason, note, question, employe
 
 /** Points a Handoff at the tab its application was reopened in. @param {string} id @param {{tab: number, session: string}} place */
 export function moveHandoff(id, { tab, session }) {
-  const handoff = /** @type {Handoff | null} */ (readJson(pathOf(id)));
-  if (!handoff) throw gone();
-  return write({ ...handoff, tab, session, updatedAt: new Date().toISOString() });
+  return change(id, { tab, session });
 }
 
 /** @param {string} id @param {Partial<Handoff>} changes */
@@ -110,9 +108,6 @@ export function answerHandoff(id, answer) {
 
 /** How sending went, once the CAPTCHA was solved. @param {string} id @param {Handoff['result']} result */
 export const finishHandoff = (id, result) => change(id, { result });
-
-/** Whether this still waits for the Applicant. @param {Handoff} handoff */
-export const needsApplicant = ({ answer, result }) => !answer && !result;
 
 /** @param {string} id */
 export function removeHandoff(id) {

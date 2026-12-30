@@ -62,11 +62,25 @@ export async function startForm({ chromeArgs = [], autoSubmit, env: extra = {} }
     return client;
   };
 
+  const browser = await openBrowser();
+  const bot = await openBot().catch(async (error) => {
+    await browser.close().catch(() => {});
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  });
   const form = {
     formHome,
     env,
-    browser: await openBrowser(),
-    bot: await openBot(),
+    browser,
+    bot,
+
+    /** @param {any} page @param {Record<string, any>} answers */
+    fill(page, answers) {
+      return form.call('fill_form', {
+        tab: page.tab,
+        answers: Object.entries(answers).map(([label, value]) => ({ field: field(page, label).id, value })),
+      });
+    },
 
     /** Sends a command as the Bot. @param {string} name @param {any} [args] @returns {Promise<any>} */
     async call(name, args = {}) {
@@ -115,3 +129,39 @@ export function field(result, label) {
   if (!found) throw new Error(`No field labelled "${label}"`);
   return found;
 }
+
+/** @param {import('node:http').Server} server */
+export async function listen(server) {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+  return `http://localhost:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+}
+
+/** @param {import('node:http').Server} server */
+export function closeServer(server) {
+  server.closeAllConnections();
+  server.close();
+}
+
+/** @param {number} interval @param {number} defaultMs */
+export function pollEvery(interval, defaultMs) {
+  return async (/** @type {() => any} */ check, limitMs = defaultMs) => {
+    const deadline = Date.now() + limitMs;
+    for (;;) {
+      const value = await check();
+      if (value || Date.now() > deadline) return value;
+      await new Promise((resolve) => setTimeout(resolve, interval));
+    }
+  };
+}
+
+export const eventually = async (/** @type {() => Promise<void> | void} */ check, limitMs = 8000) => {
+  const deadline = Date.now() + limitMs;
+  for (;;) {
+    try {
+      return await check();
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+};

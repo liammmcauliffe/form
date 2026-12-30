@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { startForm } from './harness.js';
+import { closeServer, listen, startForm } from './harness.js';
 
 const OPTIONS = ['None', 'One year', 'Two years', 'Three years', 'Four or more'];
 const question = (/** @type {string} */ kind, /** @type {number} */ index) => {
@@ -48,14 +48,12 @@ const server = createServer((request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 /** Counts how often Form goes over everything on a page. @param {string} path */
@@ -83,7 +81,9 @@ async function looksPerAnswer(kind, value) {
     const before = await looks();
     const answers = fields.slice(from, to).map((/** @type {any} */ { id }) => ({ field: id, value }));
     const { results } = await form.call('fill_form', { tab, answers });
-    assert.deepEqual(new Set(results.map((/** @type {any} */ { status }) => status)), new Set(['filled']));
+    assert.equal(answers.length, to - from);
+    assert.deepEqual(results.map((/** @type {any} */ { field, status }) => [field, status]),
+      answers.map((/** @type {any} */ { field }) => [field, 'filled']));
     return (await looks()) - before;
   };
   await fill(0, 1);

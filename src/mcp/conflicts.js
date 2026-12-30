@@ -46,7 +46,7 @@ function agrees(key, held, saved) {
   if (key === 'phone') return a.replace(/\D/g, '').slice(-10) === b.replace(/\D/g, '').slice(-10);
   if (key === 'email') return a.trim().toLowerCase() === b.trim().toLowerCase();
   if (key === 'gpa') return Number.parseFloat(a) === Number.parseFloat(b);
-  if (key === 'state_region') return stateNames(a).some((name) => stateNames(b).includes(name)) || plain(a).includes(plain(b));
+  if (key === 'state_region') return a.split(/\s+[-–—]\s+|[()]/).some((part) => stateNames(part).some((name) => stateNames(b).includes(name)));
   const [one, two] = [monthIn(a), monthIn(b)];
   if (key.startsWith('graduation') && one && two) return one === two;
   const [x, y] = [plain(a), plain(b)];

@@ -173,7 +173,7 @@ class Relays {
  * Every message carries the session both agreed on and a rising number, so an old one can't be used again.
  */
 class Device {
-  /** @param {{id: string, session: string, me: string, relays: Relays, starts: boolean, stun: boolean, onMessage: (message: any) => void, onChange: () => void}} details */
+  /** @param {{id: string, session: string, me: string, relays: Relays, starts: boolean, stun: boolean, onMessage: (message: any) => void}} details */
   constructor(details) {
     this.details = details;
     this.lastHeard = Date.now();
@@ -188,7 +188,6 @@ class Device {
     this.channel = undefined;
     /** @type {string[]} */
     this.pieces = [];
-    this.closed = false;
     this.peer = new RTCPeerConnection({ iceServers: details.stun ? STUN : [] });
     this.peer.onicecandidate = ({ candidate }) => candidate && void this.relay({ kind: 'candidate', candidate: candidate.toJSON() });
     if (details.starts) this.use(this.peer.createDataChannel('form'));
@@ -219,8 +218,6 @@ class Device {
   /** @param {RTCDataChannel} channel */
   use(channel) {
     this.channel = channel;
-    channel.onopen = () => this.details.onChange();
-    channel.onclose = () => !this.closed && this.details.onChange();
     channel.onmessage = ({ data }) => {
       this.heard();
       this.pieces.push(data.slice(1));
@@ -272,7 +269,6 @@ class Device {
   }
 
   close() {
-    this.closed = true;
     this.peer.close();
   }
 
@@ -312,7 +308,7 @@ export async function hostRoom({ secret, relays: addresses = RELAYS, stun = true
       if (known) return void relays.send({ welcome: from, from: me, session: known.details.session });
       if (devices.size >= MOST_DEVICES) return;
       const session = randomId();
-      const device = new Device({ id: from, session, me, relays, starts: false, stun, onChange: () => {}, onMessage: (inner) => hear(from, inner) });
+      const device = new Device({ id: from, session, me, relays, starts: false, stun, onMessage: (inner) => hear(from, inner) });
       devices.set(from, device);
       void relays.send({ welcome: from, from: me, session });
       return;
@@ -385,7 +381,7 @@ export async function joinRoom({ secret, relays: addresses = RELAYS, stun = true
   const relays = new Relays(addresses, await keysFrom(secret), (message) => {
     if (asking && message.welcome === asking) {
       const mine = new Device({
-        id: message.from, session: message.session, me: asking, relays, starts: true, stun, onChange: () => {},
+        id: message.from, session: message.session, me: asking, relays, starts: true, stun,
         onMessage: (inner) => {
           if (mine === next) {
             next = undefined;

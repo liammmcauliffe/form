@@ -159,7 +159,7 @@
   const targets = (/** @type {Element} */ element, /** @type {string} */ attribute) =>
     (element.getAttribute(attribute) ?? '')
       .split(/\s+/)
-      .flatMap((id) => (id && document.getElementById(id)) || []);
+      .flatMap((id) => (id && /** @type {Document | ShadowRoot} */ (element.getRootNode()).getElementById?.(id)) || []);
 
   /** Text of the elements an aria attribute points to. */
   const referenced = (/** @type {Element} */ element, /** @type {string} */ attribute) =>
@@ -380,7 +380,6 @@
     }
     return { text: '', onSubmit: false };
   };
-  form.actionPolicy = (/** @type {HTMLElement | undefined} */ button, kind = '') => form.noticeOn(button, kind).text;
 
   Object.assign(form, {
     clean, visible, inChat, isJobSearch, shown, layerOver, isCovered, deep, everywhere, partIn, choiceIn, innerText, boxOf, buttonIn, buttonsWithin, buttonText, uploadIn, shadowOf, nameOf, isError, lines, textOf, targets, referenced, focus, blur, key, press, type, setText,

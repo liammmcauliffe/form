@@ -10,8 +10,7 @@ const MAX_DESCRIPTION = 132;
 
 /** @param {string} message @returns {never} */
 function stop(message) {
-  console.error(`✗ ${message}`);
-  process.exit(1);
+  throw new Error(message);
 }
 
 /** @param {string} path */
@@ -36,8 +35,9 @@ try {
     }
   }
 
-  mkdirSync(join(root, 'dist'), { recursive: true });
-  const file = join(root, 'dist', `form-extension-${manifest.version}.zip`);
+  const output = process.env.FORM_STORE_OUTPUT || join(root, 'dist');
+  mkdirSync(output, { recursive: true });
+  const file = join(output, `form-extension-${manifest.version}.zip`);
   rmSync(file, { force: true });
   const zip = spawnSync('zip', ['-q', '-r', '-X', file, '.'], { cwd: folder, encoding: 'utf8' });
   if (zip.error || zip.status !== 0) stop(`The zip couldn't be made: ${zip.error?.message ?? zip.stderr}`);

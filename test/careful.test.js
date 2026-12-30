@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 import { startLogins } from './practice/logins.js';
 
 const HEAD = '<!doctype html><meta charset="utf-8"><title>Apply</title>';
@@ -43,7 +43,7 @@ const server = createServer((request, response) => {
   const path = request.url ?? '';
   if (path.startsWith('/hit/')) hits[path.slice(5)] = (hits[path.slice(5)] ?? 0) + 1;
   response.setHeader('content-type', 'text/html');
-  response.end(pages[path] ?? '');
+  response.end(pages[path.split('?')[0]] ?? '');
 });
 
 /** @type {Awaited<ReturnType<typeof startForm>>} */
@@ -57,8 +57,7 @@ const ask = async (/** @type {string} */ method, /** @type {any} */ params) => {
   await setup.close();
 };
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   [form, practice] = await Promise.all([startForm({ autoSubmit: false }), startLogins()]);
   await form.call('save_fact', { key: 'email', question: 'Email?', value: 'ada@example.com', source: 'applicant' });
 });
@@ -66,8 +65,7 @@ after(async () => {
   const service = /** @type {any} */ (form).env.FORM_KEYCHAIN_SERVICE;
   await form?.close();
   await practice?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
   while (service && spawnSync('/usr/bin/security', ['delete-generic-password', '-s', service]).status === 0);
 });
 
@@ -128,13 +126,16 @@ test('an application that is ready for the Applicant to submit is not closed', a
 });
 
 test('tabs the Applicant opens from a Form tab are never listed or closed', async () => {
-  const page = await open('/unclear');
-  const [own] = await Promise.all([form.browser.waitForEvent('page'), form.page('/unclear').locator('a').click()]);
+  const page = await open('/unclear?popup');
+  const [own] = await Promise.all([form.browser.waitForEvent('page'), form.page('/unclear?popup').locator('a').click()]);
   await own.waitForLoadState();
   await new Promise((resolve) => setTimeout(resolve, 500));
   const { tabs } = await form.call('list_tabs');
   assert.ok(tabs.some((/** @type {any} */ { tab }) => tab === page.tab));
   assert.ok(!tabs.some((/** @type {any} */ tab) => tab.url.endsWith('/own')));
+  const tab = await form.browser.serviceWorkers()[0].evaluate(async (url) => (await chrome.tabs.query({ url }))[0].id, own.url());
+  assert.equal(await close({ tab }), 'not_open');
+  assert.equal(own.isClosed(), false);
   await own.close();
 });
 
@@ -158,6 +159,7 @@ test('with Auto-submit on, an unclear application keeps its tab, so it is never 
 });
 
 test('boxes that share a name but are required separately all count', async () => {
+  await ask('settings.save', { autoSubmit: true });
   const page = await open('/boxes');
   await answer(page, 'First Name', 'Ada');
   await form.page('/boxes').locator('#a').check();

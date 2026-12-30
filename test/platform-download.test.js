@@ -68,15 +68,14 @@ function makeTools(sandbox) {
   return tools;
 }
 
-/** @typedef {{ nodeMajor?: string | null, npm?: boolean, chrome?: boolean, uname?: string, secretTool?: boolean }} EnvironmentOptions */
+/** @typedef {{ nodeMajor?: string | null, npm?: boolean, chrome?: boolean }} EnvironmentOptions */
 
 /** Fake commands so installers never use the real Node, npm, Chrome, uname, or sudo. @param {string} sandbox @param {EnvironmentOptions} [options] */
 function makeEnvironment(sandbox, options = {}) {
   const tools = makeTools(sandbox);
   const fakes = join(sandbox, 'fake commands');
   mkdirSync(fakes, { recursive: true });
-  const uname = options.uname ?? 'Linux';
-  executable(fakes, 'uname', `case "\${1:-}" in -s) echo "${uname}" ;; -m) echo x86_64 ;; *) echo "${uname}" ;; esac`);
+  executable(fakes, 'uname', `case "\${1:-}" in -s) echo Linux ;; -m) echo x86_64 ;; *) echo Linux ;; esac`);
   executable(fakes, 'id', 'echo 1000');
 
   const nodeMajor = options.nodeMajor === undefined ? '20' : options.nodeMajor;
@@ -88,8 +87,7 @@ function makeEnvironment(sandbox, options = {}) {
   }
   if (options.npm !== false) executable(fakes, 'npm', 'exit 0');
   if (options.chrome !== false) executable(fakes, 'google-chrome', 'exit 0');
-  if (options.secretTool) executable(fakes, 'secret-tool', 'exit 0');
-  return { PATH: `${fakes}${delimiter}${tools}`, tools, fakes };
+  return { PATH: `${fakes}${delimiter}${tools}`, fakes };
 }
 
 /** Packs a tiny fake Form the way GitHub packs its branch archives. @param {string} sandbox @param {string} [name] */
@@ -196,7 +194,9 @@ test('Linux install downloads Node when it is missing, too old or has no npm, an
     assert.equal(good.status, 0, `${label}: ${good.text}`);
     assert.match(good.text, /Downloaded Node/);
     assert.equal(readFileSync(log, 'utf8'), 'own node\n', label);
-    assert.doesNotMatch(runInstaller(env, []).text, /Downloaded Node/, 'an update keeps it');
+    const update = runInstaller(env, []);
+    assert.equal(update.status, 0, update.text);
+    assert.doesNotMatch(update.text, /Downloaded Node/, 'an update keeps it');
 
     rmSync(join(home, 'Form'), { recursive: true });
     write(file, 'damaged');
@@ -222,6 +222,7 @@ printf '#!/bin/sh\\nexit \${FORM_TEST_TOOL_EXIT:-2}\\n' > "$3/usr/bin/secret-too
   assert.match(broken.text, /couldn't get secret-tool/);
   assert.equal(existsSync(join(home, 'Form/.tools')), false);
   const good = runInstaller(env, []);
+  assert.equal(good.status, 0, good.text);
   assert.match(good.text, /✓ Downloaded secret-tool/);
   assert.ok(existsSync(join(home, 'Form/.tools/usr/bin/secret-tool')));
   assert.doesNotMatch(readFileSync(join(root, 'install.sh'), 'utf8').replace(/"Run this again without sudo\."/, ''), /\bsudo\b|pkexec/);

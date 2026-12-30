@@ -99,7 +99,7 @@ const SENSITIVE_WORDS = [
   /\bwork(ing)? (permit|authori[sz]|eligib|status|rights)|\bu\.?s\.? person\b|(authori[sz]ed|eligible|eligibility|right|permitted|allowed|permission) to (legally |lawfully )?(work|be employed)|employment (authori[sz]|eligib)/,
   /\b(legal|lawful)(ly)?\b.{0,40}\b(work|employ)|\b(work|employ)\w*\b.{0,40}\b(legal|lawful)ly\b/,
   // Salary
-  /salar(y|ies)|compensation|\bctc\b|\bote\b|\bcomp (expectation|range|requirement)|remuneration|\bwages?\b|\bpay (rate|range|expectation|requirement)|\b(desired|expected|current|target|minimum|hourly|yearly|annual) (base )?(pay|rate|earnings|income)\b/,
+  /salar(y|ies)|compensation|\bctc\b|\bote\b|\bcomp (expectation|range|requirement)|remuneration|\bwages?\b|\bpay (are you looking for|rate|range|expectation|requirement)|\b(desired|expected|current|target|minimum|hourly|yearly|annual) (base )?(pay|rate|earnings|income)\b/,
   // Criminal history
   /criminal|convict|felon|misdemeanou?r|\barrest|\bcrimes?\b|(plead|pled|pleaded) (guilty|no contest)/,
   // Demographics

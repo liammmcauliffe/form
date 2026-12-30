@@ -105,7 +105,10 @@ function run(setup) {
         const text = row.querySelector('[data-automation-id=promptOption]').textContent;
         (setup.boxes ? row.querySelector('.part') : row).onclick = () => {
           if (groups && tree[text]?.length) later(setup.groupMs, () => show(tree[text], false));
-          else choose(text);
+          else {
+            /** @type {any} */ (window).chosenGroup = Object.keys(tree).find((key) => tree[key] === names);
+            choose(text);
+          }
         };
       }
       if (setup.wordsMs) {

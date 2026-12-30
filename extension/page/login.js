@@ -25,7 +25,6 @@
   const MARKETING = /\b(optional|receive|contact(ed)?|updates|communications?|(other|further|more) (jobs|roles|positions|openings|opportunities)|marketing|newsletters?|promotion(s|al)?|offers|alerts?|talent (pool|community|network)|sms|text messages?|future (job openings|jobs|roles|positions|openings|opportunities))\b/i;
   /** Asks for the email that confirms a new account once more. A code isn't one. */
   const RESEND = /^(?!.*\bcodes?\b).*(?:\bre-?send\b|\bsend\b.{0,30}\bagain\b|\bsend (?:me )?(?:another|a new)\b)(?:.{0,40}\b(?:verification|activation|confirmation|account|link|e-?mail)\b|$)/i;
-  /** Asks for a new code. */
   const RESEND_CODE = /^(?:re-?send(?: (?:it|the|my|a|new|verification|security|one[- ]time))*(?: (?:code|passcode|otp))?|(?:send|get|request)(?: me)? (?:a )?(?:new|another)(?: one|(?: verification| security)? (?:code|passcode))?|send (?:it |(?:the )?code )?again)$/i;
   /** "Did not receive code? Resend code in 49 seconds." */
   const COUNTDOWN = /\b(?:re-?send|new code|send again)\b.{0,40}\b\d+(?::\d\d| ?s(?:ec(?:ond)?s?)?\b)/i;
@@ -81,13 +80,19 @@
   /** Each code's boxes: one, or one for each character. @type {() => HTMLInputElement[][]} */
   const codeBoxes = form.onceWhileLooking(() => {
     const boxes = inputs(document, ['text', 'tel', 'number', 'password']);
-    const singles = boxes.filter((box) => box.maxLength === 1 || /\b(digit|character)\b/i.test(labelOf(box)));
-    for (let node = singles[0]?.parentElement; node && singles.length >= 4; node = node.parentElement) {
-      const group = boxes.filter((box) => node.contains(box) && (singles.includes(box) || box.autocomplete === 'one-time-code'));
+    const singles = new Set(boxes.filter((box) => box.maxLength === 1 || /\b(digit|character)\b/i.test(labelOf(box))));
+    const groups = new Map();
+    for (const box of boxes) {
+      if (singles.size < 4 || (!singles.has(box) && box.autocomplete !== 'one-time-code')) continue;
+      for (let node = box.parentElement; node; node = node.parentElement) {
+        if (!groups.has(node)) groups.set(node, []);
+        groups.get(node).push(box);
+      }
+    }
+    for (const [node, group] of [...groups].sort((a, b) => a[1].length - b[1].length)) {
       if (group.length < 4) continue;
       const near = node.closest('form, [role="dialog"], section') ?? node.parentElement ?? node;
-      if (/\b(code|pin|otp|passcode)\b/i.test(clean(/** @type {HTMLElement} */ (near).innerText) + group.map(aboutOf).join(' '))) return [group];
-      break;
+      if (/\b(code|pin|otp|passcode)\b/i.test(clean(near.innerText) + group.map(aboutOf).join(' '))) return [group];
     }
     const codes = boxes
       .filter((box) => {
@@ -321,7 +326,7 @@
 
   /** Required answers that aren't Form's to give, such as a name or agreeing to terms. */
   const missingFrom = (/** @type {LoginForm} */ login) => {
-    const { scope, emails, kind } = login;
+    const { scope, emails } = login;
     const fields = form.questions();
     const isEmpty = (/** @type {any} */ value) => !value || (Array.isArray(value) && !value.length);
     // Workday doesn't mark its consent box as required, and only complains after the press.
@@ -363,7 +368,7 @@
         id: idFor(login), kind, asksPassword: passwords.length > 0, rules: rulesFor(login),
         limit: limits.length ? Math.min(...limits) : undefined,
         refused: passwords.some((box) => box.getAttribute('aria-invalid') === 'true' || (box.value !== '' && !box.validity.valid)),
-        policy: form.actionPolicy(buttonFor(login), 'sign_in'),
+        policy: form.noticeOn(buttonFor(login), 'sign_in').text,
         missing: missingFrom(login),
         layer: layerWords(login),
         filled: passwords.length > 0 && passwords.every((box) => box.value !== ''),
@@ -433,7 +438,7 @@
     for (let waited = 0; waited < 2000; waited += 100) {
       const button = find();
       if (!button) return 'no_button';
-      const policy = form.actionPolicy(button, 'sign_in');
+      const policy = form.noticeOn(button, 'sign_in').text;
       if (policy && policy !== accepted) return 'privacy';
       if (!isOff(button)) {
         (buttonIn(button) ?? button).click();

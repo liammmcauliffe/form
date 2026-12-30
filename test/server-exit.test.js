@@ -8,7 +8,6 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeLine, lineDecoder } from '../src/shared/framing.js';
 import { socketPath } from '../src/shared/paths.js';
@@ -70,7 +69,7 @@ async function until(isSo) {
 }
 
 async function ends() {
-  if (server.exitCode === null) await Promise.race([once(server, 'exit'), wait(LIMIT_MS)]);
+  if (server.exitCode === null) await once(server, 'exit', { signal: AbortSignal.timeout(LIMIT_MS) });
   assert.equal(server.exitCode, 0, 'the server is still running, or it crashed');
 }
 

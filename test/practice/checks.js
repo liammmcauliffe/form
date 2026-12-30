@@ -37,7 +37,7 @@ const turnstile = (/** @type {{width?: number, height?: number, passesAfter?: nu
       const holder = document.querySelector('#turnstile');
       holder.attachShadow({ mode: 'closed' }).innerHTML = '<iframe title="Widget containing a Cloudflare security challenge" style="border:0;width:${width}px;height:${height}px" src="${TURNSTILE}"></iframe>';
       holder.innerHTML = '<input type="hidden" name="cf-turnstile-response" id="cf-chl-widget-x1y2z_response">';
-      ${passesAfter === undefined ? '' : `setTimeout(() => { holder.querySelector('input').value = 'secret-token'; }, ${passesAfter});`}
+      ${passesAfter === undefined ? '' : `setTimeout(() => window.solve(), ${passesAfter});`}
     }
   </script>`;
 
@@ -90,7 +90,7 @@ export const isWidgetFrame = (/** @type {string} */ path) => [RECAPTCHA, HCAPTCH
 export async function startChecks() {
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? '/', 'http://localhost');
-    const [, kind = '', job = 'Job'] = pathname.split('/');
+    const [, kind = '', job = 'Job'] = pathname.replace(/^\/application\//, '/').split('/');
     if (pathname.endsWith('.js') || pathname.includes('/orchestrate/')) {
       response.setHeader('content-type', 'text/javascript');
       response.end('');

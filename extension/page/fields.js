@@ -271,7 +271,7 @@
         const group = element.closest(GROUP);
         // Ashby names a box after its answer, so boxes for separate questions can all be called "Yes".
         const set = kind === 'checkbox' ? element.closest('fieldset') : null;
-        const named = element.name ? alike.filter((other) => other.name === element.name && other.form === element.form && (kind === 'radio' || other.closest('fieldset') === set)) : [];
+        const named = element.name ? alike.filter((other) => other.name === element.name && other.getRootNode() === element.getRootNode() && other.form === element.form && (kind === 'radio' || other.closest('fieldset') === set)) : [];
         if (named.length > 1) controls = named;
         else if (group && [...kinds].every(([other, type]) => type === kind || !group.contains(other))) {
           controls = alike.filter((other) => group.contains(other));
@@ -678,7 +678,7 @@
       }
       const isMulti = multi || element.multiple === true || part?.list?.getAttribute('aria-multiselectable') === 'true';
       const format = kind === 'date' ? dateFormat(element) : undefined;
-      if (format?.includes('MM') && !format.includes('DD')) {
+      if (format?.includes('YYYY') && format.includes('MM') && !format.includes('DD')) {
         description = clean(description + ' Use YYYY-MM.');
       }
       return {
@@ -787,7 +787,6 @@
     scan();
     return captchaBoxes;
   };
-  form.finders.push(scan);
   /** Notes that Form answered this, so its value is no longer the page's own. */
   form.noteAnswer = (/** @type {Element} */ element) => void chosen.add(element);
   Object.assign(form, { scan, menuOf, fieldOf, choiceText, isOn, dateFormat, datePart, partsFormat });
@@ -796,7 +795,7 @@
   form.SHOWN_OPTIONS = SHOWN_OPTIONS;
   /** Long lists are cut short, with the full count alongside. `total` is that count for one that wasn't read to its end. */
   form.listed = (/** @type {string[] | undefined} */ options, /** @type {number} */ total = 0) =>
-    options && options.length > SHOWN_OPTIONS
+    options && (options.length > SHOWN_OPTIONS || total > options.length)
       ? { options: options.slice(0, SHOWN_OPTIONS), optionsTotal: Math.max(options.length, total) }
       : { options };
 
@@ -819,7 +818,7 @@
       const { id, label, type, required, description, error } = field;
       let value = form.valueOf(field);
       // Some phone boxes show the dialing code twice.
-      if (typeof value === 'string') value = value.replace(/(\+\d{1,4})\s+\1$/, '$1');
+      if (typeof value === 'string' && (field.element.matches('input[type=tel]') || /\b(phone|dial(?:ing)? code|country code)\b/i.test(label))) value = value.replace(/(\+\d{1,4})\s+\1$/, '$1');
       const entry = numberedJobs && workEntry(field.element);
       if (type === 'checkbox' && !initialChecks.has(field.element)) initialChecks.set(field.element, value === true);
       return {

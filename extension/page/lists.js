@@ -50,8 +50,8 @@
    */
   const isPrompt = (/** @type {any} */ element) => element.dataset?.uxiWidgetType === 'selectinput';
   const CHOSEN = '[data-automation-id="selectedItemList"]';
-  const listboxes = (/** @type {ParentNode} */ root = document) =>
-    [...root.querySelectorAll('[role="listbox"], [data-automation-id="activeListContainer"]')].filter((list) => shown(list) && !list.matches(CHOSEN));
+  const listboxes = () =>
+    [...document.querySelectorAll('[role="listbox"], [data-automation-id="activeListContainer"]')].filter((list) => shown(list) && !list.matches(CHOSEN));
   /** What a searchable list shows in place of options when a search finds nothing. */
   const NOTHING = /^no (items?|results?|match(es)?|options?)\b.{0,30}$/i;
 
@@ -81,7 +81,7 @@
 
   /**
    * `lists` are the elements that hold the options, when the page says which those are.
-   * @typedef {{options: {element: any, text: string, on: boolean}[], multi: boolean, loading: boolean, lists: Element[]}} OpenList
+   * @typedef {{options: {element: any, text: string}[], multi: boolean, loading: boolean, lists: Element[]}} OpenList
    */
 
   /**
@@ -134,13 +134,10 @@
         .map((option) => ({
           element: option,
           text: (textOf(option) || clean(option.getAttribute('aria-label'))).replace(/^([A-Z]{2})(?=[A-Z][a-z].*\+\d+$)/, '$1 '),
-          on: option.getAttribute('aria-selected') === 'true' || option.getAttribute('aria-checked') === 'true',
         }))
         .filter((option) => option.text),
     };
   };
-
-  const openLists = () => listboxes();
 
   /** Closes a list the way a person would: with Escape, or by pressing somewhere else. @param {any} element @param {() => any} isOpen */
   const dismiss = async (element, isOpen) => {
@@ -158,8 +155,8 @@
   const open = async (field, loadMs = LOAD_MS) => {
     const { element } = field;
     // One left open would be mistaken for another question's.
-    if (isPrompt(element)) await dismiss(element, () => openLists().length);
-    const already = openLists();
+    if (isPrompt(element)) await dismiss(element, () => listboxes().length);
+    const already = listboxes();
     const look = () => openList(field, already);
     focus(element);
     await sleep(0);
@@ -193,7 +190,7 @@
       blur(element);
       await sleep(30);
     }
-    if (isPrompt(element)) await dismiss(element, () => openLists().length);
+    if (isPrompt(element)) await dismiss(element, () => listboxes().length);
     else if (element.getAttribute('aria-expanded') !== 'true' && openList(field)?.lists.length) await dismiss(element, () => openList(field)?.lists.length);
     if (element.getAttribute('aria-expanded') !== 'true') return;
     if (!isBox(element)) {
@@ -453,7 +450,6 @@
   form.isMultiList = (/** @type {any} */ field) =>
     isPrompt(field.element) || about(field).multi || /is-?multi|multiple/i.test([...surroundings(field).querySelectorAll('*')].map(nameOf).join(' ')) || chips(field).length > 0;
 
-  /** The answer a list shows. */
   form.listValue = (/** @type {any} */ field) => {
     const { element } = field;
     if (form.isMultiList(field)) return chips(field).map(({ text }) => text);
@@ -750,7 +746,7 @@
       await close(current(), isBox(element) ? element.value : '');
       const after = form.listValue(current());
       // Some lists show a short form of the choice, such as "+1" for "United States +1".
-      const short = after && (after !== before || found.option.text.includes(after)) ? { shows: after } : {};
+      const short = after && /^\+\d{1,4}$/.test(after) && found.option.text.endsWith(after) ? { shows: after } : {};
       return { status: 'filled', ...short };
     }
 
@@ -790,5 +786,5 @@
     return options;
   };
 
-  Object.assign(form, { same, match });
+  Object.assign(form, { same, match, noMatch });
 })();

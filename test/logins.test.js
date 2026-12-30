@@ -572,8 +572,10 @@ testEveryPart("no password reached the Bot or a file in Form's folder", () => {
   // Asking for an email sends no password.
   for (const { password } of practice.received.filter(({ path }) => !['/api/forgot', '/api/resend'].includes(path))) {
     assert.notEqual(password, '');
-    assert.equal(heard.includes(password), false);
-    assert.equal(files.includes(password), false);
+    for (const value of [password, JSON.stringify(password).slice(1, -1)]) {
+      assert.equal(heard.includes(value), false);
+      assert.equal(files.includes(value), false);
+    }
   }
 });
 

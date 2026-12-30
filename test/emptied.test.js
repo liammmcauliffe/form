@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 /** How long the page takes to empty the first answer, which is longer than Form waits after filling. */
 const LATE_MS = 1500;
@@ -61,25 +61,21 @@ const server = createServer(async (request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm({ autoSubmit: true });
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 const ANSWERS = { Name: 'Ada', Notes: 'Six months', 'I can work remotely': true };
 
-/** @param {any} page @param {Record<string, any>} answers */
-const fill = (page, answers) => form.call('fill_form', { tab: page.tab, answers: Object.entries(answers).map(([label, value]) => ({ field: field(page, label).id, value })) });
 
 /** Opens a page and fills it in, then waits until the page has emptied an answer. @param {string} path */
 async function openEmptied(path) {
   const page = await form.call('open_application', { url: url + path });
-  const { results } = await fill(page, ANSWERS);
+  const { results } = await form.fill(page, ANSWERS);
   assert.deepEqual(results.map((/** @type {any} */ { status }) => status), ['filled', 'filled', 'filled']);
   await form.page(path).waitForFunction(() => document.title === 'Emptied');
   return page;
@@ -93,7 +89,7 @@ test('Next waits when the page has emptied an answer since it was filled', async
   const held = await press(page, 'Next');
   assert.equal(held.status, 'rejected');
   assert.match(held.message, /emptied since: "Notes"\./);
-  await fill(page, { Notes: 'Six months' });
+  await form.fill(page, { Notes: 'Six months' });
   const moved = await press(page, 'Next');
   assert.equal(moved.status, 'pressed');
   assert.ok(field(moved.form, 'City'));
@@ -105,7 +101,7 @@ test('an application is not sent without an answer the page emptied, and is sent
   assert.equal(held.status, 'rejected');
   assert.match(held.message, /emptied since: "Notes"\./);
   assert.equal(sent['/submit'], undefined);
-  await fill(page, { Notes: 'Six months' });
+  await form.fill(page, { Notes: 'Six months' });
   assert.equal((await submit(page)).status, 'submitted');
   assert.deepEqual(sent['/submit'], ['name=Ada&notes=Six+months&remote=on']);
 });
@@ -115,21 +111,25 @@ test('repeating submit cannot bypass an emptied answer', async () => {
   assert.equal((await submit(page)).status, 'rejected');
   assert.equal((await submit(page)).status, 'rejected');
   assert.equal(sent['/twice'], undefined);
-  await fill(page, { Notes: '' });
+  await form.fill(page, { Notes: '' });
   assert.equal((await submit(page)).status, 'submitted');
   assert.deepEqual(sent['/twice'], ['name=Ada&notes=&remote=on']);
 });
 
 test('answers the Bot empties itself, or that its own press takes away, are left alone', async () => {
   const still = await form.call('open_application', { url: `${url}/still` });
-  await fill(still, ANSWERS);
-  await fill(still, { Notes: '', 'I can work remotely': false });
+  const stillFilled = await form.fill(still, ANSWERS);
+  for (const [label, value] of Object.entries(ANSWERS)) assert.equal(field(stillFilled, label).value, value);
+  await form.fill(still, { Notes: '', 'I can work remotely': false });
   assert.equal((await submit(still)).status, 'submitted');
+  assert.deepEqual(sent['/still'], ['name=Ada&notes=']);
 
   const more = await form.call('open_application', { url: `${url}/more` });
-  await fill(more, ANSWERS);
+  const moreFilled = await form.fill(more, ANSWERS);
+  for (const [label, value] of Object.entries(ANSWERS)) assert.equal(field(moreFilled, label).value, value);
   assert.equal((await press(more, 'Add another')).status, 'pressed');
   assert.equal((await submit(more)).status, 'submitted');
+  assert.deepEqual(sent['/more'], ['name=Ada&notes=&remote=on']);
 });
 
 /** Run a page change exactly when a command reaches its frame. @param {number} tab @param {string} method */
@@ -154,7 +154,7 @@ async function emptyBefore(tab, method) {
 test('an answer lost between checking and reading the form is reported empty', async () => {
   const page = await form.call('open_application', { url: url + '/snapshot' });
   await emptyBefore(page.tab, 'read');
-  const reply = await fill(page, { Notes: 'Six months' });
+  const reply = await form.fill(page, { Notes: 'Six months' });
   assert.equal(reply.results[0].status, 'empty');
   assert.equal(field(reply.form, 'Notes').value, '');
 });
@@ -163,14 +163,14 @@ for (const action of ['next', 'submit']) {
   test(`the page empties an answer after the last read but before ${action}`, async () => {
     const path = '/race-' + action;
     const page = await form.call('open_application', { url: url + path });
-    await fill(page, ANSWERS);
+    await form.fill(page, ANSWERS);
     await emptyBefore(page.tab, 'press');
     const go = () => action === 'next' ? press(page, 'Next') : submit(page);
     const held = await go();
     assert.equal(held.status, 'rejected');
     assert.match(held.message, /emptied since: "Notes"/);
     assert.equal(sent[path], undefined);
-    await fill(page, { Notes: 'Six months' });
+    await form.fill(page, { Notes: 'Six months' });
     assert.equal((await go()).status, action === 'next' ? 'pressed' : 'submitted');
     if (action === 'submit') assert.deepEqual(sent[path], ['name=Ada&notes=Six+months&remote=on']);
   });
@@ -179,7 +179,7 @@ for (const action of ['next', 'submit']) {
 test('a late draft clears an earlier step after Next removed it, and Back lets the Bot repair it', async () => {
   const path = '/detached-next';
   const page = await form.call('open_application', { url: url + path });
-  await fill(page, ANSWERS);
+  await form.fill(page, ANSWERS);
   assert.equal((await press(page, 'Next')).status, 'pressed');
   await form.page(path).evaluate(() => /** @type {any} */ (window).restoreDraft());
   const held = await submit(page);
@@ -190,7 +190,7 @@ test('a late draft clears an earlier step after Next removed it, and Back lets t
 
   const back = await press(held.form, 'Back');
   assert.equal(back.status, 'pressed');
-  await fill(back.form, { Notes: 'Six months', 'I can work remotely': true });
+  await form.fill(back.form, { Notes: 'Six months', 'I can work remotely': true });
   assert.equal((await press(back.form, 'Next')).status, 'pressed');
   assert.equal((await submit(page)).status, 'submitted');
   assert.deepEqual(sent[path], ['name=Ada&notes=Six+months&remote=on']);
@@ -200,7 +200,7 @@ for (const review of ['visible', 'hidden']) {
   test(`Next clears an answer that is ${review} when the review step opens`, async () => {
     const path = '/review-' + review + '-next';
     const page = await form.call('open_application', { url: url + path });
-    await fill(page, ANSWERS);
+    await form.fill(page, ANSWERS);
     const moved = await press(page, 'Next');
     assert.equal(moved.status, 'pressed');
     if (review === 'hidden') {
@@ -211,7 +211,7 @@ for (const review of ['visible', 'hidden']) {
     assert.equal(held.status, 'rejected');
     assert.match(held.message, /emptied since: "Notes"/);
     assert.equal(sent[path], undefined);
-    await fill(page, { Notes: 'Six months' });
+    await form.fill(page, { Notes: 'Six months' });
     assert.equal((await submit(page)).status, 'submitted');
     assert.deepEqual(sent[path], ['name=Ada&notes=Six+months&remote=on']);
   });
@@ -221,7 +221,7 @@ for (const action of ['next', 'submit']) {
   test(`${action} leaves the questions in place while the site says it's saving a draft`, async () => {
     const path = '/saving-' + action;
     const page = await form.call('open_application', { url: url + path });
-    await fill(page, ANSWERS);
+    await form.fill(page, ANSWERS);
     const go = () => action === 'next' ? press(page, 'Next') : submit(page);
     const saving = await go();
     assert.equal(saving.status, 'rejected');
@@ -232,7 +232,7 @@ for (const action of ['next', 'submit']) {
     await form.page(path).locator('[name=notes]').fill('');
     await form.page(path).locator('[role=status]').evaluate((status) => { status.textContent = 'Draft saved'; });
     assert.match((await go()).message, /emptied since: "Notes"/);
-    await fill(page, { Notes: 'Six months' });
+    await form.fill(page, { Notes: 'Six months' });
     assert.equal((await go()).status, action === 'next' ? 'pressed' : 'submitted');
     if (action === 'submit') assert.deepEqual(sent[path], ['name=Ada&notes=Six+months&remote=on']);
   });

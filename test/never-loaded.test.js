@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { startForm } from './harness.js';
+import { closeServer, listen, startForm } from './harness.js';
 
 /** A page can have a picture or a tracker whose server never answers. Chrome then says it's loading for as long as it's open. */
 const server = createServer((request, response) => {
@@ -16,14 +16,12 @@ const server = createServer((request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 const labels = (/** @type {any} */ page) => page.fields.map((/** @type {any} */ { label }) => label);

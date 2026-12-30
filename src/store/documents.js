@@ -66,13 +66,13 @@ export const getResume = () => filesIn(folder('resume'))[0] ?? null;
 
 /** Replaces the résumé. @param {string} original @param {Buffer} data */
 export function saveResume(original, data) {
-  const name = safeName(String(original));
+  const given = safeName(String(original));
   checkSize(data);
   const path = folder('resume');
+  const name = readdirSync(path).find((file) => file.toLowerCase() === given.toLowerCase()) ?? given;
   writeAtomic(join(path, name), data);
   for (const other of readdirSync(path)) {
-    // Macs treat "CV.pdf" and "cv.pdf" as the same file.
-    if (other.toLowerCase() !== name.toLowerCase()) rmSync(join(path, other), { force: true });
+    if (other !== name) rmSync(join(path, other), { force: true });
   }
   return getResume();
 }
@@ -110,7 +110,9 @@ function bringTranscript() {
 export function listDocuments() {
   bringTranscript();
   const kinds = readKinds();
-  return filesIn(folder('documents')).map((file) => ({ ...file, kind: kinds[file.name] ?? guessKind(file.name) }));
+  return filesIn(folder('documents'))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+    .map((file) => ({ ...file, kind: kinds[file.name] ?? guessKind(file.name) }));
 }
 
 /** @param {string} name */

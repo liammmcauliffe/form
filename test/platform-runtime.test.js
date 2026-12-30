@@ -298,43 +298,26 @@ test('chromeIsRunning checks Windows Chrome through tasklist', { skip: actualPla
   assert.equal(await chromeIsRunning(), false);
 });
 
-test('chromeIsRunning checks Linux Chrome through pgrep', { skip: actualPlatform === 'win32' }, async () => {
-  const dir = tempDir();
-  const argsFile = join(dir, 'pgrep.args');
-  commandScript(dir, 'pgrep', `
-    printf '%s\\n' "$@" > "$PGREP_ARGS_FILE"
-    [ "$FAKE_CHROME_RUNNING" = 1 ]
-  `);
-  process.env.PATH = `${dir}${delimiter}${originalEnv.PATH ?? ''}`;
-  process.env.PGREP_ARGS_FILE = argsFile;
-  setPlatform('linux');
+for (const [platform, processName] of /** @type {const} */ ([['linux', 'chrome'], ['darwin', 'Google Chrome']])) {
+  test(`chromeIsRunning checks ${platform} Chrome through pgrep`, { skip: actualPlatform === 'win32' }, async () => {
+    const dir = tempDir();
+    const argsFile = join(dir, `${platform}-pgrep.args`);
+    commandScript(dir, 'pgrep', `
+      printf '%s\\n' "$@" > "$PGREP_ARGS_FILE"
+      [ "$FAKE_CHROME_RUNNING" = 1 ]
+    `);
+    process.env.PATH = `${dir}${delimiter}${originalEnv.PATH ?? ''}`;
+    process.env.PGREP_ARGS_FILE = argsFile;
+    setPlatform(platform);
 
-  process.env.FAKE_CHROME_RUNNING = '1';
-  assert.equal(await chromeIsRunning(), true);
-  assert.deepEqual(readFileSync(argsFile, 'utf8').trim().split('\n'), ['-x', 'chrome']);
+    process.env.FAKE_CHROME_RUNNING = '1';
+    assert.equal(await chromeIsRunning(), true);
+    assert.deepEqual(readFileSync(argsFile, 'utf8').trim().split('\n'), ['-x', processName]);
 
-  process.env.FAKE_CHROME_RUNNING = '0';
-  assert.equal(await chromeIsRunning(), false);
-});
-
-test('chromeIsRunning checks Mac Chrome through pgrep', { skip: actualPlatform === 'win32' }, async () => {
-  const dir = tempDir();
-  const argsFile = join(dir, 'mac-pgrep.args');
-  commandScript(dir, 'pgrep', `
-    printf '%s\\n' "$@" > "$PGREP_ARGS_FILE"
-    [ "$FAKE_CHROME_RUNNING" = 1 ]
-  `);
-  process.env.PATH = `${dir}${delimiter}${originalEnv.PATH ?? ''}`;
-  process.env.PGREP_ARGS_FILE = argsFile;
-  setPlatform('darwin');
-
-  process.env.FAKE_CHROME_RUNNING = '1';
-  assert.equal(await chromeIsRunning(), true);
-  assert.deepEqual(readFileSync(argsFile, 'utf8').trim().split('\n'), ['-x', 'Google Chrome']);
-
-  process.env.FAKE_CHROME_RUNNING = '0';
-  assert.equal(await chromeIsRunning(), false);
-});
+    process.env.FAKE_CHROME_RUNNING = '0';
+    assert.equal(await chromeIsRunning(), false);
+  });
+}
 
 test('chromeIsRunning treats a missing system command as not running', { skip: actualPlatform === 'win32' }, async () => {
   const dir = tempDir();
@@ -399,9 +382,8 @@ test('native framing decodes split and coalesced frames, including large inbound
   decode(first.subarray(0, 1));
   decode(first.subarray(1, 3));
   decode(first.subarray(3));
-  decode(Buffer.concat([second.subarray(0, 4), second.subarray(4, 500_003)]));
-  decode(second.subarray(500_003));
-  decode(Buffer.concat([third, Buffer.alloc(0)]));
+  decode(second.subarray(0, 500_003));
+  decode(Buffer.concat([second.subarray(500_003), third]));
 
   assert.deepEqual(received, messages);
 });

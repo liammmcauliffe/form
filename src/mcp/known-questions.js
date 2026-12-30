@@ -28,7 +28,7 @@ const only = (options, test) => {
 const DECLINES = /^(i )?(do not|dont|prefer not|decline|choose not|would rather not)\b.*\b(answer|say|disclose|identify|specify|respond|self identify|state)\b|^decline$|^prefer not$/;
 /** How each saved answer can be worded in a list. @type {Record<string, Record<string, RegExp>>} */
 const WORDED = {
-  gender: { Woman: /^(woman|female|cisgender woman)$/, Man: /^(man|male|cisgender man)$/, 'Non-binary': /^non ?binary$/ },
+  gender: { Woman: /^(woman|female)$/, Man: /^(man|male)$/, 'Non-binary': /^non ?binary$/ },
   veteran_status: {
     'Not a veteran': /^(i am )?not a (protected )?veteran\b|^no\b/,
     'Protected veteran': /^i (am|identify as) (a|one or more of the classifications of) protected veteran/,
@@ -36,7 +36,11 @@ const WORDED = {
 };
 
 /** @param {string} key @param {string} value @param {string[]} options */
-export function choose(key, value, options) {
+export function choose(key, value, options, nonHispanic = false) {
+  if (key === 'skills') {
+    const matches = options.filter((option) => option.trim().toLowerCase() === value.trim().toLowerCase());
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   const wanted = plain(value);
   const exact = only(options, (option) => option === wanted);
   if (exact) return exact;
@@ -84,7 +88,10 @@ export function choose(key, value, options) {
   if (key === 'heard_about' && careersSite.test(wanted)) return only(options, (option) =>
     option === 'website' || /^(?:(?:our|company|corporate) )?careers? page$/.test(option) || careersSite.test(option) || /^website (?:[a-z0-9]+ ){1,5}website$/.test(option) && !/\b(?:other|external|third party|university|college|school|campus|internal|job)\b/.test(option) || /^(?:[a-z0-9]+ ){1,5}(?:careers? (?:web ?site|site|page)|corporate (?:careers? )?(?:web ?site|site))$/.test(option) && !/\b(?:other|external|third party|university|college|school|campus|internal)\b/.test(option));
   if (key === 'country' && /^(united states|usa?|united states of america)$/.test(wanted)) return only(options, (option) => /^(united states( of america)?( usa?)?|usa?|us united states)$/.test(option));
-  if (key === 'race_ethnicity') return only(options, (option) => option.replace(/ united states(?: of america)?$/, '').replace(/ not hispanic or latino$/, '') === wanted);
+  if (key === 'race_ethnicity') return only(options, (option) => {
+    const race = option.replace(/ united states(?: of america)?$/, '');
+    return (nonHispanic ? race.replace(/ not hispanic or latino$/, '') : race) === wanted;
+  });
   if (key === 'state_region') {
     // "FL - Florida" or "Florida (FL)"
     const names = stateNames(value);
@@ -192,7 +199,7 @@ const QUESTIONS = [
   [/^(will|do) you (now or in the future|now or at any time in the future|currently or in the future) (require|need) (employer |employment |visa |immigration |company )*sponsorship( for (an )?(employment|work|immigration)( based)?( visa)?( status)?| to work in the (united states|u s|us))?( e g h ?1b( visa)?( status)?)?$/, 'sponsorship_future', (page) => {
     const both = [page.fact('sponsorship_now'), page.fact('sponsorship_future')];
     if (!inUs(page) || both.some((value) => !YN.test(value ?? ''))) return undefined;
-    return both.includes('Yes') ? 'Yes' : 'No';
+    return both.some((answer) => answer?.toLowerCase() === 'yes') ? 'Yes' : 'No';
   }],
   // The same question in more words, as long as every one of them is about sponsorship.
   [/^(?:will|do|would) you (?=.*\b(?:now|currently)\b)(?=.*\bfuture\b)(?=.*\b(?:require|need)\b)(?=.*\bsponsor(?:ship|ed)?\b)(?:(?:now|currently|or|and|will|you|in|the|future|at|any|time|require|need|to|be|an|a|our|us|by|from|company|employer|employment|work|working|job|based|immigration|visa|visas|sponsor|sponsorship|sponsored|support|for|case|order|obtain|maintain|extend|continue|continued|authorization|eligibility|legally|status|united|states|u|s|usa|eg|e|g|ie|i|such|as|h|1b|h1b|b|1|tn|o1|e3|opt|cpt|stem|f1|etc|other|including|but|limited|example) ?)+$/, 'sponsorship_future', (page) => {
@@ -200,7 +207,7 @@ const QUESTIONS = [
     if (!inUs(page) || both.some((value) => !YN.test(value ?? ''))) return undefined;
     // Some people working on a student's permit don't count that as sponsorship.
     if (/\b(?:opt|cpt)\b/.test(page.label ?? '') && !isCitizen(page)) return undefined;
-    return both.includes('Yes') ? 'Yes' : 'No';
+    return both.some((answer) => answer?.toLowerCase() === 'yes') ? 'Yes' : 'No';
   }],
   [/^(?:do you (?:now |currently )?require|are you currently in need of) (?:employer |visa |immigration )*sponsorship(?: (?:now|at this time|to work in the united states))?$/, 'sponsorship_now', (page) => inUs(page) ? yesNo('sponsorship_now')(page) : undefined],
   [/^will you (?:ever |in the future )?(?:need|require) (?:employer |visa |immigration )*sponsorship(?: in the future| to work in the united states)$/, 'sponsorship_future', (page) => inUs(page) ? yesNo('sponsorship_future')(page) : undefined],
@@ -360,7 +367,7 @@ export function answerKnown(field, page) {
     return choice ? { value: field.type === 'multi_choice' ? [choice] : choice, fact: 'disability_status' } : undefined;
   }
   // "If you are a current student, please provide your graduation date" isn't for someone who has finished.
-  if (STUDENTS_ONLY.test(plain(field.label)) && /\bgraduation\b/.test(label) && !((firstDay(page.fact('graduation_date')) ?? '') >= today().slice(0, 7))) return undefined;
+  if (STUDENTS_ONLY.test(plain(field.label)) && !((firstDay(page.fact('graduation_date')) ?? '') >= today().slice(0, 7))) return undefined;
   if (field.type === 'date' && START.test(label)) return startDay(field, label, page);
   if (/^(?:what is your )?(?:expected |anticipated |intended )?graduation (?:month|year|date)$/.test(label)) {
     const months = 'january february march april may june july august september october november december'.split(' ');
@@ -416,8 +423,8 @@ export function answerKnown(field, page) {
     if (no && neverWorkedAt(field.label, previous[1], page) === 'named') return { value: no, fact: 'unlisted_employers' };
   }
   if (/^(?:type to add )?skills$/.test(label) && field.type === 'multi_choice' && options && !field.optionsTotal) {
-    const skills = page.fact('skills')?.split(/[,;\n]/).map(plain).filter(Boolean) ?? [];
-    const choices = skills.map((skill) => only(options, (option) => skill === option)).filter(Boolean);
+    const skills = page.fact('skills')?.split(/[,;\n]/).map((skill) => skill.trim()).filter(Boolean) ?? [];
+    const choices = skills.map((skill) => choose('skills', skill, options)).filter(Boolean);
     if (choices.length) return { value: [...new Set(choices)], fact: 'skills' };
   }
   if (/^(?:phone )?country(?: code)?$/.test(label) && options && /^(?:\+1\D*\d|(?:\D*\d){10}\D*$)/.test(page.fact('phone') ?? '') && !/^\+(?!1)/.test(page.fact('phone') ?? '') &&
@@ -503,7 +510,7 @@ export function answerKnown(field, page) {
       const answer = (options && choose(key, value, options)) || value;
       return { value: field.type === 'multi_choice' ? [answer] : answer, fact: key };
     }
-    const option = options && choose(key, value, options);
+    const option = options && choose(key, value, options, key === 'race_ethnicity' && page.fact('hispanic_latino') === 'No');
     return option ? { value: field.type === 'multi_choice' ? [option] : option, fact: key } : undefined;
   }
   return undefined;

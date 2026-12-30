@@ -7,7 +7,7 @@ import { findConflicts } from '../src/mcp/conflicts.js';
 import { firstDay } from '../src/mcp/dates.js';
 import { plain } from '../src/mcp/known-questions.js';
 import { needsDecision } from '../src/mcp/sensitive.js';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 const NOTICE = 'you agree to our Terms of Service and acknowledge our Privacy Notice.';
 const box = (/** @type {string} */ label, more = '') => `<label>${label}<input ${more}></label>`;
@@ -148,15 +148,13 @@ const FACTS = {
   work_2_company: 'Oak School', work_2_title: 'Tutor', work_3_company: 'Code Club', work_3_title: 'Web Developer',
 };
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  origin = `http://localhost:${/** @type {any} */ (server.address()).port}/`;
+  origin = await listen(server) + '/';
   form = await startForm({ autoSubmit: true });
   for (const [key, value] of Object.entries(FACTS)) await form.call('save_fact', { key, question: key, value, source: 'applicant' });
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 const open = (/** @type {string} */ path) => form.call('open_application', { url: origin + path });

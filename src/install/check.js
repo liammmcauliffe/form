@@ -174,7 +174,14 @@ async function checkSettings(places, id) {
       params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'form-check', version: '1' } },
     }));
     return new Promise((resolve, reject) => {
-      child.stdout.on('data', lineDecoder(resolve));
+      const decode = lineDecoder((reply) => {
+        if (reply?.id !== 1) return;
+        if (reply.jsonrpc === '2.0' && reply.result?.protocolVersion && reply.result.serverInfo && !reply.error) resolve(reply.result);
+        else reject(new Error('Initialization failed'));
+      });
+      child.stdout.on('data', (chunk) => {
+        try { decode(chunk); } catch (error) { reject(error); }
+      });
       setTimeout(reject, 10_000).unref();
     });
   });
