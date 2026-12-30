@@ -7,6 +7,7 @@ import {
 import { randomPassword, readRules } from '../../store/passwords.js';
 import { readSettings } from '../../store/settings.js';
 import { storeName } from '../../store/platform-vault.js';
+import { codeResult } from '../code-requests.js';
 import { applicantOnly } from '../applicant-only.js';
 import { keepFromBot } from '../for-bot.js';
 
@@ -132,7 +133,7 @@ function formFor(look, mode) {
 async function signIn({ tab, mode, noticeAccepted }, extension) {
   let look = await extension('internal.login.look', { tab });
   if (look.codes.length && !look.logins.length) {
-    return { status: 'code_needed', message: 'The page is asking for a code. Find it in the Applicant\'s email, then call enter_code.' };
+    return { status: 'code_needed', codeRequestedAt: null, message: 'The page is asking for a code. Find it in the Applicant\'s email, then call enter_code.' };
   }
   if (!formFor(look, mode)) look = await extension('internal.login.show', { tab, kind: mode });
   let target = formFor(look, mode);
@@ -441,6 +442,7 @@ async function recoverCode(tab, code, extension) {
   const count = earlier && Date.now() - earlier.at < FORGET_MS ? earlier.count : 0;
   if (count >= MOST_RESENDS) return { status: 'site_error', message: CODE_ANSWERS.site_error.message };
   const { result, at } = await extension('internal.login.resendCode', { tab });
+  if (result === 'pressed') codeResult(tab, 'site_error', at);
   // Gmail gives times in whole seconds.
   refusedCodes.set(tab, { code: bareCode(code), at: at - 1000 });
   if (['pressed', 'failed'].includes(result)) siteFailures.set(tab, { count: count + 1, at: Date.now() });
@@ -462,6 +464,7 @@ export const loginMethods = {
 
   async 'login.enterCode'({ tab, code }, { extension }) {
     const { result, room, said } = await extension('internal.login.code', { tab, code });
+    codeResult(tab, result);
     const login = awaitingCode.get(tab);
     if (['code_rejected', 'not_taken'].includes(result)) refusedCodes.set(tab, { code: bareCode(code), at: Date.now() });
     else refusedCodes.delete(tab);

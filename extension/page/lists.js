@@ -428,6 +428,8 @@
 
   /** Answers can change what the unanswered dropdowns offer, so look in those again next time. */
   form.forgetOptions = () => {
+    // Most pages have no such dropdowns, and finding that out would mean going over the whole page.
+    if (!learned.size) return;
     for (const field of form.scan()) {
       if (field.kind === 'list' && !form.listValue(field).length) Object.assign(about(field), { options: undefined, search: false, waited: undefined });
     }

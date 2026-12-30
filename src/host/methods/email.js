@@ -3,6 +3,7 @@ import { loginSite } from '../../../extension/shared/login-site.js';
 import { listFacts } from '../../store/facts.js';
 import { listLogins } from '../../store/logins.js';
 import { readSettings } from '../../store/settings.js';
+import { claimCode, newestUnused, waitingElsewhere } from '../code-requests.js';
 import { bareCode, refusedCodes } from './logins.js';
 import { findCode, findReceipt, FRESH_MS, isFromSite, isOnlyReceipt, isReceipt, messagesFor, readFeed, realLink } from '../email.js';
 
@@ -11,7 +12,7 @@ const empty = new Set();
 
 /**
  * Older receipts being opened for a tab while the Bot waits, and what turned up in them.
- * @typedef {{at: number, answer: any}} Found `at` is when that message was sent
+ * @typedef {{message: import('../email.js').Message, answer: any}} Found
  * @typedef {{newest: number, stopped: boolean, done: Promise<Found | undefined>}} Reading
  * @type {Map<number, Reading>}
  */
@@ -44,7 +45,7 @@ function startReading(tab, messages, lookIn) {
       const { stop, answer } = await lookIn(message);
       if (answer) {
         setTimeout(forget, KEEP_MS).unref();
-        return { at: message.at, answer };
+        return { message, answer };
       }
       if (stop) break;
     }
@@ -53,6 +54,8 @@ function startReading(tab, messages, lookIn) {
   })().catch(() => void forget());
   readings.set(tab, reading);
 }
+
+const VERIFICATION = /\b(?:verification code|security code|passcode|one.time (?:code|password)|(?:confirm|verify) your identity)\b/i;
 
 /** @type {import('./index.js').HostMethods} */
 export const emailMethods = {
@@ -84,6 +87,11 @@ export const emailMethods = {
     const isOld = (/** @type {string} */ code, /** @type {{at: number}} */ { at }) => refused !== undefined && at <= refused.at && bareCode(code) === refused.code;
     const waiting = { status: 'nothing_yet', message: 'The newest email still has the code the site refused. If you have pressed the button that sends another, wait 20 seconds and check again, for up to two minutes. Otherwise press it now.' };
 
+    const matches = messagesFor(messages, page ?? '').sort(newestUnused);
+    const candidates = matches.filter(item => (!refused || item.at > refused.at)
+      && (findCode(`${item.subject}. ${item.text}`) || VERIFICATION.test(item.subject)));
+    /** @param {import('../email.js').Message} message */
+    const claim = (message) => (!refused || message.at > refused.at) && claimCode(tab, page, message, candidates);
     /**
      * Looks for a code or link in one message. `stop` means that no older message counts.
      * @param {import('../email.js').Message} message @param {number} [waitingTab] @returns {Promise<{stop?: boolean, answer?: any}>}
@@ -92,16 +100,19 @@ export const emailMethods = {
       const found = { from: message.from, subject: message.subject, sentAt: new Date(message.at).toISOString() };
       const code = findCode(`${message.subject}. ${message.text}`);
       if (code && isOld(code, message)) return { stop: true, answer: waiting };
+      if (code && !claim(message)) return { stop: true };
       if (code) return { stop: true, answer: { status: 'code', code, ...found, message: 'Enter this with enter_code.' } };
 
       // Another employer's receipt has no code in it, so it stays unread.
       if (unsettled && isReceipt(message)) return {};
+      if (waitingElsewhere(tab, page)) return { stop: true };
       const body = await extension('internal.email.open', { account: inbox.account, id: message.id, waitingTab });
       // A reissued code can invalidate every earlier message.
-      const verification = /\b(?:verification code|security code|passcode|one.time (?:code|password)|(?:confirm|verify) your identity)\b/i.test(message.subject);
+      const verification = VERIFICATION.test(message.subject);
       if (!body) return { stop: verification };
       const inside = findCode(body.text);
       if (inside && isOld(inside, message)) return { stop: true, answer: waiting };
+      if (inside && !claim(message)) return { stop: true };
       if (inside) return { stop: true, answer: { status: 'code', code: inside, ...found, message: 'Enter this with enter_code.' } };
       const links = body.links.map(realLink).filter((/** @type {string} */ url) => URL.canParse(url) && isFromSite(message, url)
         && /verif|confirm|activat|validat|regist|password|reset|forgot|token/i.test(url));
@@ -117,7 +128,7 @@ export const emailMethods = {
     // asked for since. The two clocks can differ a little.
     const canWait = (/** @type {import('../email.js').Message} */ message) => !unsettled && askedAt !== undefined && message.at < askedAt - 60_000
       && isOnlyReceipt(message) && !findCode(`${message.subject}. ${message.text}`);
-    const newest = messagesFor(messages, page ?? '').slice(0, 3);
+    const newest = matches.slice(0, 3);
     // The oldest ones, if they're all such receipts. Anything older than a receipt needs the receipt read first.
     let end = newest.length;
     while (end > 0 && canWait(newest[end - 1])) end--;
@@ -128,8 +139,11 @@ export const emailMethods = {
       const found = await reading?.done;
       reading = undefined;
       readings.delete(tab);
-      if (!found || Date.now() - found.at > FRESH_MS) return undefined;
-      return found.answer.code && isOld(found.answer.code, found) ? waiting : found.answer;
+      if (!found || Date.now() - found.message.at > FRESH_MS) return undefined;
+      // The turn or request may have changed since the body was opened.
+      if (found.answer.code && isOld(found.answer.code, found.message)) return waiting;
+      if (found.answer.code && !claim(found.message)) return undefined;
+      return found.answer;
     };
     let isStopped = false;
     for (const message of newest.slice(0, end)) {
