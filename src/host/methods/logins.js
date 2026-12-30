@@ -10,6 +10,7 @@ import { storeName } from '../../store/platform-vault.js';
 import { codeResult } from '../code-requests.js';
 import { applicantOnly } from '../applicant-only.js';
 import { keepFromBot } from '../for-bot.js';
+import { isOlderExtension } from '../older-extension.js';
 
 /** @typedef {import('../../store/logins.js').Login} Login */
 /** @typedef {{status: string, message: string, [detail: string]: any}} Answer */
@@ -53,7 +54,9 @@ const confirming = new Set();
 
 const confirmEmail = (/** @type {string} */ why) => ({
   status: 'confirm_email',
-  message: `${why} Find the newest email from this site and give its link to confirm_account. Then open the application again and call sign_in with mode "existing". If none arrives within two minutes, call sign_in with mode "recover", which asks the site to send it again or to reset the password. If there's still no email, or you can't read the Applicant's email, set the job aside and ask them to open the link.`,
+  message: `${why} Find the newest email from this site and give its link to confirm_account. Then open the application again and call sign_in with mode "existing". ${isOlderExtension()
+    ? 'If none arrives, call sign_in with mode "existing" once more, and if the page then has a button such as "Resend Account Verification", press it with press_button.'
+    : 'If none arrives within two minutes, call sign_in with mode "recover", which asks the site to send it again or to reset the password.'} If there's still no email, or you can't read the Applicant's email, set the job aside and ask them to open the link.`,
 });
 
 /**
@@ -64,7 +67,7 @@ const confirmEmail = (/** @type {string} */ why) => ({
  */
 const isOurs = (login) => !login.worked && login.made !== false &&
   (login.made === true || (login.kind === 'random' && ['created', 'refused'].includes(login.status)));
-const canRecover = (/** @type {Login} */ login) => isOurs(login) && (resets.get(login.origin)?.count ?? 0) < MOST_RESETS;
+const canRecover = (/** @type {Login} */ login) => !isOlderExtension() && isOurs(login) && (resets.get(login.origin)?.count ?? 0) < MOST_RESETS;
 const RECOVER = 'Form made this account and it has never let anyone in, so call sign_in with mode "recover" now: it asks the site to send its confirmation again, or resets the password by email. Don\'t ask the Applicant.';
 /** Sites whose refused password has had its second try since Form started. @type {Set<string>} */
 const retried = new Set();
@@ -87,7 +90,7 @@ async function chooseLogin(origin, target, mode) {
   const saved = mode === 'existing' || closest?.email.toLowerCase() === email.toLowerCase() ? closest : undefined;
 
   // A login that never worked may have no account behind it, so creating one is still worth a try.
-  if (saved?.status === 'refused' && (saved.worked || mode === 'existing') && retried.has(origin)) {
+  if (saved?.status === 'refused' && (saved.worked || mode === 'existing') && (retried.has(origin) || isOlderExtension())) {
     if (canRecover(saved)) return { status: 'wrong_password', message: `This site already refused the saved password, so Form won't try it again. ${RECOVER}` };
     return needsApplicant(`This site already refused the saved password, so Form won't try it again. ${SIGN_IN_THEMSELVES}, or to remove this site under Passwords on Form's memory page.`);
   }
@@ -189,7 +192,8 @@ async function signIn({ tab, mode, noticeAccepted }, extension) {
       // A refused password is read from the keychain again and gets one more try, since a site can miss
       // part of what was typed. Not straight after making the account: then it's the email that has to
       // be confirmed first.
-      const canRetry = outcome.result === 'wrong_password' && mode === 'existing' && !justCreated && !retried.has(site) &&
+      // Extension 0.9.0 can't tell a second refusal from the first.
+      const canRetry = !isOlderExtension() && outcome.result === 'wrong_password' && mode === 'existing' && !justCreated && !retried.has(site) &&
         (login.status !== 'created' || login.worked || confirming.has(login.origin));
       if (canRetry) {
         retried.add(site);
@@ -244,6 +248,9 @@ async function signIn({ tab, mode, noticeAccepted }, extension) {
  * @param {{tab: number, noticeAccepted?: boolean | string}} input @param {import('./index.js').HostContext['extension']} extension @returns {Promise<Answer>}
  */
 async function recover({ tab, noticeAccepted }, extension) {
+  if (isOlderExtension()) {
+    return needsApplicant('The Form extension in Chrome is an older version that can\'t recover an account. Chrome updates it by itself. If this page has a button such as "Resend Account Verification", press it once with press_button and look for the email. Otherwise call set_aside with reason "sign_in" and ask the Applicant to open the confirmation link or use "Forgot password" in this tab. Then start the next job.');
+  }
   const look = await extension('internal.login.look', { tab });
   const { origin } = look;
   if (!origin || !isPrivate(origin)) return needsApplicant(`This page's connection isn't private, so Form won't change a password on it. ${SIGN_IN_THEMSELVES}.`);
@@ -383,7 +390,9 @@ async function conclude({ result, pressed, button, rules, said, missing }, login
         if (!justCreated) {
           return {
             status: 'confirm_email',
-            message: "The site still won't let the new account in. If it emailed a link, give that to confirm_account and call sign_in again. If there's no email, call sign_in with mode \"recover\": it asks the site to send its confirmation again, or to reset the password.",
+            message: "The site still won't let the new account in. If it emailed a link, give that to confirm_account and call sign_in again. " + (isOlderExtension()
+              ? 'If there\'s no email, and the page has no button to send one again, call set_aside with reason "sign_in" and start the next job.'
+              : 'If there\'s no email, call sign_in with mode "recover": it asks the site to send its confirmation again, or to reset the password.'),
             said,
           };
         }

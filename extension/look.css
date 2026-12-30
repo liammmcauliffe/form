@@ -40,6 +40,9 @@ button:disabled { opacity: 0.55; }
 .logo::before { content: ""; flex: none; width: 0.90em; height: 0.90em; background: currentColor; -webkit-mask: url(icons/scribe.svg) center/contain no-repeat; mask: url(icons/scribe.svg) center/contain no-repeat; transform: translateY(4.83%); }
 
 .notice { display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--coral); color: #0d1030; }
+.notice button { justify-self: start; padding: 10px 16px; margin: 8px 0; border-radius: 12px; background: #0d1030; color: white; font-weight: 600; cursor: pointer; }
+.notice button:hover { background: #1b35ff; }
+.notice button:focus-visible { outline-color: #0d1030; }
 .quiet { color: var(--quiet); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 

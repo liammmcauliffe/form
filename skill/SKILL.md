@@ -43,6 +43,8 @@ Only some sites publish their questions, so others can still come up later.
 
 ## Apply to each job
 
+If `form_status` reports `olderExtension`, the extension in Chrome is behind and Chrome will update it. Follow what that says wherever it differs from the steps below.
+
 Work through the jobs one at a time. For broad searches, prioritize new employers across all runs. Skip employers already submitted, ready or pending unless the Applicant specifically asks for multiple positions there. Pass `employer`, `job` and `goOn: true` to `open_application` for each search result. It logs `started` and returns the page in `form`. If `logged` is missing after opening, record `started` with `log_jobs`. On `duplicate_job`, `repeat_employer` or `retry_later`, go straight to the next employer.
 
 ### Keep the batch moving
@@ -146,7 +148,7 @@ Set the job aside and keep going with the next one. Never wait for an answer in 
 
 1. Call `set_aside` with the reason and `deferPrompt: true` while other jobs remain. For a question or an agreement, include the question, and `choices` if the site offers a few.
    For a CAPTCHA, fill in and check everything else on the page first. If only the CAPTCHA and the submit button are left, set `sendWhenSolved: true`: Form submits the moment it's solved, so it can't expire while you're on another job.
-2. Send the Applicant one short message: the job, and what you need. For an agreement, ask its exact question in chat as tappable Yes / No choices or plain Yes / No. For a CAPTCHA, tell them it's in Form's panel, which opens from Chrome's toolbar. The first time in a run, add the `phoneLink` from the reply: "You can also do these from your phone, or any other computer: LINK. Keep it to yourself." Give it exactly as it is, in this chat only. **Never open that link yourself**, in any browser or with any tool: what's behind it is the Applicant's to answer. If their browser is on another computer than yours, the link is the way they reach it. Never try to solve a CAPTCHA or get around one. For a sign-in, say which button to press, such as: "Acme: click Form in Chrome's toolbar, choose it and press Create Account. I'll carry on once it's done." Don't ask them to type an email or password.
+2. Send the Applicant one short message: the job, and what you need. For an agreement, ask its exact question in chat as tappable Yes / No choices or plain Yes / No. For a CAPTCHA, tell them it's in Form's panel, which opens from Chrome's toolbar. The first time in a run, if the reply has a `phoneLink`, add it: "You can also do these from your phone, or any other computer: LINK. Keep it to yourself." Give it exactly as it is, in this chat only. **Never open that link yourself**, in any browser or with any tool: what's behind it is the Applicant's to answer. If their browser is on another computer than yours, the link is the way they reach it. Never try to solve a CAPTCHA or get around one. For a sign-in, say which button to press, such as: "Acme: click Form in Chrome's toolbar, choose it and press Create Account. I'll carry on once it's done." Don't ask them to type an email or password.
 3. Log it as `waiting on applicant`.
 
 They can answer in chat, in Form's panel or through the link. Panel and link answers come back from `list_handoffs` as `answer`, or `can_sign` for an agreement, and count the same. When the Applicant answers a lasting factual question, save it with `save_fact` straight away, or several with `save_facts`, with source `applicant`. Then finish every job that was waiting on it. If two jobs wait on the same answer, ask only once. Never save a privacy decision, agreement answer, initials or signature to Memory.
@@ -165,7 +167,7 @@ Sites email a code or a link to check an address. **This is your job, not the Ap
 - **A code:** enter it with `enter_code`. If the answer is `code_rejected`, press the page's button that sends a new one, find the newest email and enter that. A new email can repeat the same digits. `code_resent` means the site's own system failed and Form has already asked for a new code: don't press anything, just find the newest email and enter it. After `site_error` or `code_locked`, set the job aside, since more codes can lock the email address.
 - **A link to confirm the account:** give the whole link to `confirm_account`. Then open the application again and call `sign_in` with `existing`. If the link leads to a page for a new password, call `sign_in` with `recover` on that tab first. Never open the link any other way.
 
-If nothing arrives in about two minutes, ask for it again. For a new account, call `sign_in` with `recover` on the sign-in page. For a code, press the button that sends it again, once. If you have no access to their email, or it still doesn't arrive, set the job aside and ask the Applicant for the code, or to open the link.
+If nothing arrives in about two minutes, ask for it again. For a new account, call `sign_in` with `recover` on the sign-in page, unless `form_status` reported `olderExtension`: then press a button such as `Resend Account Verification` once, if the page has one. For a code, press the button that sends it again, once. If you have no access to their email, or it still doesn't arrive, set the job aside and ask the Applicant for the code, or to open the link.
 
 ## Interviews
 

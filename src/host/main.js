@@ -8,7 +8,9 @@ import { Peer, FormError } from '../../extension/shared/peer.js';
 import { noteChromeIsBack, noteChromeLeft } from '../shared/chrome-left.js';
 import { ensureFormHome, socketPath } from '../shared/paths.js';
 import { encodeLine, encodeNative, lineDecoder, nativeDecoder } from '../shared/framing.js';
+import { noteOlderExtension } from '../shared/older-extension.js';
 import { forBot } from './for-bot.js';
+import { adaptOlderExtension, meetExtension } from './older-extension.js';
 import { hostMethods } from './methods/index.js';
 
 ensureFormHome();
@@ -32,8 +34,13 @@ const extension = new Peer(
 const COMMAND_MS = 150_000;
 
 /** @param {string} method @param {any} [params] */
-function askExtension(method, params) {
-  return extension.request(method, params, COMMAND_MS);
+const askDirectly = (method, params) => extension.request(method, params, COMMAND_MS);
+/** @type {Promise<typeof askDirectly> | undefined} */
+let way;
+
+/** @param {string} method @param {any} [params] */
+async function askExtension(method, params) {
+  return (await (way ?? askDirectly))(method, params);
 }
 
 function shutDown() {
@@ -202,4 +209,11 @@ for (;;) {
 ownsSocket = true;
 noteChromeIsBack();
 if (!WINDOWS) chmodSync(path, 0o600);
-void extension.request('host.ready', {}, 5000).catch(() => {});
+way = extension.request('host.ready', {}, 5000).then(
+  async (ready) => {
+    const older = await meetExtension(ready, (method, params) => extension.request(method, params, 5000));
+    noteOlderExtension(older);
+    return older ? adaptOlderExtension(askDirectly) : askDirectly;
+  },
+  () => askDirectly,
+);

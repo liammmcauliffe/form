@@ -118,7 +118,7 @@ test('setup connects Chrome and ChatGPT and explains the last steps', () => {
     description: 'Connects the Form extension to your agent.',
     path: at('.form/host.sh'),
     type: 'stdio',
-    allowed_origins: ['chrome-extension://bfpnghgobfgdoencbjfckmchcmnlmchj/'],
+    allowed_origins: ['chrome-extension://bfpnghgobfgdoencbjfckmchcmnlmchj/', 'chrome-extension://jjllmienaajclkikbofkmfjgfophmklm/'],
   });
   assert.equal(mode('.form'), 0o700);
   assert.equal(mode('.form/host.sh'), 0o700);
@@ -532,10 +532,10 @@ async function checkChromeLaunch(url) {
   assert.equal(readFileSync(file, 'utf8').trim(), url);
 }
 
-test("the extension command opens Chrome's page and copies the folder", async () => {
+test("for a copy that isn't from the store, the extension command opens Chrome's page and copies the folder", async () => {
   const fake = fakeCommands();
   form(['setup']);
-  const { status, text } = form(['extension'], { env: { PATH: fake.PATH } });
+  const { status, text } = form(['extension', '--unpacked'], { env: { PATH: fake.PATH } });
   assert.equal(status, 0, text);
   if (linux) await checkChromeLaunch('chrome://extensions');
   else assert.equal(fake.said('open'), `-a ${join(apps, 'Google Chrome.app')} chrome://extensions`);
@@ -545,25 +545,25 @@ test("the extension command opens Chrome's page and copies the folder", async ()
   if (linux) return;
 
   rmSync(join(apps, 'Google Chrome.app'), { recursive: true });
-  const missing = form(['extension'], { env: { PATH: fake.PATH } });
+  const missing = form(['extension', '--unpacked'], { env: { PATH: fake.PATH } });
   assert.equal(missing.status, 1);
   assert.match(missing.text, /https:\/\/www\.google\.com\/chrome/);
 });
 
-test('once Form is in the Chrome Web Store, the extension command opens its page there', async () => {
+test("the extension command opens Form's page in the Chrome Web Store", async () => {
   const fake = fakeCommands();
-  const id = 'abcdefghijklmnopabcdefghijklmnop';
-  form(['setup'], { env: { FORM_STORE_ID: id } });
+  const id = 'jjllmienaajclkikbofkmfjgfophmklm';
+  form(['setup']);
   assert.deepEqual(JSON.parse(read(formManifest)).allowed_origins, [
     'chrome-extension://bfpnghgobfgdoencbjfckmchcmnlmchj/', `chrome-extension://${id}/`,
   ]);
-  const { status, text } = form(['extension'], { env: { PATH: fake.PATH, FORM_STORE_ID: id } });
+  const { status, text } = form(['extension'], { env: { PATH: fake.PATH } });
   assert.equal(status, 0, text);
   if (linux) await checkChromeLaunch(`https://chromewebstore.google.com/detail/${id}`);
   else assert.equal(fake.said('open'), `-a ${join(apps, 'Google Chrome.app')} https://chromewebstore.google.com/detail/${id}`);
   assert.match(text, /Add to Chrome[^]*Add extension/);
   assert.doesNotMatch(text, /Developer mode/);
-  assert.match(form(['extension', '--unpacked'], { env: { PATH: fake.PATH, FORM_STORE_ID: id } }).text, /Load unpacked/);
+  assert.match(form(['extension', '--unpacked'], { env: { PATH: fake.PATH } }).text, /Load unpacked/);
 });
 
 test('an update says what to do next without starting setup over', () => {

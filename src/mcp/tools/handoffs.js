@@ -1,5 +1,6 @@
 import { closeSubmitted, keepJob, logOutcome } from '../job-progress.js';
 import { z } from 'zod';
+import { hasOlderExtension } from '../../shared/older-extension.js';
 import { liveLink } from '../../store/live.js';
 import { listHandoffs, removeHandoff } from '../../store/handoffs.js';
 
@@ -207,11 +208,15 @@ export const handoffTools = [
       for (;;) {
         const { handoffs, problem } = await listAll(link);
         const ready = handoffs.filter((/** @type {any} */ handoff) => handoff.answer || handoff.result || (handoff.captcha_solved && !handoff.sendWhenSolved) || handoff.sign_in_done);
-        const canWatch = handoffs.some((/** @type {any} */ handoff) => handoff.captcha_solved === false || handoff.sign_in_done === false || ['question', 'agreement'].includes(handoff.reason) || (handoff.sendWhenSolved && !handoff.result && handoff.captcha_solved !== null))
+        // An older Extension takes answers only in chat.
+        const chatOnly = hasOlderExtension();
+        const canWatch = handoffs.some((/** @type {any} */ handoff) => handoff.captcha_solved === false || handoff.sign_in_done === false || (!chatOnly && ['question', 'agreement'].includes(handoff.reason)) || (handoff.sendWhenSolved && !handoff.result && handoff.captcha_solved !== null))
           // A page that's still loading can't tell yet.
           || (Date.now() - started < 10_000 && handoffs.some((/** @type {any} */ handoff) => handoff.tab_open && (handoff.captcha_solved === null || handoff.sign_in_done === null)));
         if (ready.length || problem || !canWatch || Date.now() - started > WAIT_MS) {
-          return { ready, still_waiting: handoffs.length - ready.length, ...(problem && { problem }) };
+          const nothingToWatch = chatOnly && !ready.length && !problem && !canWatch && handoffs.length > 0;
+          return { ready, still_waiting: handoffs.length - ready.length, ...(problem && { problem }),
+            ...(nothingToWatch && { message: "Nothing here can be watched, so don't call this again. End with your summary and ask the Applicant to message you once they've done their part." }) };
         }
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }

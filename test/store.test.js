@@ -39,6 +39,9 @@ test('someone who starts from the store is told how to install the rest', async 
         await first.page.goto(first.base + path);
         await first.page.getByText('One more step').waitFor();
         assert.equal(await first.page.locator('#offline').isVisible(), false, path);
+        // The button has Form's look on both pages, not the browser's grey default.
+        const look = await first.page.locator('#install-copy').evaluate((button) => getComputedStyle(button).backgroundColor);
+        assert.equal(look, 'rgb(13, 16, 48)', path);
         await first.page.locator('#install-copy').click();
         assert.equal(await first.page.locator('body').getAttribute('data-copied'), 'Install Form for me: https://github.com/liammmcauliffe/form', path);
       }

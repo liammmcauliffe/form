@@ -2,6 +2,9 @@ import { summarize } from '../../store/applications.js';
 import { setupStatus } from '../../store/memory.js';
 import { readSettings } from '../../store/settings.js';
 
+/** What the Bot has to do differently until Chrome updates Extension 0.9.0. */
+const OLDER = 'The Form extension in Chrome is an older version, and Chrome updates it by itself. Applying works. Until then: there is no phone link, side panel or save_report, so skip those. Form does not submit by itself after a CAPTCHA, so ask the Applicant to click Form in Chrome\'s toolbar, choose the job, solve it in its tab and tell you straight away. Questions and agreements can only be answered in chat, so call wait_for_applicant only for a CAPTCHA or sign-in. Mode "recover" isn\'t available: follow what sign_in says instead.';
+
 /** @type {import('./index.js').Tool[]} */
 export const statusTools = [
   {
@@ -15,8 +18,8 @@ export const statusTools = [
       const setup = setupStatus();
       const { autoSubmit, readEmail, acceptPrivacy, coverLetters } = readSettings();
       try {
-        await link.request('extension.ping', {}, { timeoutMs: 5000 });
-        return { connected: true, setup, autoSubmit, readEmail, acceptPrivacy, coverLetters, applications: summarize() };
+        const { older } = await link.request('extension.ping', {}, { timeoutMs: 5000 });
+        return { connected: true, ...(older && { olderExtension: OLDER }), setup, autoSubmit, readEmail, acceptPrivacy, coverLetters, applications: summarize() };
       } catch (/** @type {any} */ error) {
         return { connected: false, problem: error.message, setup, autoSubmit, readEmail, acceptPrivacy, coverLetters, applications: summarize() };
       }

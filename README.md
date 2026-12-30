@@ -17,7 +17,7 @@ Send your agent this message:
 Install Form for me: https://github.com/liammmcauliffe/form
 ```
 
-Your agent downloads Form, connects it, and adds it to Chrome or shows you what to press. Then it asks for your résumé and a few groups of questions. You only do this once.
+Your agent downloads Form, connects it, and opens its page in the Chrome Web Store, where one of you chooses **Add to Chrome**. Then it asks for your résumé and a few groups of questions. You only do this once.
 
 You need regular desktop Google Chrome and an agent that can run commands on your computer. The installer gets everything else, without admin rights.
 

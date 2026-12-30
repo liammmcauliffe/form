@@ -37,7 +37,8 @@ export function startHostConnection(onRequest, onReady) {
         if (!wasConnected) void chrome.storage.local.set({ wasConnected: true });
         wasConnected = true;
         onReady();
-        return true;
+        // An Extension without this may be 0.9.0, which the host has to help along.
+        return { version: chrome.runtime.getManifest().version };
       }
       return onRequest(method, params);
     });

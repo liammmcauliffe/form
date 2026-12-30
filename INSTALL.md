@@ -78,8 +78,8 @@ It opens the page for adding Form and prints the steps. Chrome only lets someone
 
 Use your screen controls yourself when available. Check for Form at `chrome://extensions` first. If already installed, enable it if needed and never add a second copy. Keep any Memory tab with pending edits open. If Form is missing, follow the steps the command printed:
 
-- **If it opened the Chrome Web Store:** choose **Add to Chrome**, then **Add extension**.
-- **If it opened Chrome's extensions page:** it also copied the extension folder's path to the clipboard. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar.
+- **In the Chrome Web Store,** which it normally opens: choose **Add to Chrome**, then **Add extension**.
+- **On Chrome's extensions page,** which it opens only if you add `--unpacked` to load the copy in Form's folder: it also copied the extension folder's path to the clipboard. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar.
   1. Turn on **Developer mode**, at the top right.
   2. Choose **Load unpacked**, at the top left.
   3. Choose the extension folder the command copied. On macOS, press Command-Shift-G, paste the folder with Command-V, press Return, then choose **Select**. On Linux or Windows, press Ctrl+L, paste the folder, press Enter, then choose **Select Folder** (or **Open**).

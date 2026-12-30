@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
+import { hasOlderExtension } from '../shared/older-extension.js';
 import { ensureFormHome } from '../shared/paths.js';
 import { readJson, writeAtomic } from './files.js';
 import { readSettings } from './settings.js';
@@ -23,8 +24,8 @@ function write(computer) {
   return created;
 }
 
-/** The part after # never leaves the browser that opens it. @returns {string | undefined} */
-export const liveLink = () => (readSettings().phoneLink ? `${process.env.FORM_LIVE_SITE || SITE}#${saved().secret}` : undefined);
+/** The part after # never leaves the browser that opens it. An older Extension can't answer it. @returns {string | undefined} */
+export const liveLink = () => (readSettings().phoneLink && !hasOlderExtension() ? `${process.env.FORM_LIVE_SITE || SITE}#${saved().secret}` : undefined);
 
 /** The Bot passes the link on, but what's behind it is only the Applicant's to use. @param {string} url */
 export function isLiveLink(url) {
