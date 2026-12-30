@@ -268,9 +268,17 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 .why-me>div{grid-area:side}
 .why-me div{display:grid;gap:16px;font-size:1.1875rem;color:var(--soft);padding-bottom:8px;text-wrap:pretty}
 
-/* Set up: two ways, one shown at a time in the same place */
-.start{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(40px,6vw,110px);align-items:center;padding:clamp(80px,10vw,160px) max(5vw,20px)}
-.start h2{font-size:clamp(36px,4.7vw,80px)}
+/* Both parts of Form, in installation order. */
+.start{display:grid;grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);gap:clamp(32px,5vw,96px);align-items:start;padding:clamp(88px,9vw,160px) max(5vw,20px)}
+.start h2{font-size:clamp(36px,4.1vw,76px);line-height:1.04;text-wrap:balance}
+.setup-number{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:14px;background:var(--blue);color:white;font:600 24px var(--show);margin-bottom:20px}
+.store{position:relative;border-radius:36px;background:var(--peach);padding:clamp(24px,3.4vw,60px)}
+.store .mascot{position:absolute;bottom:100%;right:12%;width:clamp(88px,9vw,146px);height:auto}
+.store .go{gap:12px;min-height:58px;height:auto;padding:12px 20px;font-size:1.125rem}
+.store .go svg{width:22px;height:22px;flex:none}
+.store .needs{color:#693e33}
+.connect{padding-top:clamp(24px,3.4vw,60px)}
+.connect h2{margin-bottom:24px}
 .ways{display:inline-flex;gap:4px;margin-bottom:26px;padding:5px;border-radius:18px;background:#eef0f8}
 .ways button{min-height:46px;padding:0 18px;border:0;border-radius:13px;background:none;font-weight:500;transition:background .15s}
 .ways [aria-pressed=true]{background:#fff;color:var(--blue);box-shadow:0 1px 2px #0d10301f,0 4px 12px -4px #0d103030}
@@ -278,10 +286,8 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 .systems button{min-height:44px;padding:0 14px;border:0;border-radius:13px;background:#eef0f8;font-size:1rem;font-weight:500;transition:background .15s,color .15s,scale .12s ease-out}
 .systems button:active{scale:.96}
 .systems [aria-pressed=true]{background:var(--blue);color:#fff}
-.both{display:grid}
-.both>*{grid-area:1/1;transition:opacity .15s ease-out}
-.both>[inert]{opacity:0;visibility:hidden}
-.start .lead{margin:20px 0 22px}
+.both>[inert]{display:none}
+.start .lead{margin:18px 0 24px;font-size:clamp(18px,1.5vw,23px);line-height:1.4;text-wrap:pretty}.connect .lead{margin-top:0}
 .copy{display:flex;align-items:center;justify-content:space-between;gap:20px;width:min(640px,100%);min-height:68px;padding:16px 12px 16px 22px;border:0;border-radius:20px;background:var(--ink);color:#fff;font-size:1.25rem;line-height:1.45;text-align:left;transition:scale .15s ease-out}
 .copy b{font-weight:500}
 .copy u{display:block;text-decoration:none;color:#aebcff;overflow-wrap:anywhere}
@@ -291,6 +297,7 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 .needs{max-width:31em;margin-top:20px;color:var(--soft)}
 .start ol{display:grid;gap:18px;margin:24px 0 0;padding:0;list-style:none;counter-reset:n}
 .start li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px 16px;font-size:1.125rem;counter-increment:n}
+.start li[hidden]{display:none}
 .start li::before{content:counter(n);display:grid;place-items:center;width:34px;height:34px;margin-top:-3px;border-radius:11px;background:var(--fill);color:var(--blue);font:600 1.125rem var(--show)}
 .start li .copy,.whose{grid-column:1/-1}
 .copy code b{padding:.1em .35em;border-radius:.35em;background:var(--blue);font-weight:600}
@@ -300,14 +307,6 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 .whose button:active{scale:.96}
 .whose [aria-pressed=true]{background:var(--blue);color:#fff}
 .start li span code{padding:3px 7px;border-radius:8px;background:#eef0f8;overflow-wrap:anywhere}
-.chat{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:34px 28px;border-radius:36px;background:var(--sky)}
-.mascot.typing{position:absolute;right:12%;bottom:100%;width:108px;height:auto}
-.chat p{max-width:86%;padding:11px 17px;border-radius:19px 19px 19px 6px;background:#fff;line-height:1.4}
-.chat .me{align-self:flex-end;border-radius:19px 19px 6px;background:var(--blue);color:#fff}
-.chat .choices{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;padding:0;background:none}
-.chat .choices button{min-height:44px;padding:0 15px;border:0;border-radius:13px;background:none;transition:background .15s,color .15s,scale .12s ease-out;box-shadow:inset 0 0 0 1.5px #a9b6ec}
-.chat .choices button:active{scale:.96}
-.chat .choices [aria-pressed=true]{background:#fff;box-shadow:inset 0 0 0 2px var(--blue);color:var(--blue);font-weight:500}
 
 /* The ending: write your first message, on a page that dissolves into ink */
 .end{--ring:var(--ink);border-radius:48px 48px 0 0;background:var(--coral);overflow:hidden}
@@ -367,7 +366,7 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
   .tell{border-radius:32px 32px 0 0}
   .run{margin-top:-32px;border-radius:32px 32px 0 0}
   .run h2{width:auto;margin-bottom:clamp(88px,18vw,108px)}
-  .both>[inert]{display:none}
+  .connect{padding-top:0}
   .cards{grid-template-columns:1fr}.card,.card.big{grid-column:auto}
   .mascot.scout{right:clamp(14px,4vw,32px);width:clamp(120px,24vw,148px)}
   .shot,.big .shot{height:320px}.big .pane{width:90%;padding:6px 16px 20px}.line{gap:11px;min-height:72px}
@@ -379,11 +378,10 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
   .now{margin-top:14px;font-size:clamp(14px,4.7vw,32px)}.learned{max-width:none;min-height:0;gap:4px;margin-top:10px;font-size:clamp(10px,2.7vw,14px)}
   .mind{left:12px;right:12px;top:auto;padding-bottom:24px;bottom:clamp(14px,5svh,64px);max-width:min(620px,calc((100svh - 400px)*1.25));translate:none}
   .recall b{font-size:clamp(20px,6vw,40px)}.recall.one b{font-size:clamp(15px,4.3vw,30px)}.recall .note{margin-top:0;font-size:clamp(13px,2.2vw,17px);line-height:1.25}
-  .start{grid-template-columns:1fr}
+  .start{grid-template-columns:1fr;padding-top:108px}
   .why-me{grid-template-columns:1fr;grid-template-areas:"reader" "loud" "side"}
   .why-me>div{margin-top:clamp(30px,5vw,90px)}
   .copy{flex-direction:column;align-items:stretch;gap:14px;padding:18px}
-  .chat{padding:22px 16px;border-radius:28px;margin-top:72px}
   .end{border-radius:32px 32px 0 0}
 }
 @media(max-width:380px){.bar{gap:8px}.bar.up{padding-left:10px}.bar .go{padding-inline:14px;white-space:nowrap}}
@@ -436,7 +434,7 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
 <symbol id="cloudflare" viewBox="0 0 24 24"><path d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"/></symbol>
 </svg>
 <a class="skip" href="#main">Skip to content</a>
-<nav class="bar" aria-label="Main"><a class="logo" href="#top" aria-label="Form" translate="no"><svg aria-hidden="true" fill="currentColor"><use href="#mark"/></svg><span class="logo-word">Form</span></a><a href="#how">How it works</a><a class="go" href="#start">Get started</a></nav>
+<nav class="bar" aria-label="Main"><a class="logo" href="#top" aria-label="Form" translate="no"><svg aria-hidden="true" fill="currentColor"><use href="#mark"/></svg><span class="logo-word">Form</span></a><a href="#how">How it works</a><a href="https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm">Chrome Web Store</a><a class="go" href="#start">Get started</a></nav>
 <main id="main">
 <div class="say">
   <h1 aria-label="Ask your agent for a job. Form does the rest."><span aria-hidden="true"><span class="ln">Ask your agent <span class="obj agent"></span></span> <span class="ln">for a job.</span></span><span aria-hidden="true"><span class="ln"><span class="obj mark"><svg fill="currentColor"><use href="#mark"/></svg></span> Form does</span> <span class="ln">the rest.</span></span></h1>
@@ -508,31 +506,40 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
   <p>I wanted to answer each question once. Now my agent finds the jobs, Form fills them out, and I spend that time getting ready for the interviews.</p></div>
 </section>
 
-<section class="start" id="start" aria-labelledby="setup">
-  <div>
-    <div class="ways" role="group" aria-label="How to set up Form"><button type="button" aria-pressed="true">Use one message</button><button type="button" aria-pressed="false">Do it myself</button></div>
+<section class="start" id="start" aria-label="Set up Form">
+  <div class="store">
+    <svg class="mascot" viewBox="0 0 1099 973" width="1099" height="973" style="color:var(--blue)" aria-hidden="true" focusable="false">
+      <path fill="currentColor" fill-rule="evenodd" d="M36 1.4C14.4 6 -1.4 26.9 0.3 48.5C1.1 58.7 25.2 124.3 83.7 275.5C93.7 301.3 108.4 338.6 147.3 436.5C178.5 515.1 207.2 584.7 212.8 595.3C219.5 608.2 231.8 617.7 246 621C254.6 623.1 686 621.6 690 619.5C702 613.3 690.4 600.5 659.5 585.9C631.3 572.6 631.3 572.6 413.2 572.2C356.8 572 309.9 571.5 308.6 571C306.9 570.4 305.2 567.6 302.2 560.3C291.7 535.1 257.4 451.1 237.5 402C230.5 384.7 219.8 358.3 213.8 343.5C207.8 328.6 197.3 302.8 190.5 286C177.4 253.6 172.4 241.2 151.8 190.5C144.6 172.9 131.1 139.6 121.8 116.5C104 72.6 88.9 36.1 84 25.3C75.7 7 55.8 -2.9 36 1.4ZM729 61.7C656.5 69.5 598.5 131 598.6 200C598.6 221.4 599.2 223.7 614.4 266C630.8 311.7 628.6 310.1 656 295.4C664.6 290.8 672.7 287 674.2 287C677.6 287 678.1 287.4 698.2 310.5C720.2 335.7 718.9 334.5 726 334.5C731.7 334.5 731.8 334.4 752.1 320.9C832.3 267.2 838 263 848.6 249.7C879.3 211.2 878.1 156.6 845.7 112.6C819.6 77.3 773.1 57 729 61.7ZM738.1 179.9C742 183.8 741.8 186.8 737.1 192.7C729.4 202.5 714.9 212.1 701.9 216.1C675.3 224.3 633.3 208 646 194.5C649.4 190.9 653.5 191.3 662.7 196C681.7 205.7 702 202.3 718.8 186.6C730.4 175.8 733 174.9 738.1 179.9ZM845 282.7C839.4 283.7 825.8 291.2 814.5 299.5C736 356.8 730.7 375.7 762.8 484.4C770.8 511.5 769.6 510.1 786.6 513.5C819.5 520.3 833.1 519 836.1 509C838.1 502.5 834.8 478.2 828 447.8C823.9 429.5 824.2 425.5 830.1 422.4C839.7 417.5 842.7 422 848.9 450.5C863.7 519.2 858.8 535.8 823 537.7C792.3 539.3 749.5 528.8 651.5 496C596.8 477.7 586.5 475.3 564.2 476.3C525.1 477.9 497.5 500.2 486.4 539.1C482.4 552.8 486 560 496.7 560C504.6 560 508 556.1 512 543C518.1 522.3 533.7 505.4 539.2 513.4C540.8 515.7 539.8 517.9 535.5 522.6C521.1 537.8 519.5 557.1 532.5 560C541.1 561.9 547.3 557.2 550.9 545.9C556.8 527.3 571.5 510.9 579.4 514C583.9 515.7 582.9 519.7 576.5 525.3C566.7 533.9 561.2 548.8 565.4 555.3C570.3 562.7 580.9 562.3 590.3 554.4C593.5 551.7 593.6 551.7 605.5 552.3C632.6 553.6 644.2 557.5 693.5 581.5C776.9 622.2 821.2 635.3 869.9 633.7C905.9 632.6 926 621.8 939.1 596.7C954.7 566.7 955.2 500.8 940.3 437.7C936.9 423 937.8 418.9 945.3 416.1C951.2 413.8 955.8 417.5 958.5 426.8C975.4 483.8 976.1 563.9 960.1 602.6C938.8 654.4 875.3 669.6 787.4 644C775.3 640.4 772.6 640.3 770.6 643.1C768 646.8 770.3 650.2 780.8 658.2C827 693.2 860.3 722.4 872.3 738.5C900.3 775.9 894.2 818.9 858.5 836C842 843.9 850.5 843.3 728 844C605.3 844.7 609.1 844.4 585.8 852.4C520.3 874.7 515.9 950.8 579 970.2C586.5 972.5 586.5 972.5 757 972.8C957.1 973.2 951 973.4 974.6 962.6C1041.8 931.5 1091.6 823.8 1098 695.9C1103.3 590.7 1065.6 466.5 1002.1 380C956.1 317.3 887.8 275 845 282.7ZM551 639C484.2 639.5 478.1 639.7 473 641.4C453.9 647.8 445.4 656.5 433.1 682.2C420.8 708 391.4 773.3 368.8 825C348.7 871 354.8 864.9 299.5 894.5C279.1 905.3 259.6 916.2 256 918.5C229.7 936 218.6 964.1 235.2 971.1C237.9 972.3 258.3 972.5 356 972.5H473.5L478.2 969.8C484.8 965.9 486.4 962.6 490.9 943.7C503.3 892.5 510.5 870.4 541.7 790C556.8 750.9 558.9 746.9 564.3 747C568.2 747.1 570.4 749 598.8 776.1C638.6 814.1 640.6 815.9 645.8 818.3C652.4 821.4 822.5 821.8 834.3 818.8C874.2 808.5 875.3 772 836.7 736.7C801.1 704.1 722.5 645.9 707.1 640.8C699.3 638.2 678.6 637.9 551 639Z"/>
+    </svg>
+    <span class="setup-number" aria-label="Step 1">1</span>
+    <h2 id="setup">Add Form to Chrome</h2>
+    <p class="lead">On your computer, use the Chrome profile where you apply for jobs. In the store, choose <b>Add to Chrome</b>, then <b>Add extension</b>.</p>
+    <a class="go" href="https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm" target="_blank" rel="noopener">
+      <svg aria-hidden="true" fill="currentColor"><use href="#mark"/></svg>Open Chrome Web Store
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19 19 5M6 5h13v13"/></svg>
+    </a>
+    <p class="needs">Already have Form in Chrome? Skip to step 2.</p>
+  </div>
+  <div class="connect">
+    <span class="setup-number" aria-label="Step 2">2</span>
+    <h2>Connect your agent</h2>
+    <div class="ways" role="group" aria-label="How to install the connector"><button type="button" aria-pressed="true">Ask my agent</button><button type="button" aria-pressed="false">Do it myself</button></div>
     <div class="both">
-      <div><h2 id="setup">Set it up with one message</h2>
-        <p class="lead">Send this to your agent. It does the installing.</p>
+      <div>
+        <p class="lead">Paste this message into an agent that can run commands on your computer. Your agent will install the companion app and check the connection.</p>
         <button type="button" class="copy" data-copy="Install Form for me: https://github.com/liammmcauliffe/form"><b>Install Form for me: <u>https://github.com/<wbr>liammmcauliffe/form</u></b><span>Copy</span></button>
-        <p class="needs">You need macOS, Linux (preview), or Windows (preview), regular desktop Google Chrome, and an agent that can run commands on your computer. Form gets everything else it needs by itself.</p></div>
-      <div inert><h2>Set it up yourself</h2>
+        <p class="needs">Keep Chrome open. Once connected, your agent will ask for your résumé and a few answers. Works on macOS, with previews for Linux and Windows.</p></div>
+      <div inert>
         <div class="systems" role="group" aria-label="Your computer"><button type="button" data-os="macos" aria-pressed="true">macOS</button><button type="button" data-os="linux" aria-pressed="false">Linux (preview)</button><button type="button" data-os="windows" aria-pressed="false">Windows (preview)</button></div>
         <ol>
           <li><span id="install-label">Pick your agent, then run this in Terminal.</span><button type="button" class="copy" id="install-command" data-copy="curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent chatgpt"><code id="install-code">curl -fsSL https://raw.githubusercontent.com/<wbr>liammmcauliffe/form/main/install.sh | sh -s -- --agent <b>chatgpt</b></code><span>Copy</span></button>
-            <div class="whose" role="group" aria-label="Your agent"><button type="button" data-agent="chatgpt" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#openai"/></svg>ChatGPT / Codex</button><button type="button" data-agent="claude" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#claude"/></svg>Claude Code</button><button type="button" data-agent="cursor" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#cursor"/></svg>Cursor</button><button type="button" data-agent="gemini" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#gemini"/></svg>Gemini</button><button type="button" data-agent="other" aria-pressed="false">Other</button></div></li>
-          <li><span>Run <code id="extension-command">~/Form/form extension</code> and follow the steps it prints.</span></li>
+            <div class="whose" role="group" aria-label="Your agent"><button type="button" data-agent="chatgpt" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#openai"/></svg>ChatGPT / Codex</button><button type="button" data-agent="claude" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#claude"/></svg>Claude Code</button><button type="button" data-agent="cursor" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#cursor"/></svg>Cursor</button><button type="button" data-agent="gemini" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#gemini"/></svg>Gemini CLI</button><button type="button" data-agent="other" aria-pressed="false">Other</button></div></li>
+          <li id="manual-agent" hidden><span>Add the settings the installer prints to your agent’s MCP configuration.</span></li>
+          <li><span>Keep Chrome open and run <code id="check-command">~/Form/form check</code> to verify the connection.</span></li>
           <li><span>Quit your agent, open it again, and send “Set up Form”.</span></li>
         </ol>
-        <p class="needs" id="os-needs">Use <code>~/Form/form</code> for setup, extension, check and uninstall. Requires regular desktop Google Chrome. Passwords stay in macOS Keychain, and Form bundles Node 20+ if it isn’t installed.</p></div>
+        <p class="needs" id="os-needs">Use <code>~/Form/form</code> for setup, extension, check and uninstall. Requires regular desktop Google Chrome. Passwords stay in macOS Keychain, and Form downloads Node if needed.</p></div>
     </div>
-  </div>
-  <div class="chat" role="group" aria-label="An example of installing and setting up Form">
-    <svg class="mascot typing" viewBox="0 0 1099 973" width="1099" height="973" style="color:var(--blue)" aria-hidden="true" focusable="false">
-      <path fill="currentColor" fill-rule="evenodd" d="M36 1.4C14.4 6 -1.4 26.9 0.3 48.5C1.1 58.7 25.2 124.3 83.7 275.5C93.7 301.3 108.4 338.6 147.3 436.5C178.5 515.1 207.2 584.7 212.8 595.3C219.5 608.2 231.8 617.7 246 621C254.6 623.1 686 621.6 690 619.5C702 613.3 690.4 600.5 659.5 585.9C631.3 572.6 631.3 572.6 413.2 572.2C356.8 572 309.9 571.5 308.6 571C306.9 570.4 305.2 567.6 302.2 560.3C291.7 535.1 257.4 451.1 237.5 402C230.5 384.7 219.8 358.3 213.8 343.5C207.8 328.6 197.3 302.8 190.5 286C177.4 253.6 172.4 241.2 151.8 190.5C144.6 172.9 131.1 139.6 121.8 116.5C104 72.6 88.9 36.1 84 25.3C75.7 7 55.8 -2.9 36 1.4ZM729 61.7C656.5 69.5 598.5 131 598.6 200C598.6 221.4 599.2 223.7 614.4 266C630.8 311.7 628.6 310.1 656 295.4C664.6 290.8 672.7 287 674.2 287C677.6 287 678.1 287.4 698.2 310.5C720.2 335.7 718.9 334.5 726 334.5C731.7 334.5 731.8 334.4 752.1 320.9C832.3 267.2 838 263 848.6 249.7C879.3 211.2 878.1 156.6 845.7 112.6C819.6 77.3 773.1 57 729 61.7ZM738.1 179.9C742 183.8 741.8 186.8 737.1 192.7C729.4 202.5 714.9 212.1 701.9 216.1C675.3 224.3 633.3 208 646 194.5C649.4 190.9 653.5 191.3 662.7 196C681.7 205.7 702 202.3 718.8 186.6C730.4 175.8 733 174.9 738.1 179.9ZM845 282.7C839.4 283.7 825.8 291.2 814.5 299.5C736 356.8 730.7 375.7 762.8 484.4C770.8 511.5 769.6 510.1 786.6 513.5C819.5 520.3 833.1 519 836.1 509C838.1 502.5 834.8 478.2 828 447.8C823.9 429.5 824.2 425.5 830.1 422.4C839.7 417.5 842.7 422 848.9 450.5C863.7 519.2 858.8 535.8 823 537.7C792.3 539.3 749.5 528.8 651.5 496C596.8 477.7 586.5 475.3 564.2 476.3C525.1 477.9 497.5 500.2 486.4 539.1C482.4 552.8 486 560 496.7 560C504.6 560 508 556.1 512 543C518.1 522.3 533.7 505.4 539.2 513.4C540.8 515.7 539.8 517.9 535.5 522.6C521.1 537.8 519.5 557.1 532.5 560C541.1 561.9 547.3 557.2 550.9 545.9C556.8 527.3 571.5 510.9 579.4 514C583.9 515.7 582.9 519.7 576.5 525.3C566.7 533.9 561.2 548.8 565.4 555.3C570.3 562.7 580.9 562.3 590.3 554.4C593.5 551.7 593.6 551.7 605.5 552.3C632.6 553.6 644.2 557.5 693.5 581.5C776.9 622.2 821.2 635.3 869.9 633.7C905.9 632.6 926 621.8 939.1 596.7C954.7 566.7 955.2 500.8 940.3 437.7C936.9 423 937.8 418.9 945.3 416.1C951.2 413.8 955.8 417.5 958.5 426.8C975.4 483.8 976.1 563.9 960.1 602.6C938.8 654.4 875.3 669.6 787.4 644C775.3 640.4 772.6 640.3 770.6 643.1C768 646.8 770.3 650.2 780.8 658.2C827 693.2 860.3 722.4 872.3 738.5C900.3 775.9 894.2 818.9 858.5 836C842 843.9 850.5 843.3 728 844C605.3 844.7 609.1 844.4 585.8 852.4C520.3 874.7 515.9 950.8 579 970.2C586.5 972.5 586.5 972.5 757 972.8C957.1 973.2 951 973.4 974.6 962.6C1041.8 931.5 1091.6 823.8 1098 695.9C1103.3 590.7 1065.6 466.5 1002.1 380C956.1 317.3 887.8 275 845 282.7ZM551 639C484.2 639.5 478.1 639.7 473 641.4C453.9 647.8 445.4 656.5 433.1 682.2C420.8 708 391.4 773.3 368.8 825C348.7 871 354.8 864.9 299.5 894.5C279.1 905.3 259.6 916.2 256 918.5C229.7 936 218.6 964.1 235.2 971.1C237.9 972.3 258.3 972.5 356 972.5H473.5L478.2 969.8C484.8 965.9 486.4 962.6 490.9 943.7C503.3 892.5 510.5 870.4 541.7 790C556.8 750.9 558.9 746.9 564.3 747C568.2 747.1 570.4 749 598.8 776.1C638.6 814.1 640.6 815.9 645.8 818.3C652.4 821.4 822.5 821.8 834.3 818.8C874.2 808.5 875.3 772 836.7 736.7C801.1 704.1 722.5 645.9 707.1 640.8C699.3 638.2 678.6 637.9 551 639Z"/>
-    </svg>
-    <p class="me">Install Form for me</p><p>Installed. I’ve opened Form in the Chrome Web Store. Choose Add to Chrome.</p><p class="me">Added it</p><p>Connected. Send me your résumé and I’ll start from that.</p><p class="me">Ada Lovelace.pdf</p><p>Got your name, email, phone and links. When could you start?</p>
-    <p class="choices" role="group" aria-label="When could you start?"><button type="button" aria-pressed="false">Right away</button><button type="button" aria-pressed="false">In two weeks</button><button type="button" aria-pressed="true">When this term ends</button></p><p>Saved. Form will answer that from now on.</p>
   </div>
 </section>
 </main>
@@ -545,7 +552,7 @@ code{font:500 .92em ui-monospace,Menlo,monospace}
   <div class="sign">
     <div class="name" role="img" aria-label="Form"><pre aria-hidden="true" translate="no"></pre></div>
   </div>
-  <div class="base"><p>Not affiliated with the companies or agents shown.</p><a href="https://github.com/liammmcauliffe/form">GitHub</a><a href="/privacy">Privacy</a></div>
+  <div class="base"><p>Not affiliated with the companies or agents shown.</p><a href="https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm">Chrome Web Store</a><a href="https://github.com/liammmcauliffe/form">GitHub</a><a href="/privacy">Privacy</a></div>
 </footer>
 <p class="sr copied" role="status"></p>
 <script>
@@ -1101,21 +1108,21 @@ const INSTALLS={
     label:'Pick your agent, then run this in Terminal.',
     command:name=>`curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent ${name}`,
     markup:name=>`curl -fsSL https://raw.githubusercontent.com/<wbr>liammmcauliffe/form/main/install.sh | sh -s -- --agent <b>${name}</b>`,
-    extension:'~/Form/form extension',
-    needs:'Use <code>~/Form/form</code> for setup, extension, check and uninstall. Requires regular desktop Google Chrome. Passwords stay in macOS Keychain, and Form bundles Node 20+ if it isn’t installed.',
+    check:'~/Form/form check',
+    needs:'Use <code>~/Form/form</code> for setup, extension, check and uninstall. Requires regular desktop Google Chrome. Passwords stay in macOS Keychain, and Form downloads Node if needed.',
   },
   linux:{
     label:'Pick your agent, then run this in a terminal.',
     command:name=>`curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent ${name}`,
     markup:name=>`curl -fsSL https://raw.githubusercontent.com/<wbr>liammmcauliffe/form/main/install.sh | sh -s -- --agent <b>${name}</b>`,
-    extension:'~/Form/form extension',
+    check:'~/Form/form check',
     needs:'Use <code>~/Form/form</code> for setup, extension, check and uninstall. Linux preview needs regular desktop Google Chrome. Form gets Node if it isn’t installed. Saving passwords needs <code>secret-tool</code>, which Form gets on Debian and Ubuntu, and an unlocked keyring.',
   },
   windows:{
     label:'Pick your agent, then run these two lines in Windows PowerShell 5.1. The policy bypass applies only to this script.',
     command:name=>`Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\\form-install.ps1"\npowershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\\form-install.ps1" -Agent ${name}`,
     markup:name=>`<span>Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/<wbr>liammmcauliffe/form/main/install.ps1 -OutFile "$env:TEMP\\form-install.ps1"</span><span>powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\\form-install.ps1" -Agent <b>${name}</b></span>`,
-    extension:'~/Form/form.cmd extension',
+    check:'~/Form/form.cmd check',
     needs:'Use <code>~/Form/form.cmd</code> for setup, extension, check and uninstall. Windows preview needs regular desktop Google Chrome. Form gets Node if it isn’t installed. Passwords stay protected with Windows DPAPI.',
   },
 };
@@ -1124,7 +1131,8 @@ let system=/Win/i.test(navigator.platform)?'windows':/Linux/i.test(navigator.pla
 const showInstall=()=>{
   const spec=INSTALLS[system];
   installLine.dataset.copy=spec.command(agent);installCode.innerHTML=spec.markup(agent);
-  $('#install-label').textContent=spec.label;$('#extension-command').textContent=spec.extension;$('#os-needs').innerHTML=spec.needs;
+  $('#install-label').textContent=spec.label;$('#check-command').textContent=spec.check;$('#os-needs').innerHTML=spec.needs;
+  $('#manual-agent').hidden=agent!=='other';
 };
 const showSystem=()=>systems.forEach(b=>b.setAttribute('aria-pressed',b.dataset.os===system));
 systems.forEach(b=>b.onclick=()=>{system=b.dataset.os;showSystem();showInstall()});showSystem();
@@ -1134,11 +1142,8 @@ whose.forEach(b=>b.onclick=()=>{
 });
 showInstall();
 
-const choices=$$('.choices button');
-choices.forEach(b=>b.onclick=()=>choices.forEach(o=>o.setAttribute('aria-pressed',o===b)));
-
 const copy=async(says,label,rest)=>{
-  try{await navigator.clipboard.writeText(says)}catch{prompt('Copy this message:',says);return}
+  try{await navigator.clipboard.writeText(says)}catch{prompt('Select and copy the text below',says);return}
   label.textContent=$('.copied').textContent='Copied';
   setTimeout(()=>{label.textContent=rest;$('.copied').textContent=''},2400);
 };

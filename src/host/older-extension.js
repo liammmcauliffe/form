@@ -18,12 +18,15 @@ let older = false;
 export const isOlderExtension = () => older;
 
 /**
- * Finds out from the answer to `host.ready`. Only a clear "no such command" counts.
+ * Finds out from the answer to `host.ready`. Probe for a missing command only when the version is absent.
  * @param {any} ready @param {Ask} ask
  */
 export async function meetExtension(ready, ask) {
   older = false;
-  if (ready?.version) return older;
+  if (ready?.version) {
+    older = ready.version === '0.9.0';
+    return older;
+  }
   // Tab -1 is never open, so a newer Extension refuses this without doing anything.
   older = await ask('internal.report.copy', { tab: -1 }).then(() => false, (error) => error?.code === 'unknown_method');
   return older;
@@ -33,7 +36,7 @@ const NOTICE = / with noticeAccepted: true\. The notice: "([^]*)"$/;
 /** @param {any} reply */
 const noticeIn = (reply) => (reply?.status === 'needs_applicant' ? NOTICE.exec(reply.message ?? '')?.[1] : undefined);
 
-const OLDER = 'The Form extension in Chrome is an older version, and Chrome updates it by itself.';
+const OLDER = 'The Form extension in Chrome is an older version, and Chrome updates Store copies automatically.';
 
 /** What the Applicant does about a Handoff in 0.9.0, which has a list in the toolbar and nothing more. @param {any} handoff */
 function howToHelp({ reason, sendWhenSolved }) {

@@ -23,11 +23,11 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 > Tell your agent what kind of jobs you want. Form opens each application, fills it in with your answers, attaches your résumé and sends it. You hear from your agent only when something needs you.
 >
 > WHAT YOU NEED
-> Form has two parts: this extension and a small free app on your computer that connects it to your agent. After you add the extension, it gives you one message to send your agent, which installs the app. It works on macOS, with previews for Windows and Linux. Your agent has to be able to run commands on your computer.
+> You need desktop Google Chrome and an agent that can run commands on your computer. Add Form to Chrome, then copy the message on the page that opens and send it to your agent. Your agent installs the free companion app and checks the connection. Form runs on macOS, with previews for Windows and Linux.
 >
 > WHAT IT DOES
 > • Fills in application forms, dropdowns and uploads
-> • Remembers each answer, so you give it once
+> • Reuses saved answers across applications
 > • Makes the account when an employer needs one, and keeps the password in your computer's secure password store
 > • Leaves CAPTCHAs and questions only you can answer for you
 > • Shows the jobs that need you one at a time, in Chrome or on your phone
@@ -42,7 +42,9 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 > • Your agent reads your answers and the application pages through Form, so the company that runs it, such as OpenAI for ChatGPT, can see them too. It never sees your passwords.
 > • Your private link, if you use it. It connects your phone to your computer. Public relays introduce the two, and can't read what passes between them.
 >
-> Form has no server, no accounts, no ads and no tracking. Its makers never receive your information. It's free and open source: https://github.com/liammmcauliffe/form
+> If a page doesn’t work, Form can save a problem report on your computer. You decide whether to share it. Review it first because reports posted on GitHub are public.
+>
+> Form has no server, no accounts, no ads and no tracking. It's free and open source: https://github.com/liammmcauliffe/form
 >
 > Form isn't affiliated with the companies or agents shown. The applications in the pictures are examples.
 
@@ -85,13 +87,13 @@ Leave the rest unticked. Read the three declarations below the list yourself bef
 
 ## Test instructions tab
 
-> Form needs its companion app and an AI agent that supports MCP. Without them, the extension shows a message with install steps. No account or payment is needed.
+> Form needs its companion app and an AI agent that supports MCP. If the companion app is missing, the extension shows a message with install steps. No account or payment is needed.
 >
 > To test on macOS, use a fresh test account. The cleanup deletes all Form data and saved passwords in that account. With the manual agent, uninstall reports a manual cleanup reminder and exits with status 1.
 > 1. Install the companion app. In Terminal, run: curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent other
 > 2. Add the extension. Its memory page opens and connects within 30 seconds. Answers typed there are saved in ~/.form.
 > 3. To see it work without an agent, open a page: ~/Form/form call open_application '{"url": "ADDRESS OF ANY JOB APPLICATION"}'. The reply lists the questions Form found and the tab's number.
-> 4. Fill in the saved answers: ~/Form/form call autofill '{"tab": TAB_NUMBER}'. Nothing is sent unless submit_application is called.
+> 4. Fill in the saved answers: ~/Form/form call autofill '{"tab": TAB_NUMBER}'. Use a test form. A site can save edits as you type. Do not submit it.
 >
 > To remove it: ~/Form/form uninstall --delete-data --yes
 >

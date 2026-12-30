@@ -1,6 +1,6 @@
 {
   "name": "form",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Lets an AI agent complete job applications in your browser.",
   "type": "module",
   "private": true,

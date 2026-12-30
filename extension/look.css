@@ -39,6 +39,14 @@ button:disabled { opacity: 0.55; }
 .logo { display: inline-flex; align-items: baseline; gap: 0.13em; color: var(--blue); font: 700 30px/1 var(--show); letter-spacing: -0.028em; }
 .logo::before { content: ""; flex: none; width: 0.90em; height: 0.90em; background: currentColor; -webkit-mask: url(icons/scribe.svg) center/contain no-repeat; mask: url(icons/scribe.svg) center/contain no-repeat; transform: translateY(4.83%); }
 
+#install { display: grid; gap: 14px; padding: clamp(18px, 3vw, 36px); border-radius: 26px; background: var(--fill); }
+#install strong { font: 600 clamp(26px, 3vw, 40px)/1.08 var(--show); letter-spacing: -0.02em; }
+#install p { max-width: 44ch; text-wrap: pretty; }
+#install .instruction { padding: 16px; border-radius: 16px; background: var(--card); color: var(--blue); overflow-wrap: anywhere; user-select: all; }
+#install button { justify-self: start; padding: 12px 20px; border-radius: 14px; background: var(--press); color: var(--on-press); font-weight: 600; cursor: pointer; }
+#install button:hover { background: var(--blue); }
+#install .quiet { font-size: 0.94em; color: var(--quiet); }
+
 .notice { display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--coral); color: #0d1030; }
 .notice button { justify-self: start; padding: 10px 16px; margin: 8px 0; border-radius: 12px; background: #0d1030; color: white; font-weight: 600; cursor: pointer; }
 .notice button:hover { background: #1b35ff; }

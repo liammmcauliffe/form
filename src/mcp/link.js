@@ -1,7 +1,7 @@
 import { JobProgress } from './job-progress.js';
 import { connect } from 'node:net';
 import { Peer, FormError } from '../../extension/shared/peer.js';
-import { socketPath } from '../shared/paths.js';
+import { socketPath, storeUrl } from '../shared/paths.js';
 import { encodeLine, lineDecoder } from '../shared/framing.js';
 import { chromeState } from '../shared/chrome.js';
 import { chromeLeftLongAgo } from '../shared/chrome-left.js';
@@ -106,7 +106,7 @@ export class Link {
     throw !closed && (await this.#lookForChrome()) === 'running'
       ? new FormError(
           'extension_not_connected',
-          `Chrome is open, but the Form extension isn't connected. Ask the Applicant to check that Form is turned on at chrome://extensions, or run \`${process.platform === 'win32' ? '.\\form.cmd' : './form'} check\` in the Form folder.`,
+          `Chrome is open, but the Form extension isn't connected. Check chrome://extensions in the Applicant's profile. Enable Form if disabled. Only if missing, add Form from ${storeUrl()}. Then run \`${process.platform === 'win32' ? '.\\form.cmd' : './form'} check\` in the Form folder.`,
         )
       : new FormError('chrome_closed', 'Chrome is closed. Ask the Applicant to open Google Chrome, then try again.');
   }

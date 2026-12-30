@@ -5,7 +5,7 @@ import {
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { FormError } from '../../extension/shared/peer.js';
-import { EXTENSION_ID, HOST_NAME, storeId } from '../shared/paths.js';
+import { EXTENSION_ID, HOST_NAME, storeId, storeUrl } from '../shared/paths.js';
 import { AGENTS, agentName, OTHER } from './agents.js';
 import { command, readJson, readText, root, serverFile, SKILLS, writeWhole } from './places.js';
 import {
@@ -283,9 +283,9 @@ function installedChrome(places) {
   return chrome;
 }
 
-/** Opens the Extension's page in the Chrome Web Store. Chrome only lets a person, or an agent using the screen, add it. @param {Places} places @param {string} id */
-export async function openStorePage(places, id) {
-  const url = `https://chromewebstore.google.com/detail/${id}`;
+/** Opens the Extension's page in the Chrome Web Store. Chrome only lets a person, or an agent using the screen, add it. @param {Places} places */
+export async function openStorePage(places) {
+  const url = storeUrl();
   return { url, opened: await launchChrome(installedChrome(places), url, { platform: places.platform }) };
 }
 

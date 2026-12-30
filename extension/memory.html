@@ -31,15 +31,17 @@
         <details><summary>Check it yourself</summary><p>From the Form folder, run <code>./form check</code> or <code>.\form.cmd check</code> on Windows.</p></details>
       </div>
 
-      <div id="install" class="notice" role="alert" hidden>
-        <strong>One more step</strong>
-        <p>Form also needs a small app on your computer. Send this message to your agent, such as ChatGPT or Claude Code, and it installs the app for you. This page connects by itself when it’s ready.</p>
-        <button id="install-copy" type="button">Copy message for my agent</button>
+      <div id="install" role="status" hidden>
+        <strong></strong>
+        <p></p>
+        <div class="instruction"></div>
+        <button id="install-copy" type="button">Copy message</button>
+        <p class="quiet">Keep Chrome open. Form will connect automatically.</p>
       </div>
 
       <div id="blank" hidden>
-        <h2>Nothing here yet</h2>
-        <p>Send this to your agent. It asks a few questions, and the answers show up here.</p>
+        <h2>No saved answers yet</h2>
+        <p>Send this message to your agent. Your answers to its setup questions will appear here.</p>
         <button id="copy" type="button"><b>Set up Form</b><span>Copy</span></button>
       </div>
 
@@ -146,7 +148,7 @@
             <div class="setting">
               <div>
                 <label for="phone-link">Answer from your phone or another computer</label>
-                <p class="hint" id="phone-link-hint">Your agent gives you a private link when something needs you. Open it anywhere to answer questions and solve CAPTCHAs. There’s nothing to install. Your devices connect to each other, and everything between them is encrypted. Anyone with the link can see and answer what’s waiting, so keep it to yourself.</p>
+                <p class="hint" id="phone-link-hint">Your agent sends you a link when a question or CAPTCHA needs you. Anyone with the link can see and answer what’s waiting. Making a new link disables the old one.</p>
                 <span class="state" id="phone-link-state" role="status"></span>
               </div>
               <input id="phone-link" class="switch" type="checkbox" role="switch" aria-describedby="phone-link-hint" disabled>
@@ -156,7 +158,7 @@
 
           <section aria-labelledby="reports-title" id="reports" hidden>
             <h2 id="reports-title">Problem reports</h2>
-            <p class="hint">Pages Form couldn’t work, saved so they can be fixed. Your answers and details are taken out, and nothing is sent unless you send it. Reports on GitHub are public, so look through the file first.</p>
+            <p class="hint">Form saves reports on this computer when it gets stuck. Review each file before sharing it. Form removes personal details it recognizes, but GitHub issues are public.</p>
             <ul></ul>
             <p id="reports-state" class="hint" role="status"></p>
           </section>
@@ -181,7 +183,7 @@
               <p class="hint" id="shared-detail"></p>
               <div>
                 <input id="shared-password" type="password" autocomplete="new-password" aria-describedby="shared-detail">
-                <button class="soft" type="submit">Save</button>
+                <button class="soft" type="submit">Save password</button>
               </div>
               <span class="state" id="shared-state"></span>
             </form>

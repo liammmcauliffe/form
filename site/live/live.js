@@ -20,7 +20,7 @@ else {
   let timer = 0;
   const wait = () => {
     clearTimeout(timer);
-    timer = window.setTimeout(() => say('Nothing is waiting for you', 'If your agent just asked you for something, check that its computer is on and Chrome is open. This page keeps trying.'), SLOW_MS);
+    timer = window.setTimeout(() => say('Still trying to connect…', 'Check that Chrome is open on the computer running Form and that you’re using your latest link.'), SLOW_MS);
   };
   wait();
   // Tests use relays of their own. They can't be set in a real link.
@@ -33,7 +33,7 @@ else {
       if (count) say();
       else say('You’re all caught up', 'Keep this page open and anything new shows up here.');
     } else if (wasConnected) {
-      say('Reconnecting…', 'Your agent’s computer went quiet.');
+      say('Reconnecting…', 'This device lost its connection to Form.');
       wait();
     }
     find('#deck').hidden = !connected || !count;

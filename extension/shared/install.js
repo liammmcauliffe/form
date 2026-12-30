@@ -11,21 +11,30 @@ export const needsInstall = (error) => Object.hasOwn(MESSAGES, error?.code ?? ''
 /** Shows the notice for this problem, or hides it. @param {any} [error] */
 export function showInstall(error) {
   const notice = /** @type {HTMLElement} */ (document.querySelector('#install'));
-  notice.hidden = !needsInstall(error);
-  if (!needsInstall(error)) return;
+  if (!needsInstall(error)) {
+    notice.hidden = true;
+    return;
+  }
+  if (!notice.hidden && notice.dataset.problem === error.code) return;
+  notice.dataset.problem = error.code;
+  const update = error.code === 'host_outdated';
+  const message = MESSAGES[error.code];
   const title = /** @type {HTMLElement} */ (notice.querySelector('strong'));
   const detail = /** @type {HTMLElement} */ (notice.querySelector('p'));
-  if (error.code === 'host_outdated') {
-    title.textContent = 'Form needs an update';
-    detail.textContent = 'The part of Form on your computer is older than this extension. Send this message to your agent and it updates it for you.';
-  }
+  const instruction = /** @type {HTMLElement} */ (notice.querySelector('.instruction'));
   const button = /** @type {HTMLButtonElement} */ (notice.querySelector('button'));
+  title.textContent = update ? 'Form needs an update' : 'Connect your agent';
+  detail.textContent = update
+    ? 'Keep the extension installed. Send this message to your agent to update the companion app on this computer.'
+    : 'To install Form’s companion app, send this message to an agent that can run commands on this computer.';
+  instruction.textContent = message;
+  button.textContent = 'Copy message';
+  notice.hidden = false;
   button.onclick = async () => {
-    const message = MESSAGES[error.code];
     try {
       await navigator.clipboard.writeText(message);
       button.textContent = 'Copied';
-      setTimeout(() => (button.textContent = 'Copy message for my agent'), 2400);
+      setTimeout(() => (button.textContent = 'Copy message'), 2400);
     } catch {
       window.prompt('Copy this message for your agent', message);
     }

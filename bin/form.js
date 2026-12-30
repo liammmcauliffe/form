@@ -15,7 +15,6 @@ import {
   connectAgent, connectChrome, connectedAgents, entry, installPackages, installSkills, openExtensionsPage, openStorePage,
   refuseConflicts, removeEverything, saveRecord,
 } from '../src/install/steps.js';
-import { storeId } from '../src/shared/paths.js';
 
 const say = console.log;
 const places = findPlaces();
@@ -24,7 +23,7 @@ const localForm = places.platform === 'win32' ? '.\\form.cmd' : './form';
 const help = `Form lets your agent complete job applications in your browser.
 
   ${localForm} setup --agent NAME   Connect Form to Chrome and your agent
-  ${localForm} extension            Open the page where you add Form to Chrome
+  ${localForm} extension            Open Form in the Chrome Web Store
   ${localForm} check                Find out what isn't working and how to fix it
   ${localForm} uninstall            Remove Form, but keep your answers
   ${localForm} tools [NAME]         List what your agent can do with Form, or explain one
@@ -111,7 +110,7 @@ Agents: Form is already set up, so don't ask the setup questions again. After st
   say(`
 Two steps left.
 
-1. Add the Form extension to Chrome. This opens the page and tells you what to press:
+1. If Form is already in Chrome, keep it enabled and skip to step 2. Otherwise open its Chrome Web Store listing:
 
    ${formCommand} extension
 
@@ -147,10 +146,12 @@ async function call(name, input) {
 /** @param {boolean} fromFolder load this folder's copy, even if Form is in the Chrome Web Store */
 async function extension(fromFolder) {
   if ((await checkExtension(places)).ok) return say('✓ The Form extension is already connected.');
-  const id = storeId();
-  if (id && !fromFolder) {
-    const { url, opened } = await openStorePage(places, id);
-    return say(`${opened ? "Form's page in the Chrome Web Store should be open now." : `Open this page in Chrome: ${url}`} On that page:
+  if (!fromFolder) {
+    const { url, opened } = await openStorePage(places);
+    return say(`${opened ? "Form's Chrome Web Store listing should be open." : 'Open this listing in Google Chrome.'}
+${url}
+
+Use the Chrome profile where you apply for jobs. If Form is already installed, enable it at chrome://extensions instead of adding another copy. Otherwise:
 
 1. Choose Add to Chrome.
 2. Choose Add extension.

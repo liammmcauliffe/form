@@ -81,6 +81,7 @@ async function practice() {
 }
 
 test('only an Extension without the newer commands counts as older', async () => {
+  assert.equal(await meetExtension({ version: '0.9.0' }, async () => assert.fail('no need to ask')), true);
   assert.equal(await meetExtension({ version: '0.9.1' }, async () => assert.fail('no need to ask')), false);
   assert.equal(await meetExtension(true, async () => { throw new FormError('not_found', 'No such tab'); }), false);
   assert.equal(await meetExtension(true, async () => { throw new FormError('timeout', 'Slow'); }), false);

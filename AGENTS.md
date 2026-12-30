@@ -2,6 +2,10 @@
 
 Read [how Form fits together](docs/architecture.md) first. Words have the meanings in [the glossary](GLOSSARY.md).
 
+## Interface text
+
+Use [Better Microcopy](https://github.com/rileycx/better-microcopy/blob/main/skills/better-microcopy/SKILL.md) whenever you write or review interface text anywhere in Form, including the website, extension, installer, terminal, and messages shown through agents. Read the linked skill if it isn't installed. Check the action behind each control and what happens when it fails.
+
 ## Tests
 
 - While you work, run the files your change touches: `npm test -- logins adp`.

@@ -1,6 +1,6 @@
 # Privacy
 
-Form runs on your computer on macOS, Linux (preview) and Windows (preview). It has no server, no accounts and no tracking. The people who make Form never receive any of your information.
+Form runs on your computer on macOS, Linux (preview) and Windows (preview). It has no server, no accounts and no tracking. Form doesn’t automatically send your information to its developers. If you choose to share a problem report, review it first.
 
 ## What Form saves
 
