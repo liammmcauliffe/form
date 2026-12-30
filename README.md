@@ -21,9 +21,7 @@ Send your agent this message:
 Install Form for me: https://github.com/liammmcauliffe/form
 ```
 
-Your agent installs the local app and opens [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm). Choose **Add to Chrome**, then **Add extension**. Keep Chrome open while your agent checks the connection and asks for your résumé.
-
-Already added Form to Chrome? Send the same message above to connect your agent. You only need one copy of the extension.
+Keep Chrome open while your agent installs the local app and checks the connection. If you already added Form, your agent can use that copy. Otherwise, open [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm). Choose **Add to Chrome**, then **Add extension**.
 
 You need regular desktop Google Chrome and an agent that can run commands on your computer. The installer gets everything else, without admin rights.
 

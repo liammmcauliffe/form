@@ -201,6 +201,7 @@ function Career41() {
 
 // Yazaki's SuccessFactors card names the field "Resume / CV" and only describes the dialog after it opens.
 function Yazaki() {
+  const Trigger = location.pathname === '/resume-button' ? 'button' : 'span';
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const pick = async (event) => {
@@ -213,7 +214,7 @@ function Yazaki() {
     <div className="attachmentField"><span id="resume-title">* Resume / CV</span>
       <div className="attachmentComponentInput">{name ? <span>{name}</span> : <div className="requiredFieldWrapper">
         <span>Upload a Resume</span>
-        <span role="button" tabIndex={0} aria-labelledby="resume-title" className="addAttachments"
+        <Trigger role={Trigger === 'span' ? 'button' : undefined} tabIndex={0} aria-labelledby="resume-title" className="addAttachments"
           style={{display:'block', width:20, height:20}} onClick={() => setOpen(true)} />
       </div>}</div>
     </div>
@@ -224,6 +225,6 @@ function Yazaki() {
   </>;
 }
 
-const PAGES = { career41: Career41, yazaki: Yazaki, sap: Sap, greenhouse: Greenhouse, lever: Lever, ashby: Ashby, drop: DropOnly, plain: Plain, questions: Questions };
+const PAGES = { career41: Career41, yazaki: Yazaki, 'resume-button': Yazaki, sap: Sap, greenhouse: Greenhouse, lever: Lever, ashby: Ashby, drop: DropOnly, plain: Plain, questions: Questions };
 const Page = PAGES[location.pathname.slice(1)];
 createRoot(document.getElementById('app')).render(<main><h1>Apply</h1><form><Page /></form></main>);

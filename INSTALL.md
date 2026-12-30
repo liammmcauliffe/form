@@ -1,5 +1,7 @@
 # Install Form
 
+In chat, give the result and any action the person needs to take. Keep commands, paths, tool names and connection details private unless asked. Never guess why a connection changed. On success, “Form is connected to Chrome” is enough.
+
 These steps are for an AI agent installing Form for someone. If you're doing it yourself, the [README](README.md) is shorter.
 
 Form lets you complete job applications in the person's browser. You'll download it, connect it to yourself, and add its extension to Chrome. It takes a few minutes.
@@ -66,7 +68,7 @@ If it prints an error, do what the error says, then run it again. If you can't d
 
 ## 3. Add the extension to Chrome
 
-Check `chrome://extensions` in the person's usual profile first. If Form is already there, enable it if needed and go to step 4. Never add a second copy. Keep any Memory tab with pending edits open.
+Run the check in step 4 first. If connected, skip to step 5. If only the extension connection fails, give it 30 seconds to reconnect and check again before asking for help or opening the Store. A failed connection alone says nothing about whether Form is installed. Check `chrome://extensions` in the person's usual profile first. If Form is already there, enable it if needed and go to step 4. Never add a second copy. Keep any Memory tab with pending edits open.
 
 If missing, run this command:
 

@@ -18,11 +18,13 @@ Settle these before searching:
 - **Titles.** Employers name the same job differently, so list four to eight titles for it. For marketing, that could be Marketing Coordinator, Growth Associate, Brand Assistant and Content Specialist. Take them from the work the résumé shows, not only from its job titles.
 - **Level.** Count full-time years and note the graduation date. A student wants internships, co-ops and new graduate roles. Most people can reach one step above their last job, not three.
 - **Musts.** Place or remote, work rights and sponsorship, pay, start date or term, and anything they ruled out, including employers and industries. Keep these apart from what they'd only prefer: a must drops a job, a preference moves it up or down.
-- **Strong points.** The three to five skills or projects with the best evidence. These decide the ranking.
+- **Strong points.** The three to five skills or projects with the best evidence. Use these to judge fit.
 
 ## 2. Search
 
-Search the web by title, place and employer site, such as `site:job-boards.greenhouse.io "marketing coordinator" Chicago`. Try `boards.greenhouse.io`, `jobs.lever.co`, `jobs.ashbyhq.com`, `apply.workable.com`, `jobs.smartrecruiters.com` and `myworkdayjobs.com`, then the same search with other titles. Search engines keep closed jobs for months, so treat a result as a lead, not an open job.
+For a broad search, aim to fill the entire batch on **Greenhouse, Lever and Ashby**. Form handles these sites best. Search by title and place on `job-boards.greenhouse.io`, `boards.greenhouse.io`, `jobs.lever.co` and `jobs.ashbyhq.com`. Try alternate titles and the employer feeds below across all three before widening the search. Check where Apply actually leads, including forms embedded on employer sites.
+
+If you still need good matches, expand to other employers and sites such as `apply.workable.com`, `jobs.smartrecruiters.com` and `myworkdayjobs.com`. Always honor a requested employer, site, list or order. Search engines keep closed jobs for months, so treat a result as a lead, not an open job.
 
 If a search brings mostly the wrong kind of job, change the words. Take better ones from a posting that did fit.
 
@@ -76,7 +78,7 @@ A staffing agency may list the same job as the employer. If two postings have ne
 
 ## 4. Rank them
 
-Put the jobs with the most of these first:
+First drop jobs that miss a must or fail the fit test below. For broad searches, put all remaining Greenhouse, Lever and Ashby jobs ahead of other sites. Rank within each group by these criteria:
 
 1. The résumé shows real evidence for the posting's main duties, not only its keywords. Judge it on what the posting marks as required, then on what it repeats.
 2. It's the right level, place and kind of work.
@@ -87,7 +89,7 @@ Prefer different employers. Keep one job from each unless the Applicant asked fo
 
 Test each job with one sentence: "They'd want this person because…", ending in something the résumé really says. If you can't finish it, drop the job. Then name the biggest gap. If a hiring manager would stop reading there, drop it too.
 
-Find a few more than you were asked for, since some will turn out to be closed. If there aren't enough good ones, try other titles, then nearby places, then other kinds of employers. Never loosen one of the Applicant's musts. If you're still short, use the ones you have. Say how many you looked at and which one must would open up the most jobs if they changed it.
+Find a few more than you were asked for, since some will turn out to be closed. For replacements, search the same three sites first. Never loosen one of the Applicant's musts. If you're still short, use the ones you have. Say how many you looked at and which one must would open up the most jobs if they changed it.
 
 ## 5. Hand them over
 

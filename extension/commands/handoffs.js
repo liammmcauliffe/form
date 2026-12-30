@@ -32,8 +32,8 @@ function currentSession() {
   })());
 }
 
-/** Whether this still waits for the Applicant. @param {Handoff} handoff */
-export const needsApplicant = ({ answer, result }) => !answer && !result;
+/** Agreements wait in chat. Only show requests the Applicant can act on here. @param {Handoff} handoff */
+export const needsApplicant = ({ reason, chatOnly, answer, result }) => !chatOnly && reason !== 'agreement' && !answer && !result;
 
 /** @returns {Promise<Handoff[]>} */
 export const list = () => askHost('handoffs.list');
@@ -241,18 +241,19 @@ export function watchHandoffs() {
 
 /** @type {import('./index.js').Commands} */
 export const handoffCommands = {
-  async 'handoff.set_aside'({ tab, reason, note, question, employer, job, choices, sendWhenSolved }) {
+  async 'handoff.set_aside'({ tab, reason, chatOnly, note, question, employer, job, choices, sendWhenSolved }) {
     const { url } = await requireTab(tab);
     const checks = reason === 'captcha' ? await readChecks(tab).catch(() => []) : [];
     const login = reason === 'sign_in' ? await waitingLogin(tab).catch(() => null) : null;
     await inTab(tab, () => keepLoaded(tab));
+    const { jobUrl } = await recordOf(tab);
     const handoff = await askHost('handoffs.save', {
-      tab, session: await currentSession(), url, reason, note, question, employer, job, choices, sendWhenSolved,
+      tab, session: await currentSession(), url, jobUrl, reason, chatOnly, note, question, employer, job, choices, sendWhenSolved,
       check: login ?? checks.find((check) => !check.solved)?.name,
     });
     done.delete(handoff.id);
     await refreshBadge();
-    return { id: handoff.id, tab, jobUrl: (await recordOf(tab)).jobUrl, message: 'Saved. Tell the Applicant what you need, then carry on with the next job.' };
+    return { id: handoff.id, tab, jobUrl, message: 'Saved. Tell the Applicant what you need, then carry on with the next job.' };
   },
 
   async 'handoff.states'() {

@@ -557,6 +557,13 @@
       const chunks = [];
       /** @param {Element} node @returns {boolean} */
       const visible = (node) => node.getAttribute('aria-hidden') !== 'true' && !node.matches(NOT_AGREEMENT_TEXT) && (getComputedStyle(node).display === 'contents' || shown(node));
+      const isDocumentLink = (/** @type {HTMLAnchorElement} */ link) => {
+        const href = link.getAttribute('href')?.trim();
+        return href && href !== '#' && /^https?:$/.test(link.protocol) && link.href.length < 500;
+      };
+      // Keep a signing link next to its text, within the same visibility and question boundaries.
+      const signingLink = (/** @type {Node} */ node) => (isSignature || isName) && node instanceof HTMLAnchorElement &&
+        isDocumentLink(node) && /\b(?:terms|arbitration|agreement|privacy)\b/i.test(textOf(node)) ? node.href : '';
       /** @param {Element} root */
       const visibleTextOf = (root) => {
         /** @type {string[]} */
@@ -568,6 +575,8 @@
               if (text) parts.push(text);
             } else if (child instanceof Element && visible(child)) walk(child);
           }
+          const url = signingLink(parent);
+          if (url) parts.push(url);
         };
         walk(root);
         return clean(parts.join(' '));
@@ -588,6 +597,8 @@
               if (visible(child) && before(child)) return true;
             }
           }
+          const url = signingLink(parent);
+          if (url) chunks.push(url);
           return false;
         };
         before(nearest);
@@ -628,8 +639,8 @@
             const title = [notice.getAttribute('aria-label'), notice.getAttribute('title')].find((name) => /privacy|data.protection/i.test(name ?? ''));
             statement = clean(statement + ' ' + (title || 'Privacy notice'));
           }
-          const policyUrls = links.filter((link) => /privacy|data.protection/i.test(textOf(link) + ' ' + link.href) || /\bterms\b/i.test(textOf(link)))
-            .map((link) => link.href).filter((href) => /^https?:\/\//i.test(href) && href.length < 500);
+          const policyUrls = links.filter(isDocumentLink).filter((link) => /privacy|data.protection/i.test(textOf(link) + ' ' + link.href) || /\b(?:terms|arbitration|agreement)\b/i.test(textOf(link)))
+            .map((link) => link.href);
           if (policyUrls.length) statement = clean(statement + ' ' + [...new Set(policyUrls)].join(' '));
           if (!noted.length && (/password|how we.ll communicate|by clicking .?continue/i.test(description) || /privacy|personal data/i.test(statement))) description = '';
           requiredConsent = /\b(?:consent|acceptance|agreement|acknowledg(?:e)?ment) (?:is )?required\b|\b(?:must|required to) (?:read and )?(?:agree|accept|consent|acknowledge)\b/i.test(statement);

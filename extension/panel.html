@@ -20,7 +20,7 @@
     <main>
       <div id="offline" class="notice" role="alert" hidden>
         <strong>Form can’t show your list right now</strong>
-        <p>Form’s companion app isn’t responding. Open a terminal, go to the Form folder and run <code>./form check</code>. On Windows, run <code>~/Form/form.cmd check</code>.</p>
+        <p>Ask your agent to reconnect Form.</p>
       </div>
 
       <div id="install" role="status" hidden>
@@ -37,6 +37,7 @@
         <p class="quiet" id="remembers"></p>
       </div>
 
+      <button type="button" class="plain" id="clear" title="Dismiss all requests on this computer. Tabs stay open." hidden>Clear all</button>
       <section id="mine" class="deck" aria-label="Jobs that need you" hidden></section>
       <div id="others"></div>
     </main>

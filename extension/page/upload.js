@@ -67,7 +67,7 @@
   // SuccessFactors creates the local file input in a separate source dialog.
   // Its trigger points at a panel inside that dialog, not at the file input.
   // SuccessFactors sometimes adds aria-describedby only after the source dialog opens.
-  const SAP_TRIGGER = '.attachmentField span.addAttachments[role="button"], .attachmentField .addAttachments[role="button"]';
+  const SAP_TRIGGER = '.attachmentField button.addAttachments, .attachmentField .addAttachments[role="button"]';
   const sapName = (/** @type {Element} */ trigger) =>
     [form.referenced(trigger, 'aria-labelledby'), trigger.getAttribute('aria-label'), trigger.textContent, trigger.closest('.attachmentField')?.textContent].map(clean).join(' ');
   /** @param {Element} trigger */

@@ -74,6 +74,7 @@ test('an application embedded in a company page takes the résumé', async () =>
 
 for (const [path, title] of [
   ['career41', 'Career41 opens the résumé source picker and confirms the file after the dialog disappears'],
+  ['resume-button', 'Upload a Resume works with a native SuccessFactors button'],
   ['yazaki', 'a SuccessFactors résumé card is found before its dialog names the upload'],
 ]) {
   test(title, async () => {

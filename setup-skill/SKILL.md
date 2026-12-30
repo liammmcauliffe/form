@@ -5,6 +5,8 @@ description: Use for installing Form, connecting the Chrome extension, repairing
 
 # Set up Form
 
+In chat, give the result and any action the person needs to take. Keep commands, paths, tool names and connection details private unless asked. Never guess why a connection changed. On success, “Form is connected to Chrome” is enough.
+
 ## Update Form
 
 When asked to update the software or sync it with GitHub, follow [UPDATE.md](UPDATE.md) beside this skill and stop there. Skip the interview, inbox checks and job search. Requests to update a résumé, saved answer or application are separate. Never update software in the background during an application.
@@ -18,7 +20,7 @@ If your app hasn't loaded Form's tools, such as right after installing, don't as
 Use the Chrome profile the Applicant uses for applications. If the local app is missing, follow [INSTALL.md](../INSTALL.md) from the Form folder or [the installation guide](https://raw.githubusercontent.com/liammmcauliffe/form/main/INSTALL.md). The extension alone cannot connect an agent.
 
 - Call `form_status`. If connected, keep that copy. If it returns `olderExtension`, follow its limits for this session. A working Store extension can be behind the local app.
-- If disconnected, open desktop Google Chrome and run `~/Form/form check` (Windows `~/Form/form.cmd check`). Fix any connector errors first. Check `chrome://extensions` for Form. Enable it if disabled. Keep Memory open while edits are pending.
+- If disconnected, open desktop Google Chrome only if closed. Allow 30 seconds for an existing extension to reconnect, then run `~/Form/form check` (Windows `~/Form/form.cmd check`). Fix any connector errors first. Check `chrome://extensions` for Form. Enable it if disabled. Keep Memory open while edits are pending.
 - Only if missing, run `~/Form/form extension` (Windows `~/Form/form.cmd extension`) or open [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm). Choose **Add to Chrome**, then **Add extension**. If you can't use that screen, send the Applicant the link and just those two steps. Never install a second copy or switch to developer mode to get a newer version.
 - Run the check again and verify `form_status`. If asked only to connect or repair, report the result and stop. During setup, you can save answers locally while Chrome is unavailable. Check again before finishing.
 

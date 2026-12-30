@@ -13,7 +13,7 @@ import { folder, readJson, writeAtomic } from './files.js';
  * solved, and `result` says how that went.
  *
  * @typedef {{
- *   id: string, tab: number, session: string, url: string,
+ *   id: string, tab: number, session: string, url: string, jobUrl?: string, chatOnly?: boolean,
  *   reason: 'captcha' | 'sign_in' | 'question' | 'agreement' | 'other', note: string, question: string | null,
  *   choices: string[] | null, sendWhenSolved: boolean,
  *   answer: string | null, result: {status: string, message?: string, evidence?: string} | null,
@@ -56,7 +56,7 @@ function write(handoff) {
 }
 
 /** Saves a Handoff. A tab has at most one, so setting it aside again updates it. @param {any} input @returns {Handoff} */
-export function saveHandoff({ tab, session, url, reason, note, question, employer, job, check, choices, sendWhenSolved }) {
+export function saveHandoff({ tab, session, url, jobUrl, reason, chatOnly, note, question, employer, job, check, choices, sendWhenSolved }) {
   if (!REASONS.includes(reason)) throw new FormError('bad_handoff', 'Give the reason as "captcha", "sign_in", "question", "agreement" or "other".');
   const now = new Date().toISOString();
   const existing = listHandoffs().find((handoff) => handoff.tab === tab && handoff.session === session);
@@ -67,6 +67,8 @@ export function saveHandoff({ tab, session, url, reason, note, question, employe
     tab,
     session,
     url,
+    jobUrl,
+    ...(reason === 'question' && chatOnly === true && { chatOnly: true }),
     reason,
     note: text(note, 'note', 1000),
     question: reason === 'question' || reason === 'agreement' ? text(question, 'question', 1000) : null,

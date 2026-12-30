@@ -25,7 +25,7 @@ export const make = (tag, properties = {}, ...children) => {
 
 /** @param {Card} card */
 const reasonOf = ({ reason, question, note }) =>
-  reason === 'captcha' ? 'Solve a CAPTCHA' : reason === 'sign_in' ? 'Press the sign-in button' : (question ?? note);
+  reason === 'captcha' ? 'CAPTCHA' : reason === 'sign_in' ? 'Press the sign-in button' : (question ?? note);
 
 export class Deck {
   /** @param {HTMLElement} root @param {Actions} actions */
@@ -133,7 +133,6 @@ export class Deck {
 
     if (reason === 'question' || reason === 'agreement') {
       words(question ?? note);
-      if (note && note !== question) words(note, 'quiet');
     }
     if (reason === 'agreement') {
       words('Yes lets your agent sign this for this job only.', 'quiet');
@@ -157,15 +156,15 @@ export class Deck {
       parts.push(form);
     } else if (reason === 'captcha' && look) {
       const holder = make('div', { className: 'check' });
-      words('This site wants a person to pass its check. Tap it right here.');
+      words('Solve the CAPTCHA below.');
       parts.push(holder);
       this.stopLooking = look(id, holder);
     } else {
-      words(reason === 'captcha' ? 'This site wants a person to pass its check.' : reason === 'sign_in' ? 'Form filled in the sign-in. Press its button.' : note);
+      if (reason !== 'captcha') words(reason === 'sign_in' ? 'Press the sign-in button.' : note);
       if (go) parts.push(this.button(reason === 'captcha' ? 'Solve it' : reason === 'sign_in' ? 'Go to the sign-in' : 'Go to the page', () => go(id), 'main'));
       else words(`Do this one in Chrome on ${where?.() || 'the computer your agent uses'}.`, 'quiet');
     }
-    if (reason === 'captcha') words(card.sendWhenSolved ? 'Form sends the application as soon as you’re done.' : 'Your agent carries on as soon as you’re done.', 'quiet');
+    if (reason === 'captcha') words(card.sendWhenSolved ? 'Form submits once you solve it.' : 'Your agent will take it from here.', 'quiet');
 
     const later = hasOthers && this.button('Skip for now', () => {
       this.later = [...this.later.filter((other) => other !== id), id];

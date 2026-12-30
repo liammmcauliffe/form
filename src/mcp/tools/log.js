@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { companyName, postingKey } from '../../shared/postings.js';
 import { CAUSES, listApplications, mayRetry, OUTCOMES, recordApplications, summarize } from '../../store/applications.js';
+import { listHandoffs, removeHandoff } from '../../store/handoffs.js';
 import { forecast } from '../forecast.js';
 import { readPostings, requirementsIn } from '../postings.js';
 
@@ -65,8 +66,19 @@ export const logTools = [
         evidence: z.string().trim().max(500).optional().describe('For a submitted job, what showed the employer has it'),
       })).min(1).max(100),
     },
-    async run({ jobs }) {
+    async run({ jobs }, link) {
       const saved = recordApplications(jobs);
+      // A final outcome can arrive outside the tab, e.g. an email confirmation.
+      const finished = new Set(saved.filter(({ outcome }) => outcome === 'submitted' || outcome === 'failed').map(({ url }) => postingKey(url)));
+      if (finished.size) {
+        let changed = false;
+        for (const item of listHandoffs()) {
+          if (item.result || !finished.has(postingKey(item.jobUrl ?? item.url))) continue;
+          removeHandoff(item.id);
+          changed = true;
+        }
+        if (changed) await link.request('handoff.refresh', {}, { waitMs: 1000 }).catch(() => {});
+      }
       return {
         saved: saved.map(({ employer, job, outcome, retryAt }) => ({ employer, job, outcome, ...(retryAt && { retryAt }) })),
         log: summarize(),

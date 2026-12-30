@@ -20,6 +20,14 @@ async function tell(type, details) {
   return reply?.result;
 }
 
+const clear = /** @type {HTMLButtonElement} */ (find('#clear'));
+/** @param {string} id */
+async function dismiss(id) {
+  await ask('handoffs.remove', { id }).catch((error) => {
+    if (error.code !== 'handoff_gone') throw error;
+  });
+}
+
 const mine = new Deck(find('#mine'), {
   async answer(id, answer) {
     await ask('handoffs.answer', { id, answer });
@@ -29,11 +37,21 @@ const mine = new Deck(find('#mine'), {
     await tell('form.show_handoff', { id });
   },
   async remove(id) {
-    await ask('handoffs.remove', { id }).catch((error) => {
-      if (error.code !== 'handoff_gone') throw error;
-    });
+    await dismiss(id);
     await refresh();
   },
+});
+
+clear.addEventListener('click', async () => {
+  clear.disabled = true;
+  try {
+    for (const { id } of mine.cards) await dismiss(id);
+    await refresh();
+  } catch {
+    mine.say('Couldn’t clear the list. Try again.');
+  } finally {
+    clear.disabled = false;
+  }
 });
 
 /** Agents on other computers, by their link's secret. @type {Map<string, {section: HTMLElement, count: number, close: () => void}>} */
@@ -50,6 +68,7 @@ async function refresh() {
   showInstall();
   isConnected = true;
   count = cards.length;
+  clear.hidden = !count;
   mine.show(cards);
   showEmpty();
 }
@@ -94,7 +113,7 @@ find('#memory').addEventListener('click', () => void openMemory());
 async function showMemory() {
   const { facts, resume, documents } = await ask('memory.read');
   const total = facts.length + (resume ? 1 : 0) + documents.length;
-  find('#remembers').textContent = total ? `Form remembers ${total} ${total === 1 ? 'thing' : 'things'} about you.` : 'Send your agent “Set up Form” to start.';
+  find('#remembers').textContent = total ? `${total} saved in Memory` : 'Send your agent “Set up Form” to start.';
   drawBrain(/** @type {HTMLCanvasElement} */ (document.querySelector('.brain'))).show(facts.map((/** @type {import('../src/store/facts.js').SavedFact} */ { key, question, value, sensitive }) => {
     const common = CATALOGUE.find((fact) => fact.key === key);
     const section = common?.section ?? 'other';
@@ -125,6 +144,7 @@ for (;;) {
     if (++failures > 1) {
       isConnected = false;
       count = 0;
+      clear.hidden = true;
       mine.show([]);
       showEmpty();
       showInstall(elsewhere() ? undefined : error);

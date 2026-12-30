@@ -17,7 +17,7 @@ const LONG_AGREEMENT = `Application Agreement: ${'These application terms apply 
 const agreement = `${HEAD}<main><form>
 <section><label for="first">First name</label><input id="first" required></section>
 <section>
-  <p>Application Agreement: I have read and agree to the terms of this application. By entering my initials, I sign this agreement electronically.</p>
+  <p><a href="/terms.pdf">Application Agreement</a>: I have read and agree to the terms of this application. By entering my initials, I sign this agreement electronically.</p>
   <p hidden>Hidden decoy agreement terms must not appear.</p>
   <div aria-hidden="true">ARIA hidden decoy agreement terms must not appear.</div>
   <div style="position:absolute;left:-9999px">Offscreen decoy agreement terms must not appear.</div>
@@ -130,6 +130,8 @@ test('agreement fields include visible nearby wording, avoid hidden text, and si
   assert.deepEqual([initials.agreement, signature.agreement, attest.agreement], [true, true, true]);
   assert.match(initials.description ?? '', /Application Agreement.*By entering my initials/);
   assert.doesNotMatch(initials.description ?? '', /Hidden decoy|ARIA hidden|Offscreen decoy/);
+  assert.ok(initials.description.includes('/terms.pdf'));
+  assert.ok(!signature.description.includes('/terms.pdf'));
   assert.match(signature.description ?? '', /full name as your electronic signature/);
   assert.match(attest.description ?? '', /accept the Application Agreement terms/);
   assert.deepEqual(
@@ -220,8 +222,8 @@ test('without native elicitation, set_aside persists the exact agreement questio
 
   const panel = await form.formPage('panel.html');
   try {
-    await panel.locator('.focus', { hasText: question }).waitFor();
-    assert.deepEqual(await panel.locator('.answers button').allInnerTexts(), ['Yes', 'No']);
+    await panel.getByText('Nothing needs you right now.').waitFor();
+    assert.equal(await panel.getByText(question).count(), 0);
   } finally {
     await panel.close();
   }

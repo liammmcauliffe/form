@@ -65,7 +65,7 @@ async function listAll(link) {
     }
   }
   return {
-    handoffs: handoffs.map(({ id, tab, url, reason, note, question, employer, job, createdAt, answer, result, sendWhenSolved }) => {
+    handoffs: handoffs.map(({ id, tab, url, reason, chatOnly, note, question, employer, job, createdAt, answer, result, sendWhenSolved }) => {
       const state = states.get(id);
       return {
         id,
@@ -73,6 +73,7 @@ async function listAll(link) {
         job,
         reason,
         note,
+        ...(chatOnly && { chatOnly }),
         ...(question && { question }),
         url,
         tab_open: state?.tab_open ?? null,
@@ -122,16 +123,17 @@ export const handoffTools = [
     name: 'set_aside',
     title: 'Set an application aside',
     description:
-      "Saves a Handoff: this application waits for the Applicant while you carry on with the next job. The tab stays open with its answers, and the Applicant sees it in Form's side panel in Chrome. Use it when a form's `checks` has one with solved false, when only the Applicant can answer a question, when a field has `agreement: true`, or when something else needs them. Never try to solve or get past a check yourself. For a field marked `agreement: true`, or anything else that clearly signs something, use reason \"agreement\" and ask a concrete, neutral, job-specific Yes/No question that states the exact signing action and the relevant terms as available. If the terms are unreadable, explicitly confirm the Applicant has already read and agrees to those specific terms. Never recommend an answer; ask in chat. They can answer there or in Form's panel. When the client supports form elicitation, this tool offers native Yes/No choices; otherwise it returns the exact question, choices and instruction to offer tappable choices or plain Yes / No in chat. If the Applicant already said yes in chat to signing this one, don't ask again. Only an explicit Yes permits signing that agreement for that job: re-read the form, use known initials or name (or ask if unknown), verify, and resume respecting Auto-submit and unclear submissions. No leaves it unsigned and skips the application. Ambiguous, missing, dismissed, cancelled or failed answers leave the Handoff pending. Never save the signature or decision to Memory or reuse it for another job, and never fill or submit in this tool. For any other question, ask it in chat as multiple choice, with a few ready answers to pick from. When they answer, save lasting facts only with save_fact (never a one-time salary answer), go back to the tab with read_form, fill it in, finish the application and call finish_handoff. For a CAPTCHA, tell them it's in Form's side panel, which opens from Chrome's toolbar, and set sendWhenSolved if nothing else is left. For a sign-in, ask them to choose Form in Chrome's toolbar and press the button; Form notices by itself. The Applicant can also answer or solve it in Form's side panel, or from any phone or computer with `phoneLink`: give them that link once per run, as it is. It's private to them, so never open it yourself or put it anywhere else. Setting the same tab aside again updates its Handoff. For a job opened with goOn, check saved and logged for the job copy and outcome, and handoffs for updates. A finished Handoff has already been logged and removed.",
+      "Saves a Handoff: this application waits for the Applicant while you carry on with the next job. The tab stays open with its answers, and agreements stay out of the Chrome sidebar. Use it when a form's `checks` has one with solved false, when only the Applicant can answer a question, when a field has `agreement: true`, or when something else needs them. Never try to solve or get past a check yourself. For a field marked `agreement: true`, or anything else that clearly signs something, use reason \"agreement\" and ask a concrete, neutral, job-specific Yes/No question that states the exact signing action and the relevant terms as available. If the terms are unreadable, explicitly confirm the Applicant has already read and agrees to those specific terms. Never recommend an answer; ask in chat. Group decisions in chat and link terms only when the site supplies a URL. When the client supports form elicitation, this tool offers native Yes/No choices; otherwise it returns the exact question, choices and instruction to offer tappable choices or plain Yes / No in chat. If the Applicant already said yes in chat to signing this one, don't ask again. Only an explicit Yes permits signing that agreement for that job: re-read the form, use known initials or name (or ask if unknown), verify, and resume respecting Auto-submit and unclear submissions. No leaves it unsigned and skips the application. Ambiguous, missing, dismissed, cancelled or failed answers leave the Handoff pending. Never save the signature or decision to Memory or reuse it for another job, and never fill or submit in this tool. For any other question, ask it in chat as multiple choice, with a few ready answers to pick from. When they answer, save lasting facts only with save_fact (never a one-time salary answer), go back to the tab with read_form, fill it in, finish the application and call finish_handoff. For a CAPTCHA, tell them it's in Form's side panel, which opens from Chrome's toolbar, and set sendWhenSolved if nothing else is left. For a sign-in, ask them to choose Form in Chrome's toolbar and press the button; Form notices by itself. Except for agreements and chat-only questions, the Applicant can also answer or solve it in Form's side panel, or from any phone or computer with `phoneLink`: give them that link once per run, as it is. It's private to them, so never open it yourself or put it anywhere else. Setting the same tab aside again updates its Handoff. For a job opened with goOn, check saved and logged for the job copy and outcome, and handoffs for updates. A finished Handoff has already been logged and removed.",
     input: {
       tab: z.number().int().describe('The tab number returned by open_application'),
       posting: z.string().max(20_000).optional().describe('Posting if check_jobs could not read it'),
       letter: z.string().max(10_000).optional().describe('The cover letter sent for this job'),
+      chatOnly: z.boolean().optional().describe('Set true for privacy questions. Ask in chat and keep the question off the sidebar. Agreements already work this way.'),
       deferPrompt: z.boolean().optional().describe('Set true during a batch with other jobs left. Save the question without blocking on a native dialog.'),
       reason: z.enum(['captcha', 'sign_in', 'question', 'agreement', 'other']).describe('"captcha" covers any check that wants a person. "sign_in" is for a login where sign_in returned "press_needed". "agreement" is for a signing/agreement field marked agreement: true'),
       sendWhenSolved: z.boolean().optional().describe('For a CAPTCHA. True when everything on the page is filled in and checked, and only the CAPTCHA and the submit button are left. Form then submits as soon as the Applicant solves it, so it can\'t expire while you work on another job. With Auto-submit off, it waits for them instead.'),
       choices: z.array(z.string().trim().min(1).max(200)).max(12).optional().describe('For a question: the ready answers to pick from, in the site\'s own words. The Applicant can tap one. Leave it out if any answer is possible.'),
-      note: z.string().describe('What the Applicant needs to do, in one short, plain sentence'),
+      note: z.string().describe('One short action. Omit the job, employer and any repeated question.'),
       question: z.string().optional().describe('The question to ask the Applicant. Needed when the reason is "question" or "agreement". For an agreement, make it concrete, neutral and job-specific: state the exact signing action, relevant terms as available, and if terms are unreadable explicitly confirm the Applicant has already read and agrees to those specific terms'),
       employer: z.string().describe("The employer's name"),
       job: z.string().describe('The job title'),
@@ -210,11 +212,11 @@ export const handoffTools = [
         const ready = handoffs.filter((/** @type {any} */ handoff) => handoff.answer || handoff.result || (handoff.captcha_solved && !handoff.sendWhenSolved) || handoff.sign_in_done);
         // An older Extension takes answers only in chat.
         const chatOnly = hasOlderExtension();
-        const canWatch = handoffs.some((/** @type {any} */ handoff) => handoff.captcha_solved === false || handoff.sign_in_done === false || (!chatOnly && ['question', 'agreement'].includes(handoff.reason)) || (handoff.sendWhenSolved && !handoff.result && handoff.captcha_solved !== null))
+        const canWatch = handoffs.some((/** @type {any} */ handoff) => handoff.captcha_solved === false || handoff.sign_in_done === false || (!chatOnly && !handoff.chatOnly && handoff.reason === 'question') || (handoff.sendWhenSolved && !handoff.result && handoff.captcha_solved !== null))
           // A page that's still loading can't tell yet.
           || (Date.now() - started < 10_000 && handoffs.some((/** @type {any} */ handoff) => handoff.tab_open && (handoff.captcha_solved === null || handoff.sign_in_done === null)));
         if (ready.length || problem || !canWatch || Date.now() - started > WAIT_MS) {
-          const nothingToWatch = chatOnly && !ready.length && !problem && !canWatch && handoffs.length > 0;
+          const nothingToWatch = (chatOnly || handoffs.every((/** @type {any} */ item) => item.chatOnly || item.reason === 'agreement')) && !ready.length && !problem && !canWatch && handoffs.length > 0;
           return { ready, still_waiting: handoffs.length - ready.length, ...(problem && { problem }),
             ...(nothingToWatch && { message: "Nothing here can be watched, so don't call this again. End with your summary and ask the Applicant to message you once they've done their part." }) };
         }

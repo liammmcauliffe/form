@@ -200,15 +200,15 @@ test('the panel shows one thing at a time, takes the answer and moves on', async
   const [one, two, three] = [await open('hcaptcha/One'), await open('none/Two'), await open('none/Three')];
   const { id } = await setAside(two.tab, { reason: 'question', question: 'When could you start?', choices: ['Now', 'In a month'], job: 'Writer', employer: 'Globex' });
   await setAside(one.tab, { job: 'Product Designer', employer: 'Acme' });
-  const signing = await setAside(three.tab, { reason: 'agreement', question: 'Do you agree to sign Initech’s terms?', job: 'Editor', employer: 'Initech', deferPrompt: true });
+  const startDate = await setAside(three.tab, { reason: 'question', question: 'When can you start?', job: 'Editor', employer: 'Initech', deferPrompt: true });
   await panel.getByRole('heading', { name: '3 jobs need you' }).waitFor();
-  assert.deepEqual(await panel.locator('.list .open').allInnerTexts(), ['Product Designer\nAcme\nSolve a CAPTCHA', 'Editor\nInitech\nDo you agree to sign Initech’s terms?']);
+  assert.deepEqual(await panel.locator('.list .open').allInnerTexts(), ['Product Designer\nAcme\nCAPTCHA', 'Editor\nInitech\nWhen can you start?']);
   assert.equal(await badge(), '3');
 
   // A half-typed answer survives the list changing underneath it.
   const box = panel.getByRole('textbox', { name: 'When could you start?' });
   await box.fill('In two');
-  await form.call('finish_handoff', { id: signing.id });
+  await form.call('finish_handoff', { id: startDate.id });
   await panel.getByRole('heading', { name: '2 jobs need you' }).waitFor();
   assert.equal(await box.inputValue(), 'In two');
   await box.fill('In two weeks');
@@ -227,21 +227,31 @@ test('the panel shows one thing at a time, takes the answer and moves on', async
   await panel.close();
 });
 
-test('an agreement answered in the panel counts as the explicit answer, once', async () => {
+test('Clear all dismisses local requests and leaves chat agreements and tabs alone', async () => {
   await clear();
   const { tab } = await open('none/Sign');
-  const ask = () => setAside(tab, { reason: 'agreement', question: 'Do you agree to sign?', job: 'Sign', deferPrompt: true });
-  const { id } = await ask();
-  assert.equal('can_sign' in (await handoff(id)), false);
+  const { id } = await setAside(tab, { reason: 'agreement', question: 'Do you agree to sign?', job: 'Sign', deferPrompt: true });
+  const privacy = await setAside((await open('none/Privacy')).tab, { reason: 'question', question: 'Accept the privacy notice?', chatOnly: true });
+  for (const job of ['One', 'Two']) await setAside((await open('none/' + job)).tab, { job, reason: 'other' });
   const panel = await form.formPage('panel.html');
-  await panel.getByRole('button', { name: 'Yes', exact: true }).click();
-  await eventually(async () => assert.equal((await handoff(id)).can_sign, true));
-  await ask();
+  await panel.getByRole('heading', { name: '2 jobs need you' }).waitFor();
+  await panel.getByRole('button', { name: 'Clear all' }).click();
+  await panel.getByText('Nothing needs you right now.').waitFor();
+  await badgeIs('');
   assert.equal('can_sign' in (await handoff(id)), false);
-  await panel.getByRole('button', { name: 'No', exact: true }).click();
-  await eventually(async () => assert.equal((await handoff(id)).can_sign, false));
+  assert.equal((await handoff(privacy.id)).chatOnly, true);
+  assert.equal((await form.call('wait_for_applicant')).still_waiting, 2);
+  assert.equal(form.page('none/Two').isClosed(), false);
   await panel.close();
   await clear();
+});
+
+test('a final log entry clears only its own request', async () => {
+  const { tab } = await open('none/Logged');
+  const { id } = await setAside(tab, { reason: 'other' });
+  await form.call('log_jobs', { jobs: [{ url: practice.url + '/none/Logged', employer: 'Practice Co', job: 'Designer', outcome: 'submitted' }] });
+  await badgeIs('');
+  assert.equal(await handoff(id), undefined);
 });
 
 test('skipping and dismissing work from the keyboard and leave the tab alone', async () => {
@@ -336,7 +346,9 @@ test('if the connector stops, the list says so and comes back by itself', async 
   renameSync(wrapper, `${wrapper}.off`);
   process.kill(result.pid);
   await panel.getByText('Form can’t show your list right now').waitFor();
-  assert.match((await panel.locator('#offline').textContent()) ?? '', /\.\/form check/);
+  const offline = await panel.locator('#offline').innerText();
+  assert.match(offline, /reconnect Form/);
+  assert.doesNotMatch(offline, /form check/);
   assert.equal(await panel.locator('#mine').isVisible(), false);
   renameSync(`${wrapper}.off`, wrapper);
   await panel.locator('.focus .job', { hasText: 'Survivor' }).waitFor({ timeout: 60_000 });
