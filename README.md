@@ -4,10 +4,14 @@ Tell your agent what kind of jobs you want. Form opens each application in your 
 
 Works with **ChatGPT's desktop app, Codex, Claude Code, Cursor and Gemini CLI**, and with other agents that support MCP. Runs on **macOS**, with previews for **Linux** and **Windows**. Free and open source.
 
+<a href="https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm"><img src="site/chrome-web-store.png" width="204" alt="Available in the Chrome Web Store"></a>
+
 [Website](https://applywithform.com/) · [Install](#install) · [Your first run](#your-first-run) · [Your data](#your-data) · [What to expect](#what-to-expect) · [Help](#if-something-isnt-working)
 
 > [!NOTE]
 > This is version 0.9, an early release, tested most on macOS. Start with a job or two and check what it sends.
+>
+> If you have extension 0.9.0, use the toolbar list and answer questions in chat. The side panel, phone link and problem reports require 0.9.1 or later. Chrome updates Store copies automatically.
 
 ## Install
 
@@ -151,6 +155,10 @@ To do it yourself, run the install command again, or `git pull` and `./form setu
 
 </details>
 
+### Switch from a developer copy to the Chrome Web Store
+
+You can keep using Form from a folder. To switch, ask your agent to **Update Form** and wait for Memory to save any edits. Turn off the folder copy at `chrome://extensions`, then [add Form from the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm). Run `~/Form/form check` (Windows `~/Form/form.cmd check`) before removing the disabled copy. Your saved answers stay on your computer.
+
 ### Connect another agent
 
 ```sh
@@ -186,6 +194,8 @@ npm test
 ```
 
 On Windows, run `.\form.cmd setup` instead of `./form setup`.
+
+To try local changes in your own Chrome profile, turn off the Store copy and run `./form extension --unpacked` (Windows `.\form.cmd extension --unpacked`). Keep only one copy enabled.
 
 The tests use a separate browser and practice sites on your computer, and never send anything to a real employer.
 

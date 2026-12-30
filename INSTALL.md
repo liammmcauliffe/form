@@ -78,7 +78,7 @@ On Windows (preview), run `~/Form/form.cmd extension` instead.
 
 It opens the page for adding Form and prints the steps. Chrome only lets someone at the screen add it.
 
-Use your screen controls when available. If Chrome opened the wrong profile, open the listing in the correct one.
+Use your screen controls when available. Use desktop Google Chrome in the person’s usual profile. If the listing says **Remove from Chrome**, Form is already installed. Leave it installed, enable it at `chrome://extensions` if needed, and go to step 4.
 
 - Open [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm). Choose **Add to Chrome**, then **Add extension**.
 - **Only for development**, if the person specifically wants the local copy, use `extension --unpacked` instead. This opens Chrome's extensions page and copies the folder path. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar.
