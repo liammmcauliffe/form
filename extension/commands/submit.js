@@ -3,7 +3,7 @@ import { askHost } from '../shared/host.js';
 import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
 import { evidenceIn, progressOf, proofIn, recordOf, refusalIn, updateRecord } from '../shared/submission.js';
-import { isEmptied, newestTabFrom, notePress, requireTab, waitForLoad } from '../shared/tabs.js';
+import { checkPage, isEmptied, newestTabFrom, notePress, requireTab, waitForLoad } from '../shared/tabs.js';
 import { readForm, readNewForm, splitId, withoutPage } from './applications.js';
 import { clearHandoff, keepLoaded, readChecks } from './handoffs.js';
 
@@ -105,8 +105,8 @@ async function pressButton(tab, id, noticeAccepted) {
   if (button.implicitConsent && !accepts(noticeAccepted, button)) return { status: 'needs_applicant', message: noticeNeeded(button, 'press_button'), notice: button.description, form };
   if (button.disabled) return { status: 'disabled', message: `"${button.label}" is turned off. Fill in what the page still needs first.`, form };
 
-  // Until the next read, nobody can say whether this was the press that sent it.
-  if (button.mayBeLast) await updateRecord(tab, { alone: undefined });
+  // Even a “Continue” can send the application without changing the page.
+  await updateRecord(tab, { firstAccess: undefined });
   const before = await look(tab);
   const oldTab = newestTabFrom(tab);
   const movesOn = ['next', 'back', 'start', 'sign_in'].includes(button.kind);
@@ -292,6 +292,7 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   const lost = isEmptied(now) ? await withoutPage(tab) : undefined;
   if (lost?.submitted) return { status: 'submitted', evidence: lost.evidence, message: ALREADY_SENT, form: lost };
   if (lost) return { status: 'unclear', message: lost.message, form: lost };
+  checkPage(now);
   await keepLoaded(tab);
   let form = await readForm(tab);
   let record = await recordOf(tab);

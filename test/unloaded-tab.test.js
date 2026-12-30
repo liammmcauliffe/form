@@ -19,6 +19,8 @@ const server = createServer((request, response) => {
   const isPost = request.method === 'POST';
   if (pathname === '/moved' && seen.filter((line) => line === 'GET /moved').length > 1) return response.writeHead(302, { location: '/home' }).end();
   if (pathname === '/home') return response.end(html('<h1>Welcome to Practice Co</h1><p>Careers</p>'));
+  if (pathname === '/continue') return response.end(html(first.replace('Submit application', 'Continue') +
+    `<script>document.querySelector('form').onsubmit = event => { event.preventDefault(); fetch('/hit', { method: 'POST' }); };</script>`));
   if (pathname === '/steps') return response.end(html('<h1>Step 1</h1><form method="post" action="/step-two"><label>First name * <input name="first" required></label><button>Next</button></form>'));
   if (pathname === '/step-two') {
     return isPost
@@ -77,18 +79,18 @@ async function readSoon(tab, tool = 'read_form') {
 }
 const requests = (/** @type {string} */ path) => seen.filter((line) => line.endsWith(` ${path}`));
 
-test('Chrome may not unload a tab once it holds an answer or a file', async () => {
+test('ordinary answers and uploads leave Chrome free to reclaim memory', async () => {
   const page = await open('/protected');
   assert.equal((await tabOf(page.tab)).autoDiscardable, true);
   await fill(page);
-  assert.equal((await tabOf(page.tab)).autoDiscardable, false);
+  assert.equal((await tabOf(page.tab)).autoDiscardable, true);
 
   const file = join(form.formHome, 'resume.pdf');
   writeFileSync(file, '%PDF-1.4');
   await form.call('save_resume', { path: file });
   const other = await open('/protected-file');
   assert.equal((await form.call('attach_resume', { tab: other.tab, field: other.uploads[0].id })).status, 'attached');
-  assert.equal((await tabOf(other.tab)).autoDiscardable, false);
+  assert.equal((await tabOf(other.tab)).autoDiscardable, true);
 });
 
 for (const how of /** @type {const} */ (['unload', 'crash'])) {
@@ -106,7 +108,7 @@ for (const how of /** @type {const} */ (['unload', 'crash'])) {
 
     const again = await readSoon(page.tab);
     assert.equal(again.reopened, true);
-    assert.match(again.message, /every answer given in it before is gone/i);
+    assert.match(again.message, /unsaved answers may be gone/i);
     assert.equal(field(again, 'First name').value, '');
     assert.deepEqual(requests(path), [`GET ${path}`, `GET ${path}`]);
 
@@ -125,16 +127,15 @@ test('autofill says that the page was opened again', async () => {
   assert.match(again.message, /opened it again/);
 });
 
-test('a page that came from sending a step is asked for by address, and nothing is sent twice', async () => {
+test('a page that came from sending a step is left alone', async () => {
   const page = await open('/steps');
   await fill(page);
   const second = await form.call('press_button', { tab: page.tab, button: button(page, 'Next') });
   await fill(second.form, 'Why us?', 'Because');
   await empty(page.tab, 'crash');
   const again = await readSoon(page.tab);
-  assert.equal(again.reopened, true);
-  assert.match(again.message, /open_application/);
-  assert.deepEqual(requests('/step-two'), ['POST /step-two', 'GET /step-two']);
+  assert.equal(again.error, 'page_unloaded');
+  assert.deepEqual(requests('/step-two'), ['POST /step-two']);
   assert.deepEqual(requests('/done'), []);
 });
 
@@ -178,24 +179,70 @@ test('an application that may have been sent is never opened again', async () =>
   assert.deepEqual(requests('/silent'), ['GET /silent', 'POST /silent']);
 });
 
-test('a waiting page is opened again unless the Applicant has been in its tab, because they may have sent it', async () => {
+test('a later read cannot make a silent Continue safe to repeat', async () => {
+  const page = await open('/continue');
+  await fill(page);
+  const next = page.buttons.find((/** @type {any} */ item) => item.label === 'Continue');
+  assert.equal(next.mayBeLast, true);
+  await form.call('press_button', { tab: page.tab, button: next.id });
+  await readSoon(page.tab);
+  await empty(page.tab, 'crash');
+  for (const tool of ['read_form', 'autofill']) assert.equal((await readSoon(page.tab, tool)).error, 'page_unloaded');
+  assert.deepEqual(requests('/continue'), ['GET /continue']);
+  assert.deepEqual(requests('/hit'), ['POST /hit']);
+});
+
+test('a Handoff or a visit by the Applicant prevents recovery even after another read', async () => {
   for (const looked of [false, true]) {
     const path = `/waiting-${looked}`;
     const page = await open(path);
     await fill(page);
-    await form.call('set_aside', { tab: page.tab, reason: 'question', question: 'Which office?', note: 'Pick an office', employer: `Practice ${looked}`, job: 'Engineer' });
-    if (looked) {
+    if (!looked) await form.call('set_aside', { tab: page.tab, reason: 'question', question: 'Which office?', note: 'Pick an office', employer: `Practice ${looked}`, job: 'Engineer' });
+    if (!looked) {
+      assert.equal((await tabOf(page.tab)).autoDiscardable, false);
+      await inWorker((id) => chrome.tabs.update(id, { autoDiscardable: true }), page.tab);
+    } else {
       const [{ id }] = await inWorker(() => chrome.tabs.query({ active: true }));
       await inWorker((tab) => chrome.tabs.update(tab, { active: true }).then(() => undefined), page.tab);
       await new Promise((resolve) => setTimeout(resolve, 300));
       await inWorker((tab) => chrome.tabs.update(tab, { active: true }).then(() => undefined), id);
     }
+    await readSoon(page.tab);
     await empty(page.tab, 'crash');
     const again = await readSoon(page.tab);
-    if (looked) assert.match(again.message, /Ask whether it was sent/);
-    else assert.equal(again.reopened, true);
-    assert.equal(requests(path).length, looked ? 1 : 2);
+    assert.equal(again.error, 'page_unloaded');
+    assert.equal(requests(path).length, 1);
+    if (looked) continue;
     const { handoffs } = await form.call('list_handoffs');
     assert.equal(handoffs.find((/** @type {any} */ item) => item.employer === `Practice ${looked}`).tab, page.tab);
+  }
+});
+
+test('a different address in the same background tab is never opened again', async () => {
+  const page = await open('/original');
+  await form.page('/original').evaluate(() => history.replaceState({}, '', '/other'));
+  await readSoon(page.tab);
+  await empty(page.tab);
+  assert.equal((await readSoon(page.tab)).error, 'page_unloaded');
+  assert.deepEqual(requests('/other'), []);
+});
+
+test('a page left for the Applicant to submit stays closed', async () => {
+  const setup = await form.formPage('memory.html');
+  const autoSubmit = (/** @type {boolean} */ enabled) => setup.evaluate((value) =>
+    chrome.runtime.sendMessage({ type: 'form.ask', method: 'settings.save', params: { autoSubmit: value } }), enabled);
+  try {
+    await autoSubmit(false);
+    const page = await open('/ready');
+    const { tab } = page;
+    await fill(page);
+    assert.equal((await form.call('submit_application', { tab })).status, 'ready_to_submit');
+    await empty(tab, 'crash');
+    assert.match((await readSoon(tab)).message, /waited for the Applicant/);
+    assert.equal((await readSoon(tab, 'submit_application')).status, 'unclear');
+    assert.deepEqual(requests('/ready'), ['GET /ready']);
+  } finally {
+    await autoSubmit(true);
+    await setup.close();
   }
 });

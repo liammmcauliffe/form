@@ -2,7 +2,6 @@ import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
 import { requireTab, waitForLoad } from '../shared/tabs.js';
 import { readForm, splitId } from './applications.js';
-import { keepLoaded } from './handoffs.js';
 
 const ABANDONED_AFTER_MS = 120_000;
 
@@ -28,7 +27,6 @@ export const uploadCommands = {
     return inTab(tab, async () => {
       await requireTab(tab);
       await waitForLoad(tab);
-      await keepLoaded(tab);
       const id = splitId(field);
       const send = async (/** @type {string} */ method, /** @type {any[]} */ args) =>
         (await callPage(tab, method, args, id?.frame))[0]?.result;

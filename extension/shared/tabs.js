@@ -129,19 +129,27 @@ export const isEmptied = ({ status, url }) => status === 'unloaded' && /^https?:
 
 /** @param {number} id @returns {Promise<chrome.tabs.Tab>} the tab, if its page is still there */
 export async function requirePage(id) {
-  const tab = await requireTab(id);
+  return checkPage(await requireTab(id));
+}
+
+/** @param {chrome.tabs.Tab} tab */
+export function checkPage(tab) {
   if (isEmptied(tab)) {
-    throw new FormError('page_unloaded', 'Chrome unloaded this page to save memory, or it crashed, so the answers in it are gone. Call read_form, which opens it again, then fill it in from the start.');
+    throw new FormError('page_unloaded', 'Chrome unloaded this page to save memory, or it crashed, so the answers in it are gone. Call read_form to check whether Form can safely open it again.');
   }
   return tab;
 }
 
-/** Opens an emptied tab's address again. Never by reloading, which could send a form a second time. @param {number} id @param {string} url */
-export async function openAgain(id, url) {
+/** Opens an emptied tab's address again. Never by reloading, which could send a form a second time. @param {number} id @param {string} url @param {number} firstAccess */
+export async function openAgain(id, url, firstAccess) {
   if (url.includes('#')) {
     // Chrome would only look for that part of the empty page, and load nothing.
     await chrome.tabs.update(id, { url: 'about:blank' });
     for (let tries = 0; tries < 20 && (await requireTab(id)).url === url; tries++) await new Promise((resolve) => setTimeout(resolve, 50));
+    const blank = await requireTab(id);
+    if (blank.url !== 'about:blank' || blank.active || blank.lastAccessed !== firstAccess || blank.pendingUrl) {
+      throw new FormError('page_unloaded', 'The tab changed while Form was opening it again. Check the tab before continuing.');
+    }
   }
   await chrome.tabs.update(id, { url });
 }

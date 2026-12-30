@@ -1,7 +1,7 @@
 import { employerOf } from '../shared/employers.js';
 import { callPage, inTab } from '../shared/page.js';
 import { noteApplication, recordOf, updateRecord } from '../shared/submission.js';
-import { clearHandoff, followHandoff, keepLoaded } from './handoffs.js';
+import { clearHandoff, followHandoff } from './handoffs.js';
 import { FormError } from '../shared/peer.js';
 import { isEmptied, openAgain, openTab, requirePage, requireTab, waitForLoad } from '../shared/tabs.js';
 
@@ -66,8 +66,7 @@ async function snapshot(tab) {
     await settle(tab);
     frames = await callPage(tab, 'read');
   }
-  const { url, title, active } = await requireTab(tab);
-  await updateRecord(tab, { alone: active ? undefined : Date.now() });
+  const { url, title } = await requireTab(tab);
   /** @type {Record<string, any[]>} */
   const sections = {};
   for (const { frame, result } of frames) {
@@ -166,19 +165,23 @@ export async function withoutPage(tab) {
     : "Form already pressed submit in this tab and couldn't tell whether it worked, and Chrome has unloaded the page since. Form won't open it again. Look for the employer's confirmation with check_email, or ask the Applicant. Only if they say it wasn't sent, open it again with open_application and notSent: true." };
 }
 
-/** Reads a tab that lost its page, opening it again only if nobody can have sent the application from it. @param {chrome.tabs.Tab} emptied */
-async function readAgain({ id: tab = 0, url = '', active, lastAccessed = Infinity }) {
+/** @param {number} tab */
+async function readAgain(tab) {
   const known = await withoutPage(tab);
   if (known) return known;
-  const { alone = 0 } = await recordOf(tab);
-  if (active || lastAccessed > alone) {
-    throw new FormError('page_unloaded', "Chrome unloaded this page, or it crashed, so the answers in it are gone. Since Form last read it, the Applicant had the tab open, or Form pressed a button that may have been the last. Ask whether it was sent. If they say it wasn't, open it again with open_application.");
+  const { jobUrl, firstAccess } = await recordOf(tab);
+  // Only the original background tab, before any button press or Handoff. Reading
+  // again cannot rule out an earlier submission, even if the form still looks blank.
+  const now = await requireTab(tab);
+  if (!jobUrl || firstAccess == null || now.lastAccessed !== firstAccess || now.active || !now.autoDiscardable ||
+      !isEmptied(now) || now.pendingUrl || now.url !== new URL(jobUrl).href) {
+    throw new FormError('page_unloaded', "Chrome lost this page. Form can't tell whether the application was sent, so it won't open it again. Ask whether it was sent. Only if the Applicant confirms it wasn't, use open_application.");
   }
-  await openAgain(tab, url);
+  await openAgain(tab, now.url, firstAccess);
   const form = await readNewForm(tab).catch((/** @type {any} */ error) => {
     throw error.code === 'page_unloaded' ? new FormError('page_unavailable', 'This page crashed again as soon as Form opened it. Set the job aside, or try it later.') : error;
   });
-  return { ...form, reopened: true, message: "Chrome had unloaded this page, or it crashed, so Form opened it again. Every answer given in it before is gone, and it may be back at an earlier step. Fill it in from the start. If this isn't the application, open that again with open_application." };
+  return { ...form, reopened: true, message: "Chrome had unloaded this page, or it crashed, so Form opened it again. Unsaved answers may be gone. Check the job, the current step and any saved answers before filling in what is missing." };
 }
 
 /** Every field id on the page. @param {number} tab */
@@ -193,7 +196,8 @@ export const applicationCommands = {
     const tab = await openTab(url);
     try {
       const page = await inTab(tab, async () => {
-        await updateRecord(tab, { jobUrl: url });
+        const { active, lastAccessed } = await requireTab(tab);
+        await updateRecord(tab, { jobUrl: url, firstAccess: active ? undefined : lastAccessed });
         return readNewForm(tab, true);
       });
       await followHandoff(url, tab);
@@ -219,7 +223,7 @@ export const applicationCommands = {
   /** `isNew` says the tab has only just moved on to this page, whose questions may still be on their way. */
   'form.read': ({ tab, isNew = false }) => inTab(tab, async () => {
     const now = await requireTab(tab);
-    if (isEmptied(now)) return readAgain(now);
+    if (isEmptied(now)) return readAgain(tab);
     const page = await readForm(tab, !isNew);
     return page.loading || lacksApply(page) || isNew && offersNothing(page) ? readNewForm(tab) : page;
   }),
@@ -227,7 +231,6 @@ export const applicationCommands = {
   'form.fill': ({ tab, answers }) =>
     inTab(tab, async () => {
       await requirePage(tab);
-      await keepLoaded(tab);
       const before = await fieldIds(tab);
       /** @type {Filled[]} */
       const filled = [];
