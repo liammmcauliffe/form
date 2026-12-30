@@ -29,7 +29,9 @@ const seen = [];
 async function detachBrowser() {
   await form.browser.close();
   const chrome = spawn(chromium.executablePath(), [
-    '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--use-mock-keychain', `--user-data-dir=${join(dirname(form.formHome), 'profile')}`,
+    '--headless=new', '--remote-debugging-port=0', '--no-first-run', `--user-data-dir=${join(dirname(form.formHome), 'profile')}`,
+    // Keep Playwright's keychain flags. On Linux, Chrome can wait for the desktop keyring before sending even the first localhost request.
+    '--password-store=basic', '--use-mock-keychain',
     `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, 'about:blank',
   ], { env: form.env, stdio: 'ignore' });
   const gone = once(chrome, 'exit');

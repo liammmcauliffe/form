@@ -477,7 +477,30 @@ test("the Applicant's own password is asked for once, never shown, and used for 
   const setup = await memoryPage();
   assert.equal(await setup.getByLabel('A random password for each site').isChecked(), true);
   assert.match((await setup.locator('#passwords').textContent()) ?? '', /If one site leaks it, someone could get into your account on every other site/);
-  await setup.getByLabel('One password of my own').check();
+  // Delay the reply to a Memory refresh until the Applicant has started typing a password.
+  await setup.evaluate(async () => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    const ready = new Promise((resolve) => {
+      chrome.runtime.sendMessage = /** @type {typeof send} */ (async (/** @type {any} */ message) => {
+        if (message.method !== 'passwords.read') return send(message);
+        chrome.runtime.sendMessage = send;
+        const reply = await send(message);
+        resolve(undefined);
+        await new Promise((release) => document.addEventListener('release-read', release, { once: true }));
+        return reply;
+      });
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await ready;
+  });
+  const own = setup.getByLabel('One password of my own');
+  await own.check();
+  await setup.locator('#shared-password:focus').waitFor();
+  await setup.locator('#shared-password').fill('Practice-only-77');
+  await setup.evaluate(() => document.dispatchEvent(new Event('release-read')));
+  assert.equal(await own.isChecked(), true);
+  assert.equal(await setup.locator('#shared button').isVisible(), true);
+  assert.equal(await setup.locator('#shared-password').inputValue(), 'Practice-only-77');
   const missing = await signIn(await open('shared1', 'join'), 'create');
   assert.equal(missing.status, 'needs_applicant');
   assert.match(missing.message, /open_memory/);

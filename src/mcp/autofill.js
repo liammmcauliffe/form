@@ -357,6 +357,7 @@ export async function autofill(tab, link) {
     results.push({ field: field.id, question: field.label, status: 'unanswered',
       message: needsDecision(field) ? 'This requires the Applicant’s decision.'
         : field.untouched && field.type === 'date' ? 'The page put in today’s date by itself. Answer this, or keep it only if today is right.'
+        : field.optionsUnread ? 'The page was still loading this list, so its options aren’t known. Look with search_options before asking the Applicant or setting the job aside.'
         : field.disabled ? 'The page has this turned off. An earlier answer may turn it on.'
         : /\bexperience\b/i.test(field.label) ? 'Answer this from the résumé and the saved jobs. Ask only if they don’t say.' : 'Required field left blank. Check the question and available choices.' });
   }
@@ -369,7 +370,7 @@ export async function autofill(tab, link) {
  * @param {{tab: number, answers: {field: string, value: any, fact?: string}[]}} input @param {import('./link.js').Link} link
  */
 export async function fillAndLearn({ tab, answers }, link) {
-  let reply = /** @type {any} */ (await link.request('form.fill', { tab, answers: answers.map(({ field, value }) => ({ field, value })) }));
+  let reply = /** @type {any} */ (await link.request('form.fill', { tab, isQuick: true, answers: answers.map(({ field, value }) => ({ field, value })) }));
   // A calendar takes only a whole date, so a saved answer such as "May 2028" is sent as the day it starts.
   const dated = answers.flatMap(({ field, value }, index) => {
     const isWords = typeof value === 'string' && /[a-z]/i.test(value);
@@ -377,7 +378,7 @@ export async function fillAndLearn({ tab, answers }, link) {
     return day ? [{ index, field, value: day }] : [];
   });
   if (dated.length) {
-    const again = /** @type {any} */ (await link.request('form.fill', { tab, answers: dated.map(({ field, value }) => ({ field, value })) }));
+    const again = /** @type {any} */ (await link.request('form.fill', { tab, isQuick: true, answers: dated.map(({ field, value }) => ({ field, value })) }));
     const results = [...reply.results];
     for (const [place, { index, value }] of dated.entries()) results[index] = { ...again.results[place], ...(again.results[place].status === 'filled' && { message: `Filled in as ${value}.` }) };
     reply = { ...reply, ...again, results, ...((reply.appeared || again.appeared) && { appeared: [...(reply.appeared ?? []), ...(again.appeared ?? [])] }) };

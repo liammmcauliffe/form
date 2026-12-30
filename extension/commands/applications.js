@@ -1,4 +1,5 @@
 import { employerOf } from '../shared/employers.js';
+import { isBlank, noteFilled } from '../shared/filled.js';
 import { callPage, inTab } from '../shared/page.js';
 import { noteApplication, recordOf, updateRecord } from '../shared/submission.js';
 import { clearHandoff, followHandoff } from './handoffs.js';
@@ -58,13 +59,33 @@ async function checkFields(tab, answers) {
   return held;
 }
 
-/** What's on the page right now. @param {number} tab */
-async function snapshot(tab) {
-  let frames = await callPage(tab, 'read');
+/** The longest a page gets to act on answers that were quick to fill, such as while its server has a look. */
+const REACT_MS = 1000;
+
+/**
+ * Fills some answers, then checks all of them: a later answer can change an earlier one, so only
+ * what's there at the end counts.
+ * @param {number} tab @param {Filled[]} answers the ones to fill @param {Filled[]} all
+ * @param {boolean} [isAgain] whether the page has already undone these once, which may take it as long the next time
+ */
+async function fillAll(tab, answers, all, isAgain = false) {
+  const started = Date.now();
+  for (const answer of answers) answer.filled = (await callField(tab, answer.field, 'fill', answer.value)) ?? GONE;
+  // Filling is quick, so without this the page would be checked before it has acted on the first answers.
+  const react = Math.min(REACT_MS - SETTLE_MS, isAgain ? REACT_MS : answers.reduce((sum, { filled }) => sum + (filled.quick ?? 0), 0));
+  const early = react - (Date.now() - started);
+  if (early > 0) await new Promise((resolve) => setTimeout(resolve, early));
+  await settle(tab);
+  return checkFields(tab, all.filter((answer) => answer.filled.status === 'filled'));
+}
+
+/** What's on the page right now. @param {number} tab @param {boolean} [isQuick] whether not to wait again for dropdowns that stayed silent */
+async function snapshot(tab, isQuick = false) {
+  let frames = await callPage(tab, 'read', [isQuick]);
   if (!frames.some(({ frame }) => frame === 0)) {
     // The page moved on while Form was reading it, as a bot check does when it passes by itself.
     await settle(tab);
-    frames = await callPage(tab, 'read');
+    frames = await callPage(tab, 'read', [isQuick]);
   }
   const { url, title } = await requireTab(tab);
   /** @type {Record<string, any[]>} */
@@ -85,10 +106,13 @@ async function snapshot(tab) {
   return employer ? { ...form, loginEmployer: employer } : form;
 }
 
+/** How long a page has to stay the same before Form believes it has finished. */
+const SETTLE_MS = 300;
+
 /** Waits for every frame to load and stop changing. @param {number} tab @param {boolean} [already] whether a page that stopped a while ago needs no more waiting */
 async function settle(tab, already = false) {
   const loaded = await waitForLoad(tab);
-  await callPage(tab, 'settle', already ? [300, 8000, true] : []);
+  await callPage(tab, 'settle', [SETTLE_MS, 8000, already]);
   if (!loaded || (await requireTab(tab)).status === 'complete') return;
   // The page added a frame, which may be the application itself.
   await waitForLoad(tab);
@@ -193,11 +217,12 @@ async function fieldIds(tab) {
 /** @type {import('./index.js').Commands} */
 export const applicationCommands = {
   async 'application.open'({ url }) {
+    const openedAt = Date.now();
     const tab = await openTab(url);
     try {
       const page = await inTab(tab, async () => {
         const { active, lastAccessed } = await requireTab(tab);
-        await updateRecord(tab, { jobUrl: url, firstAccess: active ? undefined : lastAccessed });
+        await updateRecord(tab, { jobUrl: url, openedAt, firstAccess: active ? undefined : lastAccessed });
         return readNewForm(tab, true);
       });
       await followHandoff(url, tab);
@@ -228,20 +253,27 @@ export const applicationCommands = {
     return page.loading || lacksApply(page) || isNew && offersNothing(page) ? readNewForm(tab) : page;
   }),
 
-  'form.fill': ({ tab, answers }) =>
+  'form.fill': ({ tab, answers, isQuick = false }) =>
     inTab(tab, async () => {
       await requirePage(tab);
       const before = await fieldIds(tab);
       /** @type {Filled[]} */
       const filled = [];
-      for (const { field, value } of answers) {
-        filled.push({ field, value, filled: (await callField(tab, field, 'fill', value)) ?? GONE });
+      for (const { field, value } of answers) filled.push({ field, value, filled: GONE });
+      let held = await fillAll(tab, filled, filled);
+      // A page can answer an early question by drawing itself again without the later ones.
+      const lost = filled.filter((answer) => answer.filled.quick && held.get(answer)?.status === 'empty' && held.get(answer).message);
+      if (lost.length) held = await fillAll(tab, lost, filled, true);
+      const form = await snapshot(tab, isQuick);
+      // The page can empty an answer after it was checked and before it was read, so anything that now looks empty is checked again.
+      const blank = new Set(form.fields.filter((/** @type {any} */ { value }) => isBlank(value)).map((/** @type {any} */ { id }) => id));
+      const doubtful = filled.filter((answer) => held.get(answer)?.status === 'filled' && !isBlank(answer.value) && blank.has(answer.field));
+      if (doubtful.length) {
+        const checked = await checkFields(tab, doubtful);
+        for (const answer of doubtful) held.set(answer, checked.get(answer) ?? GONE);
       }
-      // A later answer can change an earlier one, so only trust what's there at the end.
-      await settle(tab);
-      const held = await checkFields(tab, filled.filter((answer) => answer.filled.status === 'filled'));
       const results = filled.map((answer) => ({ field: answer.field, ...(answer.filled.status === 'filled' ? held.get(answer) ?? GONE : answer.filled) }));
-      const form = await snapshot(tab);
+      await noteFilled(tab, results, form, filled);
       const appeared = form.fields.filter((/** @type {any} */ { id }) => !before.has(id)).map((/** @type {any} */ { id }) => id);
       return { results, ...(appeared.length ? { appeared } : {}), form };
     }),

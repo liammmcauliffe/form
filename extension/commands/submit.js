@@ -1,4 +1,5 @@
 /** Presses buttons, and submits only when the host says so. */
+import { forgetPressed, tellEmptied, warning } from '../shared/filled.js';
 import { askHost } from '../shared/host.js';
 import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
@@ -45,26 +46,38 @@ const noticeNeeded = (button, tool) =>
 /** An earlier Yes covers only the words it was given for. @param {boolean | string} accepted @param {any} button */
 const accepts = (accepted, button) => accepted === true || (typeof accepted === 'string' && accepted === button.description);
 
-/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean | string} [noticeAccepted] @returns {Promise<'pressed' | 'changed' | 'disabled'>} */
-async function press(tab, button, maySend, noticeAccepted = false) {
+/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean | string} [noticeAccepted] @param {string[]} [filled] @returns {Promise<'pressed' | 'changed' | 'disabled' | 'saving' | string[]>} */
+async function press(tab, button, maySend, noticeAccepted = false, filled = []) {
   const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
+  const prefix = frame + '-';
+  const checked = filled.filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length));
   notePress(tab);
-  const answers = await ifAnswered(() => callPage(tab, 'press', [local, { label: button.label, kind: button.kind, maySend, ...(noticeAccepted && { accepted: button.description }) }], frame));
+  const answers = await ifAnswered(() => callPage(tab, 'press', [local, { label: button.label, kind: button.kind, maySend, filled: checked, ...(noticeAccepted && { accepted: button.description }) }], frame));
   // No answer means the page left, which only a press does.
   return answers?.[0]?.result ?? 'pressed';
 }
 
+const SAVING = "Form didn't press the button. The site is still saving answers. Wait for it to finish, then try again.";
+
 const shape = (/** @type {any[]} */ frames) =>
   JSON.stringify(frames.map(({ frame, loadedAt, address, questions, errors, headings, menu, isApplication }) => [frame, loadedAt, address, questions, errors, headings, menu, isApplication]));
 
-/** Waits for a press to change the page or open another. @param {number} tab @param {any[]} before @param {number | undefined} oldTab @param {number} limitMs */
-async function waitForChange(tab, before, oldTab, limitMs) {
+/**
+ * Waits for a press to change the page or open another. It stops early if Chrome refused to send the form
+ * in the frame `pressedIn` and the page has been still since, because then no change is likely to come.
+ * @param {number} tab @param {any[]} before @param {number | undefined} oldTab @param {number} limitMs @param {number} [pressedIn]
+ */
+async function waitForChange(tab, before, oldTab, limitMs, pressedIn) {
   const deadline = Date.now() + limitMs;
   while (Date.now() < deadline) {
     await wait(150);
     if (newestTabFrom(tab) !== oldTab) return true;
     const frames = await look(tab);
-    if (!frames.length || shape(frames) === shape(before)) continue;
+    if (!frames.length) continue;
+    if (shape(frames) === shape(before)) {
+      if (frames.some(({ frame, refused }) => refused && frame === pressedIn)) return false;
+      continue;
+    }
     const isLoading = frames.some((frame) => frame.busy) && !frames.some((frame) => frame.questions.length);
     if (!isLoading) return true;
   }
@@ -108,17 +121,23 @@ async function pressButton(tab, id, noticeAccepted) {
   // Even a “Continue” can send the application without changing the page.
   await updateRecord(tab, { firstAccess: undefined });
   const before = await look(tab);
+  const { filled = [] } = await recordOf(tab);
+  const checked = button.kind === 'next' ? filled : [];
+  const emptied = tellEmptied(checked, form, before);
+  if (emptied) return { status: 'rejected', message: `Form didn't press "${button.label}" yet. ${emptied}`, form: await readForm(tab) };
   const oldTab = newestTabFrom(tab);
   const movesOn = ['next', 'back', 'start', 'sign_in'].includes(button.kind);
   const isVerifying = verifiesCode(button);
-  const outcome = await press(tab, button, movesOn || (button.kind === 'other' && !button.calendar), noticeAccepted);
+  const pressedIn = /** @type {number} */ (splitId(button.id)?.frame);
+  const outcome = await press(tab, button, movesOn || (button.kind === 'other' && !button.calendar), noticeAccepted, checked);
+  if (outcome === 'saving' || Array.isArray(outcome)) return { status: 'rejected', message: outcome === 'saving' ? SAVING : warning(outcome), form: await readForm(tab) };
   if (outcome !== 'pressed') return { status: 'not_found', message: 'The page changed before Form could press that. Try again.', form: await readForm(tab) };
-  const changed = await waitForChange(tab, before, oldTab, isVerifying ? VERIFY_MS : movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS);
+  const changed = await waitForChange(tab, before, oldTab, isVerifying ? VERIFY_MS : movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS, pressedIn);
 
   const opened = newestTabFrom(tab);
   if (opened !== undefined && opened !== oldTab) {
-    const { jobUrl } = await recordOf(tab);
-    if (jobUrl) await inTab(opened, () => updateRecord(opened, { jobUrl }));
+    const { jobUrl, openedAt } = await recordOf(tab);
+    if (jobUrl) await inTab(opened, () => updateRecord(opened, { jobUrl, openedAt }));
     return { status: 'pressed', message: `This opened tab ${opened}. Use that tab number from now on.`, form: await inTab(opened, () => readForm(opened)) };
   }
   if (button.kind === 'start') {
@@ -140,6 +159,8 @@ async function pressButton(tab, id, noticeAccepted) {
       (now.loading || !now.buttons.length || now.uploads?.some((/** @type {any} */ upload) => upload.label === 'File upload') || /\/applyManually\b/i.test(now.url))) {
     now = await readNewForm(tab);
   }
+  // Next can hide answered questions until review. Only check them if they show up again.
+  if (button.kind !== 'next') await forgetPressed(tab, filled, form, now);
   const after = await look(tab);
   const dialog = changed ? undefined : after.map((/** @type {any} */ frame) => frame.dialog).find(Boolean);
   if (dialog && !dialog.buttons.includes(splitId(button.id)?.local)) {
@@ -147,7 +168,9 @@ async function pressButton(tab, id, noticeAccepted) {
   }
   const held = button.kind === 'next' ? heldBy(form, now, before, after) : [];
   if (held.length) {
-    return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.`, form: now };
+    // Form can't see everything a page may have under way, so a page that moves on after all has to make sense too.
+    const mayMove = after.some(({ frame, refused }) => refused && frame === pressedIn) ? ' If the page has moved on by then, carry on from there instead.' : '';
+    return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.${mayMove}`, form: now };
   }
   return {
     status: 'pressed',
@@ -285,6 +308,9 @@ const CODE_NEEDED = {
   message: "Not sent yet: the site emailed the Applicant a code. Find it in their email, put it in with enter_code, then call submit_application again.",
 };
 
+/** Which document a tab shows. Every page that loads is a new one. @param {number} tab */
+const documentIn = async (tab) => (await chrome.webNavigation.getFrame({ tabId: tab, frameId: 0 }).catch(() => null))?.documentId;
+
 /** @param {number} tab @param {boolean} maySubmit @param {boolean} [notSent] the Applicant checked, and the employer doesn't have it @param {boolean | string} [noticeAccepted] the Applicant agreed to the notice beside the button, or to these words @param {boolean} [isRetry] @returns {Promise<any>} */
 async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, isRetry = false) {
   // Whatever happens, the Applicant may need this tab, and Chrome empties forms it unloads.
@@ -294,12 +320,14 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   if (lost) return { status: 'unclear', message: lost.message, form: lost };
   checkPage(now);
   await keepLoaded(tab);
+  let asked = await documentIn(tab);
   let form = await readForm(tab);
   let record = await recordOf(tab);
   if (record.sent === 'checking') {
     // Passing the check may already have sent the application, so give that time to show.
     const result = await watchResult(tab, { kind: 'submit', label: 'Submit' }, await look(tab), record, AFTER_CHECK_MS);
     if (result.status === 'submitted' || result.status === 'needs_applicant') return finish(tab, result);
+    asked = await documentIn(tab);
     form = await readForm(tab);
     record = await recordOf(tab);
   }
@@ -332,8 +360,11 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
 
   const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
   const problems = (await callPage(tab, 'problems', [local], frame))[0]?.result ?? [];
-  if (problems.length) {
-    const list = problems.map((/** @type {any} */ { label, message }) => `${label}: ${message}`).join(' ');
+  // This comes before anything is recorded or pressed, and before the Applicant is told it's ready.
+  const { filled = [] } = record;
+  const emptied = tellEmptied(filled, form);
+  if (problems.length || emptied) {
+    const list = [...problems.map((/** @type {any} */ { label, message }) => `${label}: ${message}`), ...(emptied ? [emptied] : [])].join(' ');
     return { status: 'rejected', message: `Form didn't press submit because the application isn't finished. ${list}`, form: withErrors(form, frame, problems) };
   }
 
@@ -364,10 +395,15 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   const changed = new FormError('page_changed', 'The page changed before Form could submit, so nothing was sent. Read the form again, then retry.');
   // Without knowing how the page looked, an old error could pass for a new one.
   if (!before.length) throw changed;
+  // The page can leave by itself while Form reads it. Nobody has filled in the one that came instead.
+  if ((await documentIn(tab)) !== asked) throw changed;
+  const cleared = tellEmptied(filled, form, before);
+  if (cleared) return { status: 'rejected', message: cleared, form: await readForm(tab) };
   await updateRecord(tab, { sent: 'pressing', pressedAt: Date.now(), ...progressOf(before), ...(hasCode ? { codeSent: true } : {}) });
-  const outcome = await press(tab, button, true, noticeAccepted);
+  const outcome = await press(tab, button, true, noticeAccepted, filled);
   if (outcome !== 'pressed') {
-    await updateRecord(tab, { sent: record.sent });
+    await updateRecord(tab, { sent: record.sent, pressedAt: record.pressedAt, refusals: record.refusals, step: record.step, codeSent: record.codeSent });
+    if (outcome === 'saving' || Array.isArray(outcome)) return { status: 'rejected', message: outcome === 'saving' ? SAVING : warning(outcome), form: await readForm(tab) };
     if (outcome === 'disabled') return turnedOff;
     throw changed;
   }
@@ -410,5 +446,10 @@ export const submitCommands = {
   }),
 
   // The Bot can't reach this. The host sends it, after reading Auto-submit itself.
-  'internal.submit': ({ tab, maySubmit, notSent, noticeAccepted }) => inTab(tab, () => submit(tab, maySubmit === true, notSent === true, noticeAccepted)),
+  'internal.submit': ({ tab, maySubmit, notSent, noticeAccepted }) => inTab(tab, async () => {
+    const answer = await submit(tab, maySubmit === true, notSent === true, noticeAccepted);
+    // The code box may have appeared long after an earlier press.
+    if (answer.status === 'code_needed') return { ...answer, codeRequestedAt: (await recordOf(tab)).pressedAt ?? null };
+    return answer;
+  }),
 };
