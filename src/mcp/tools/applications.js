@@ -1,3 +1,5 @@
+import { companyName, postingKey } from '../../shared/postings.js';
+import { openJob } from '../open-job.js';
 import { checkHistory } from '../history.js';
 import { z } from 'zod';
 import { FormError } from '../../../extension/shared/peer.js';
@@ -12,10 +14,12 @@ export const applicationTools = [
     name: 'open_application',
     title: 'Open an application',
     description:
-      "Opens a job application on the employer's career site in a new Chrome tab and returns every question on the page. Keep the returned tab number: other commands need it. For a broad search always include employer. Check before logging started. If duplicate_job or repeat_employer is returned, skip it and continue the batch immediately.",
+      "Opens a job application on the employer's career site in a new Chrome tab and returns every question on the page. Keep the returned tab number: other commands need it. For a broad search always include employer. With employer, job and goOn, logs started and returns {form, filled, results, attachment} after autofill and an unambiguous résumé upload. Review every answer against the latest form, including those listed in beforeAttachment. If checkResume, run autofill again. Never advances or submits. If duplicate_job or repeat_employer is returned, skip it and continue the batch immediately.",
     input: {
       url: z.string().describe('The http(s) address of the application page'),
       employer: z.string().trim().min(1).optional().describe('Employer for duplicate checking. Omit only if unknown or the Applicant requested multiple roles there.'),
+      job: z.string().trim().min(1).max(300).optional().describe('The job title'),
+      goOn: z.boolean().optional().describe('With employer and job, log and fill the opening page.'),
       resumePending: z.boolean().optional().describe('Only to reopen a lost tab for a known unfinished job. Never for an uncertain submission.'),
       notSent: z.boolean().optional().describe('Only to reopen an uncertain submission after the Applicant has said in this conversation that they checked and the employer does not have it.'),
     },
@@ -24,7 +28,24 @@ export const applicationTools = [
       const status = checkHistory(input);
       if (status === 'retry_later') return { status, message: "This site wasn't working a little while ago, so Form is giving it time. list_applications says when to try again. Continue with a different job now." };
       if (status) return { status, message: 'Skipped before opening. Continue with a different employer in this batch now. Do not count this as a submission.' };
-      return link.request('application.open', { url: input.url });
+      const { url, employer, job, goOn } = input;
+      const key = postingKey(url);
+      const company = companyName(employer ?? '');
+      const opening = link.jobs?.opening;
+      const duplicate = opening?.has(key);
+      if (duplicate || (company && opening && [...opening.values()].includes(company))) {
+        return { status: duplicate ? 'duplicate_job' : 'repeat_employer', message: 'Another request is opening this job or employer. Check its result before continuing.' };
+      }
+      const started = Date.now();
+      if (goOn && employer && job) opening?.set(key, company);
+      try {
+        const form = await link.request('application.open', { url });
+        link.jobs?.tabs.delete(form.tab);
+        if (!goOn || !employer || !job) return form;
+        return await openJob({ url, employer, job }, form, link, started);
+      } finally {
+        if (goOn && employer && job) opening?.delete(key);
+      }
     },
   },
   {
@@ -66,7 +87,11 @@ export const applicationTools = [
         )
         .min(1),
     },
-    run: (input, link) => fillAndLearn(input, link),
+    run: async (input, link) => {
+      const reply = await fillAndLearn(input, link);
+      link.jobs?.answered(input, reply);
+      return reply;
+    },
   },
   {
     name: 'search_options',

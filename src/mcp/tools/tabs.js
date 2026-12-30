@@ -17,6 +17,10 @@ export const tabTools = [
     description:
       "Closes tabs Form opened. Use it for applications that were submitted, that failed, or that are open twice. Closing a tab loses any answers in it, so never close one that is still being filled in. Tabs that are waiting for the Applicant, ready to submit or have submission_unclear are kept.",
     input: { tabs: z.array(z.number().int()).min(1).describe('Tab numbers from list_tabs or open_application') },
-    run: (input, link) => link.request('tabs.close', input),
+    run: async (input, link) => {
+      const reply = await link.request('tabs.close', input);
+      for (const { tab, status } of reply.results) if (status !== 'kept') link.jobs?.tabs.delete(tab);
+      return reply;
+    },
   },
 ];
