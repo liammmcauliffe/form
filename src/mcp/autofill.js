@@ -144,7 +144,7 @@ async function afterParsing(tab, form, link) {
 }
 
 /** Reads a Saved Fact by its key, or by another name the Applicant gave it. @param {ReturnType<typeof factsByKey>} facts */
-function reader(facts) {
+export function reader(facts) {
   const source = (/** @type {string} */ key) => {
     if (facts.has(key)) return key;
     const numbered = /^work_(\d+)_(company|title|description|current|start_date|end_date)$/.exec(key);
@@ -160,9 +160,6 @@ function reader(facts) {
   };
   return { source, fact: (/** @type {string} */ key) => facts.get(source(key))?.value };
 }
-
-/** Reads Memory as it is now. */
-export const factReader = () => reader(factsByKey());
 
 /** What a page holds that differs from Memory. @param {any} form @param {Set<string>} [given] what Form just answered */
 export function conflictsIn(form, given = new Set()) {
@@ -193,18 +190,17 @@ export async function autofill(tab, link) {
   const betterChoices = new Map();
   /** Close, but not the same as what's saved. @type {Map<string, string>} */
   const near = new Map();
-  if (!form.submitted && !form.login?.length && !form.checks?.length) {
-    for (const section of ['Work Experience', 'Education']) {
-      const ready = section === 'Education' ? fact('school') && fact('degree') : fact('work_1_company') && fact('work_1_title');
-      const buttons = (form.buttons ?? []).filter((/** @type {any} */ b) =>
-        b.emptySection && b.kind === 'add' && !b.disabled && plain(b.label) === plain('Add ' + section));
-      if (!ready || buttons.length !== 1 || form.submitted || form.login?.length || form.checks?.length) continue;
-      const reply = /** @type {any} */ (await link.request('form.press', { tab, button: buttons[0].id }));
-      if (!reply.form || reply.form.tab !== tab || reply.form.url !== form.url) {
-        return { filled: [], results: [], form: await link.request('form.read', { tab }) };
-      }
-      form = reply.form;
+  for (const section of ['Work Experience', 'Education']) {
+    if (form.submitted || form.login?.length || form.checks?.length) break;
+    const ready = section === 'Education' ? fact('school') && fact('degree') : fact('work_1_company') && fact('work_1_title');
+    const buttons = (form.buttons ?? []).filter((/** @type {any} */ b) =>
+      b.emptySection && b.kind === 'add' && !b.disabled && plain(b.label) === plain('Add ' + section));
+    if (!ready || buttons.length !== 1) continue;
+    const reply = /** @type {any} */ (await link.request('form.press', { tab, button: buttons[0].id }));
+    if (!reply.form || reply.form.tab !== tab || reply.form.url !== form.url) {
+      return { filled: [], results: [], form: await link.request('form.read', { tab }) };
     }
+    form = reply.form;
   }
   /** @type {Map<string, {field: string, question: string, value: any, fact?: string}>} */
   const filled = new Map();
@@ -269,7 +265,7 @@ export async function autofill(tab, link) {
       if (tried.has(field.id) || field.disabled || !isOpen(field)) return [];
       const settled = decided(field, form.jobUrl);
       if (settled) return settled.value === undefined ? [] : [{ field, value: settled.value, why: settled.why }];
-      if (needsDecision(field) || !isOpen(field) || (!isOnly(field) && !work.has(field.id))) return [];
+      if (needsDecision(field) || (!isOnly(field) && !work.has(field.id))) return [];
       if (field.workEntry && !work.has(field.id) && (fact('work_' + field.workEntry + '_company') || !page.currentJob)) return [];
       const answer = work.get(field.id) ?? betterChoices.get(field.id) ??
         (field.workEntry ? undefined : recallMatch({ ...field, options: optionsOf(field) }, facts)) ?? answerKnown(field, page);

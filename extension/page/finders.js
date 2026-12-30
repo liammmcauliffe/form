@@ -173,13 +173,7 @@
     if (!found.option) {
       const offered = [...new Set((options.length ? options : first).map(({ text }) => text))];
       await close(element, original);
-      return {
-        status: 'no_match',
-        message: found.several ? `More than one option says "${wanted}". Ask the Applicant to choose on the page.`
-          : offered.length ? `No option says "${wanted}". Choose one of the options exactly as written, or search for another.`
-          : `Nothing was found for "${wanted}". Use search_options with a shorter search.`,
-        ...form.listed(offered),
-      };
+      return form.noMatch(wanted, { several: found.several, offered });
     }
     const { option, text } = /** @type {any} */ (found.option);
     press(option);

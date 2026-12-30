@@ -2,7 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { startForm } from './harness.js';
+import { closeServer, listen, startForm } from './harness.js';
 
 const NEXT_STEP = "document.body.innerHTML = '<h1>Step 2</h1><label>City <input></label>'";
 /** What the page does itself when Next is pressed. What comes late takes 2 s, unless it says otherwise. @type {Record<string, string>} */
@@ -38,14 +38,12 @@ const server = createServer(async (request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 /** @param {string} path */

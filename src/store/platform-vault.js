@@ -93,12 +93,8 @@ function runCommand(command, args, input = '') {
  * @returns {Promise<CommandResult>}
  */
 async function call(context, command, args, input = '') {
-  try {
-    const result = await context.run(command, args, input);
-    return { code: result.code, stdout: bytes(result.stdout), stderr: bytes(result.stderr) };
-  } catch {
-    throw context.problem();
-  }
+  const result = await context.run(command, args, input);
+  return { code: result.code, stdout: bytes(result.stdout), stderr: bytes(result.stderr) };
 }
 
 /** @param {string} text @param {VaultContext} context */
@@ -364,19 +360,4 @@ export function createPlatformVault(options = {}) {
   };
 }
 
-const defaultVault = createPlatformVault();
-
-/** @param {string} account @param {string} password @param {string} label */
-export function savePassword(account, password, label) {
-  return defaultVault.savePassword(account, password, label);
-}
-
-/** @param {string} account @returns {Promise<string | null>} */
-export function readPassword(account) {
-  return defaultVault.readPassword(account);
-}
-
-/** @param {string} account */
-export function removePassword(account) {
-  return defaultVault.removePassword(account);
-}
+export const { savePassword, readPassword, removePassword } = createPlatformVault();

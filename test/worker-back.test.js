@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { join } from 'node:path';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 let sent = 0;
 const server = createServer((request, response) => {
@@ -20,14 +20,12 @@ const server = createServer((request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm({ autoSubmit: true });
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 /** Stops the Extension's service worker as a crash does: nothing in Chrome starts it again by itself. Its host goes with it. */

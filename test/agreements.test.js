@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 const HEAD = '<!doctype html><meta charset="utf-8"><title>Apply</title>';
 
@@ -161,14 +161,12 @@ const server = createServer((request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm({ chromeArgs: ['--host-resolver-rules=MAP practice.csod.com 127.0.0.1, MAP practice.saashr.com 127.0.0.1'] });
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 const open = (/** @type {string} */ path) => form.call('open_application', { url: url + path });
 const fill = (/** @type {any} */ page, /** @type {string} */ label, /** @type {any} */ value) =>
@@ -308,6 +306,7 @@ test('overlays expose dismissal and policy links, and only initially checked con
   for (const label of ['Close dialog', 'ACCEPT ALL', 'REJECT ALL NON-ESSENTIAL COOKIES', 'terms and conditions'])
     assert.equal(button(page, label)?.kind, 'other', label);
   const later = await fill(page, 'I consent to the Privacy Policy', true);
+  assert.equal(field(later, 'I consent to the Privacy Policy').value, true);
   assert.equal(field(later, 'I consent to the Privacy Policy').warning, undefined);
 });
 
@@ -340,6 +339,7 @@ test('a press that a dialog blocks says so, and the dialog keeps its privacy tex
   const reply = await form.call('press_button', { tab: page.tab, button: button(page, 'Continue').id });
   assert.match(reply.message, /"Before you start" is open/);
   const inside = await form.call('press_button', { tab: page.tab, button: consent.id });
+  assert.equal(inside.status, 'pressed');
   assert.doesNotMatch(inside.message ?? '', /in the way/);
 });
 
@@ -540,14 +540,15 @@ test("a DataDome slider is a CAPTCHA, and its own buttons aren't offered", async
     route.fulfill({ contentType: 'text/html', body: '<button>Submit feedback.</button><button>Verify</button>' }));
   const page = await open('/slider');
   assert.deepEqual(page.checks.map((/** @type {any} */ item) => [item.kind, item.name, item.solved]), [['captcha', 'DataDome', false]]);
-  assert.equal(button(page, 'Submit feedback.'), undefined);
+  await form.page('/slider').frameLocator('iframe').getByText('Verify').waitFor();
+  assert.deepEqual(page.buttons, []);
 });
 
 test('a Cornerstone job page can be started, and its application still guards Apply', async () => {
   const at = (/** @type {number} */ id) => form.call('open_application', { url: `${url.replace('localhost', 'practice.csod.com')}/ux/home/requisition/${id}` });
   const posting = await at(1);
   assert.deepEqual(posting.buttons.map((/** @type {any} */ item) => [item.label, item.kind]), [['Apply Now', 'start'], ['Create Profile', 'sign_in'], ['Apply Now', 'start']]);
-  assert.equal((await form.call('press_button', { tab: posting.tab, button: posting.buttons[0].id })).status === 'refused', false);
+  assert.equal((await form.call('press_button', { tab: posting.tab, button: posting.buttons[0].id })).status, 'pressed');
   assert.equal(button(await at(9), 'Apply Now').kind, 'submit');
 });
 

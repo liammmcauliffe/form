@@ -2,7 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { startForm } from './harness.js';
+import { closeServer, listen, startForm } from './harness.js';
 
 /** Half its questions are dropdowns, turned off so that Form doesn't open them. Nothing on it is an upload or a password. */
 const page = (/** @type {number} */ count) => `<!doctype html><title>Apply</title><h1>Baker</h1><form>
@@ -17,14 +17,12 @@ const server = createServer((request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 /** Opens a page and gives back a way to run code beside its page engine. @param {string} path */
@@ -68,8 +66,8 @@ test('a longer form is not searched more often', async () => {
 });
 
 test('whatever Form does to the page while it only looks, it goes by the page as it is then', async () => {
-  const run = await engineOn('/1');
-  await form.page('/1').evaluate(() => {
+  const run = await engineOn('/one-1');
+  await form.page('/one-1').evaluate(() => {
     // The page answers anything done to it at once, by renaming its first question.
     const [label, box] = [document.querySelector('label'), document.querySelector('input')];
     let count = 0;
@@ -125,8 +123,8 @@ test('a look that turns out to wait keeps nothing, and a section that waits is s
 });
 
 test('the page never sees that Form watches what it does', async () => {
-  await engineOn('/3');
-  const natives = await form.page('/3').evaluate(() => [HTMLElement.prototype.click, EventTarget.prototype.dispatchEvent, Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set]
+  await engineOn('/native-3');
+  const natives = await form.page('/native-3').evaluate(() => [HTMLElement.prototype.click, EventTarget.prototype.dispatchEvent, Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set]
     .every((part) => /\[native code\]/.test(String(part))));
   assert.equal(natives, true);
 });

@@ -19,20 +19,14 @@ import { reportMethods } from './reports.js';
 import { submitMethods } from './submit.js';
 
 /** @type {HostMethods} */
-const core = {
-  'host.ping': () => ({ ok: true, pid: process.pid }),
-};
-
-/** @type {HostMethods} */
 export const hostMethods = {
-  ...core,
+  'host.ping': () => ({ ok: true, pid: process.pid }),
   ...emailMethods,
   ...handoffMethods,
   ...liveMethods,
   ...loginMethods,
   ...memoryMethods,
   ...reportMethods,
-  ...submitMethods,
   'application.submit': maySendCode(submitMethods['application.submit']),
   'login.signIn': maySendCode(loginMethods['login.signIn']),
 };

@@ -95,10 +95,11 @@ document.querySelector('#apply').onclick = () => requestAnimationFrame(() => {
 });
 cancelAnimationFrame(requestAnimationFrame(() => tell({ cancelled: 'ran' })));
 // An animation that never ends.
+const started = performance.now();
 let frames = 0;
 const spin = () => { frames++; requestAnimationFrame(spin); };
 requestAnimationFrame(spin);
-setTimeout(() => tell({ hidden: document.hidden, frames, ms: performance.now() }), 2500);
+setTimeout(() => tell({ hidden: document.hidden, frames, ms: performance.now() - started }), 2500);
 `;
 
 /** Two questions made like Ashby's: each has one box, and both boxes are named after their answer. */

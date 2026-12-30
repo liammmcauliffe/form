@@ -99,6 +99,19 @@ test('a job is still logged and closed, even when it moves to another tab', asyn
   assert.equal(sent.form.jobUrl, undefined);
 });
 
+test('a Yes cannot move to another button or a changed notice', async () => {
+  const { site, call } = await practice();
+  site.notice = 'By submitting you agree to the privacy policy.';
+  await call('open_application', job);
+  const press = (button = '0-1', noticeAccepted = false) => call('press_button', { tab: 1, button, noticeAccepted });
+  assert.equal((await press()).status, 'needs_applicant');
+  assert.equal((await press('0-2', true)).status, 'needs_applicant');
+  assert.equal((await press()).status, 'needs_applicant');
+  site.notice = 'You also agree to receive marketing messages.';
+  assert.equal((await press('0-1', true)).status, 'needs_applicant');
+  assert.equal(site.presses, 0);
+});
+
 test('a remembered Yes covers only the same notice', async () => {
   const { site, call, extension } = await practice();
   site.notice = 'By submitting you agree to our privacy policy.';

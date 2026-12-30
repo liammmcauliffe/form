@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 /** Workday's searchable list, with the structure its pages have. It searches on Enter, and chooses by itself if there's one match. */
 const workday = `<!doctype html><meta charset="utf-8"><title>Apply</title>
@@ -123,14 +123,12 @@ const server = createServer((request, response) => {
 });
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 const CODE = 'Country Phone Code';

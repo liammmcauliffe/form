@@ -38,7 +38,7 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 > WHAT INFORMATION FORM USES
 > • Your answers, résumé and other documents, which you give it. They're kept on your computer and put in the applications you ask for.
 > • The application pages it opens for you. It works only in tabs it opened, and tabs those pages open.
-> • Emailed codes. Some employers email a code before they accept an application. When a job is waiting for one, Form can look for it in the Gmail you're signed in to. This is off unless you turn it on, on Form's memory page.
+> • With your permission, Form looks in Gmail for verification codes and links. If submission is unclear, it checks unread previews for confirmation. This is off unless you turn it on, on Form's memory page.
 > • Your agent reads your answers and the application pages through Form, so the company that runs it, such as OpenAI for ChatGPT, can see them too. It never sees your passwords.
 > • Your private link, if you use it. It connects your phone to your computer. Public relays introduce the two, and can't read what passes between them.
 >
@@ -67,7 +67,7 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 | `offscreen` | Keeps the encrypted WebRTC connection to the user's own phone or other computer, which a service worker can't hold. It's open only while something is waiting for the user. |
 | `debugger` | Lets the user solve a CAPTCHA themselves from their own phone. While they're looking at one, it takes a picture of just that check and passes on their own taps, which the check accepts only as real input. It attaches to that one tab, only while they're looking, and Chrome shows its bar meanwhile. The user's agent can't use it. |
 | `alarms` | Reconnects to the app on the computer if the connection drops. |
-| Access to all websites | Employers take applications on their own sites and on many different services, so the addresses can't be listed ahead of time. Form acts only in tabs it opened for an application, and tabs those pages open. It also reads mail.google.com for an emailed code, only while a job is waiting for one and the setting is on. |
+| Access to all websites | Employers take applications on their own sites and on many different services, so the addresses can't be listed ahead of time. Form acts only in tabs it opened for an application, and tabs those pages open. It also reads mail.google.com for requested codes and links, and unread previews for confirmation of unclear submissions, only when enabled. |
 
 **Remote code:** No.
 
@@ -76,7 +76,7 @@ People who loaded Form from its folder can keep using that copy. Nobody should h
 - Personally identifiable information: name, address, email, phone
 - Health information: disability status and accommodations, if the user chooses to answer
 - Authentication information: logins for employers' sites
-- Personal communications: emailed codes in Gmail
+- Personal communications: Gmail codes, links and unread confirmation previews
 - Website content: the application pages
 
 Leave the rest unticked. Read the three declarations below the list yourself before ticking them. Form is built to meet them, but you're the one making the promise.
@@ -87,7 +87,7 @@ Leave the rest unticked. Read the three declarations below the list yourself bef
 
 > Form needs its companion app and an AI agent that supports MCP. Without them, the extension shows a message with install steps. No account or payment is needed.
 >
-> To test on macOS:
+> To test on macOS, use a fresh test account. The cleanup deletes all Form data and saved passwords in that account. With the manual agent, uninstall reports a manual cleanup reminder and exits with status 1.
 > 1. Install the companion app. In Terminal, run: curl -fsSL https://raw.githubusercontent.com/liammmcauliffe/form/main/install.sh | sh -s -- --agent other
 > 2. Add the extension. Its memory page opens and connects within 30 seconds. Answers typed there are saved in ~/.form.
 > 3. To see it work without an agent, open a page: ~/Form/form call open_application '{"url": "ADDRESS OF ANY JOB APPLICATION"}'. The reply lists the questions Form found and the tab's number.

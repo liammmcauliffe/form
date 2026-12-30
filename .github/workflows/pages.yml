@@ -9,6 +9,8 @@ on:
       - 'extension/live/**'
       - 'extension/vendor/**'
       - 'extension/look.css'
+      - 'extension/icons/**'
+      - 'extension/fonts/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

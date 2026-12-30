@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { shorten } from '../src/mcp/replies.js';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 const COUNTRIES = Array.from({ length: 180 }, (_, index) => `Country number ${index + 1}`);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -31,18 +31,14 @@ const server = createServer((_request, response) => {
 });
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}/`;
+  url = await listen(server) + '/';
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
-const fill = (/** @type {any} */ opened, /** @type {Record<string, string>} */ answers) =>
-  form.call('fill_form', { tab: opened.tab, answers: Object.entries(answers).map(([label, value]) => ({ field: field(opened, label).id, value })) });
 const size = (/** @type {any} */ reply) => JSON.stringify(reply).length;
 
 test('a list or help text that a form repeats is given once', async () => {
@@ -61,7 +57,7 @@ test('a list or help text that a form repeats is given once', async () => {
 
 test('filling returns every field, without the long lists the Bot already has', async () => {
   const opened = await form.call('open_application', { url });
-  const filled = await fill(opened, { Name: 'Ada', Country: 'Country number 7' });
+  const filled = await form.fill(opened, { Name: 'Ada', Country: 'Country number 7' });
   assert.ok(size(filled) < size(opened) / 2, `${size(filled)} is not much shorter than ${size(opened)}`);
   const full = await form.call('read_form', { tab: opened.tab });
   const facts = (/** @type {any} */ page) => page.fields.map((/** @type {any} */ { options, optionsTotal, optionsSameAs, description, ...rest }) => rest);
@@ -80,7 +76,7 @@ test('filling returns every field, without the long lists the Bot already has', 
 
 test('options that change, and questions that appear, are still given', async () => {
   const opened = await form.call('open_application', { url });
-  const filled = await fill(opened, { 'Near an office?': 'No', Team: 'Cake' });
+  const filled = await form.fill(opened, { 'Near an office?': 'No', Team: 'Cake' });
   assert.deepEqual(field(filled, 'End month').options, MONTHS.slice(3));
   const left = field(filled, 'Month you left');
   assert.deepEqual(filled.appeared, [left.id]);
@@ -89,7 +85,7 @@ test('options that change, and questions that appear, are still given', async ()
 
 test('an answer that matches nothing gets its options once', async () => {
   const opened = await form.call('open_application', { url });
-  const { results, form: now } = await fill(opened, { 'Start month': 'Smarch' });
+  const { results, form: now } = await form.fill(opened, { 'Start month': 'Smarch' });
   assert.deepEqual([results[0].status, results[0].options, results[0].before], ['no_match', MONTHS, undefined]);
   assert.equal(field(now, 'Start month').options, undefined);
 });

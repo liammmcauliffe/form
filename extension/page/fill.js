@@ -343,8 +343,15 @@
     const element = boxOf(field.element);
     if (kind === 'check') return held === asBoolean(value, field);
     if (Array.isArray(held)) {
-      const wanted = answers(value);
-      return held.length === new Set(wanted).size && wanted.every((answer) => held.some((item) => same(item, answer)));
+      const wanted = [...new Set(answers(value))];
+      const remaining = held.slice();
+      if (remaining.length !== wanted.length) return false;
+      for (const answer of wanted) {
+        const at = remaining.findIndex((item) => same(item, answer));
+        if (at < 0) return false;
+        remaining.splice(at, 1);
+      }
+      return true;
     }
     if (kind === 'text' || kind === 'rich') {
       const text = Array.isArray(value) ? value.join(', ') : value;
@@ -420,7 +427,7 @@
       const { validity } = boxOf(element);
       const shows = Array.isArray(held) ? held.join(', ') : held;
       if (field.kind === 'check' && asBoolean(value, field) === false && held === false && value === false) return { status: 'filled' };
-      if (isEmpty(value) || (field.kind === 'check' && asBoolean(value, field) === false)) {
+      if ((value !== false && isEmpty(value)) || (field.kind === 'check' && asBoolean(value, field) === false)) {
         return isEmpty(held) ? { status: 'empty' } : { status: 'rejected', message: `The page wouldn't clear this. It still holds "${shows}".` };
       }
       if (isEmpty(held)) {

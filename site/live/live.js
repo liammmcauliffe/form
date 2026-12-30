@@ -12,6 +12,7 @@ function say(headline = '', detail = '') {
   find('#detail').textContent = detail;
 }
 
+addEventListener('hashchange', () => location.reload());
 const secret = location.hash.slice(1);
 if (!isSecret(secret)) say('This link isn’t complete', 'Open the whole link your agent gave you.');
 else {
@@ -37,5 +38,4 @@ else {
     }
     find('#deck').hidden = !connected || !count;
   });
-  addEventListener('hashchange', () => location.reload());
 }

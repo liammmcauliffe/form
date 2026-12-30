@@ -107,10 +107,9 @@ function greenhouseQuestions(job) {
   return [...questions, ...about];
 }
 
-/** Boards whose whole list has to be read, kept for as long as one check takes. @type {Map<string, Promise<Reply>>} */
-let boards = new Map();
+/** Boards whose whole list has to be read, kept for as long as one check takes. @typedef {Map<string, Promise<Reply>>} Boards */
 
-/** @typedef {{match: RegExp, read: (match: RegExpExecArray, get: Get) => Promise<Partial<Posting> | Reply>}} Service */
+/** @typedef {{match: RegExp, read: (match: RegExpExecArray, get: Get, boards: Boards) => Promise<Partial<Posting> | Reply>}} Service */
 
 /** Each service, and how to read a posting there. A Reply that isn't 200 says what went wrong. @type {Service[]} */
 const SERVICES = [
@@ -135,11 +134,17 @@ const SERVICES = [
   },
   {
     match: /^https?:\/\/jobs\.ashbyhq\.com\/([^/?#]+)\/([a-f\d-]{36})/i,
-    async read([, org, id], ask) {
+    async read([, org, id], ask, boards) {
       const address = `https://api.ashbyhq.com/posting-api/job-board/${org}`;
       const pending = boards.get(address) ?? ask(address);
       boards.set(address, pending);
-      const reply = await pending;
+      const reply = await pending.then((response) => {
+        if (response.status !== 200 && boards.get(address) === pending) boards.delete(address);
+        return response;
+      }, (error) => {
+        if (boards.get(address) === pending) boards.delete(address);
+        throw error;
+      });
       if (!Array.isArray(reply.json?.jobs)) return reply;
       const job = reply.json.jobs.find((/** @type {any} */ item) => item.id?.toLowerCase() === id.toLowerCase());
       // An unlisted job can still be open to people who have its link.
@@ -210,13 +215,13 @@ async function readPage(url, ask) {
   return { status: 'unreadable', message: "This site shows its postings only in a browser. Open the job to read it." };
 }
 
-/** @param {string} url @returns {Promise<Posting>} */
-async function readPosting(url) {
+/** @param {string} url @param {Boards} boards @returns {Promise<Posting>} */
+async function readPosting(url, boards) {
   const service = SERVICES.map((item) => ({ item, match: item.match.exec(url) })).find(({ match }) => match);
   for (let tries = 0; ; tries++) {
     let found;
     try {
-      found = service ? await service.item.read(/** @type {RegExpExecArray} */ (service.match), get) : await readPage(url, get);
+      found = service ? await service.item.read(/** @type {RegExpExecArray} */ (service.match), get, boards) : await readPage(url, get);
     } catch (/** @type {any} */ error) {
       const code = error.cause?.code ?? error.code;
       if (code === 'NOT_PUBLIC') return { url, status: 'unreadable', message: "That isn't a public web address." };
@@ -244,7 +249,7 @@ async function readPosting(url) {
 
 /** @param {string[]} urls @returns {Promise<Posting[]>} in the same order */
 export async function readPostings(urls) {
-  boards = new Map();
+  const boards = new Map();
   /** @type {Map<string, Promise<Posting>>} */
   const reading = new Map();
   /** @type {Posting[]} */
@@ -255,12 +260,11 @@ export async function readPostings(urls) {
       const place = next++;
       const url = urls[place];
       const key = postingKey(url) || url;
-      const pending = reading.get(key) ?? readPosting(url);
+      const pending = reading.get(key) ?? readPosting(url, boards);
       reading.set(key, pending);
       postings[place] = { ...(await pending), url };
     }
   }));
-  boards = new Map();
   return postings;
 }
 

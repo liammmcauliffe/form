@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { field, startForm } from './harness.js';
+import { field, eventually, startForm } from './harness.js';
 import { startChecks } from './practice/checks.js';
 
 /** @type {Awaited<ReturnType<typeof startForm>>} */
@@ -16,18 +16,6 @@ after(async () => {
   await form?.close();
   await practice?.close();
 });
-
-const eventually = async (/** @type {() => Promise<void> | void} */ check, limitMs = 8000) => {
-  const deadline = Date.now() + limitMs;
-  for (;;) {
-    try {
-      return await check();
-    } catch (error) {
-      if (Date.now() > deadline) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-  }
-};
 
 const open = (/** @type {string} */ path) => form.call('open_application', { url: `${practice.url}/${path}` });
 const read = (/** @type {number} */ tab) => form.call('read_form', { tab });
@@ -157,7 +145,9 @@ test('a question is answered once, then the application is finished with its oth
   await form.call('save_fact', { key: 'forklift_licence', question, value: 'Yes', source: 'applicant' });
   const back = await read(opened.tab);
   assert.equal(field(back, 'First Name').value, 'Ada');
-  await form.call('fill_form', { tab: opened.tab, answers: [{ field: field(back, question).id, value: 'Yes' }] });
+  const filled = await form.fill(back, { [question]: 'Yes' });
+  assert.equal(filled.results[0].status, 'filled');
+  assert.equal(field(await read(opened.tab), question).value, 'Yes');
   await form.call('finish_handoff', { id });
   assert.equal(await handoff(id), undefined);
   assert.equal((await form.call('get_memory')).facts.find((/** @type {any} */ f) => f.key === 'forklift_licence').value, 'Yes');

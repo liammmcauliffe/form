@@ -1,4 +1,5 @@
 /** Form's memory page: the Applicant's résumé, other documents and Saved Facts, which they can read, change and remove. */
+import { make } from './live/cards.js';
 import { drawBrain } from './brain.js';
 import { CATALOGUE, looksSensitive } from './shared/catalogue.js';
 import { ask } from './shared/ask.js';
@@ -15,13 +16,6 @@ const OTHER = 'other:';
 
 /** @template {HTMLElement} [T=HTMLElement] @param {string} selector @param {ParentNode} [within] */
 const find = (selector, within = document) => /** @type {T} */ (within.querySelector(selector));
-
-/** @param {string} tag @param {Record<string, any>} [properties] @param {(Node | string)[]} children @returns {any} */
-const make = (tag, properties = {}, ...children) => {
-  const element = Object.assign(document.createElement(tag), properties);
-  element.append(...children);
-  return element;
-};
 
 // Connection
 
@@ -457,9 +451,10 @@ let isSorted = false;
 
 /** Puts each question where it belongs now: with its answer, or on the list of what Form doesn't know. */
 function arrange() {
+  const known = [...rows.values()].filter((row) => row.saved);
+  if (!known.length) search.value = '';
   const wanted = search.value.trim().toLowerCase();
   const matches = (/** @type {string[]} */ ...texts) => texts.join(' ').toLowerCase().includes(wanted);
-  const known = [...rows.values()].filter((row) => row.saved);
 
   for (const row of rows.values()) {
     row.element.hidden = !row.isKnown || !(row.opened || matches(row.fact.label, row.fact.question, row.value));

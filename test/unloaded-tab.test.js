@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from './parts.js';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 /** Every request for a page, in order. @type {string[]} */
 const seen = [];
@@ -37,15 +37,13 @@ const server = createServer((request, response) => {
 let form;
 let base = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  base = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  base = await listen(server);
   // Newer Chromes keep a tab's number when they unload it. Playwright turns off what's still being rolled out.
   form = await startForm({ autoSubmit: true, chromeArgs: ['--enable-features=WebContentsDiscard'] });
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 /** Runs in the Extension. @param {(arg: any) => any} work @param {any} [arg] */
@@ -113,7 +111,9 @@ for (const how of /** @type {const} */ (['unload', 'crash'])) {
     assert.deepEqual(requests(path), [`GET ${path}`, `GET ${path}`]);
 
     await fill(again);
-    assert.equal((await readSoon(page.tab)).reopened, undefined);
+    const reread = await readSoon(page.tab);
+    assert.equal(field(reread, 'First name').value, 'Ada');
+    assert.equal(reread.reopened, undefined);
     assert.equal((await form.call('submit_application', { tab: page.tab })).status, 'submitted');
     assert.equal(requests(path).filter((line) => line.startsWith('POST')).length, 1);
   });
@@ -185,7 +185,7 @@ test('a later read cannot make a silent Continue safe to repeat', async () => {
   const next = page.buttons.find((/** @type {any} */ item) => item.label === 'Continue');
   assert.equal(next.mayBeLast, true);
   await form.call('press_button', { tab: page.tab, button: next.id });
-  await readSoon(page.tab);
+  assert.equal((await readSoon(page.tab)).url, page.url);
   await empty(page.tab, 'crash');
   for (const tool of ['read_form', 'autofill']) assert.equal((await readSoon(page.tab, tool)).error, 'page_unloaded');
   assert.deepEqual(requests('/continue'), ['GET /continue']);
@@ -207,7 +207,7 @@ test('a Handoff or a visit by the Applicant prevents recovery even after another
       await new Promise((resolve) => setTimeout(resolve, 300));
       await inWorker((tab) => chrome.tabs.update(tab, { active: true }).then(() => undefined), id);
     }
-    await readSoon(page.tab);
+    assert.equal((await readSoon(page.tab)).url, page.url);
     await empty(page.tab, 'crash');
     const again = await readSoon(page.tab);
     assert.equal(again.error, 'page_unloaded');
@@ -221,7 +221,7 @@ test('a Handoff or a visit by the Applicant prevents recovery even after another
 test('a different address in the same background tab is never opened again', async () => {
   const page = await open('/original');
   await form.page('/original').evaluate(() => history.replaceState({}, '', '/other'));
-  await readSoon(page.tab);
+  assert.equal((await readSoon(page.tab)).url, base + '/other');
   await empty(page.tab);
   assert.equal((await readSoon(page.tab)).error, 'page_unloaded');
   assert.deepEqual(requests('/other'), []);

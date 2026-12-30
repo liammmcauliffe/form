@@ -11,7 +11,7 @@ import { chromium } from 'playwright';
 import { schnorr } from '../extension/vendor/secp256k1.js';
 import { Peer } from '../extension/shared/peer.js';
 import { encodeLine, lineDecoder } from '../src/shared/framing.js';
-import { startForm } from './harness.js';
+import { pollEvery, startForm } from './harness.js';
 import { startRelay } from './practice/relay.js';
 
 const site = fileURLToPath(new URL('../site', import.meta.url));
@@ -93,14 +93,7 @@ async function phone(link, extra = '') {
   await page.goto(link.replace('#', `?relays=${encodeURIComponent(relay.url)}${extra}#`));
   return page;
 }
-const until = async (/** @type {() => any} */ check, limitMs = 15_000) => {
-  const deadline = Date.now() + limitMs;
-  for (;;) {
-    const value = await check();
-    if (value || Date.now() > deadline) return value;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-};
+const until = pollEvery(100, 15_000);
 const waiting = async (/** @type {string} */ id) => (await form.call('list_handoffs')).handoffs.find((/** @type {any} */ item) => item.id === id);
 const clear = async () => {
   for (const { id } of (await form.call('list_handoffs')).handoffs) await form.call('finish_handoff', { id });
@@ -120,7 +113,7 @@ for (const [way, extra] of [['straight to each other', ''], ['through the relays
     const name = extra ? 'Relayed' : 'Direct';
     const [asks, checks] = [await open(`${name}Asks`), await open(`${name}Checks`)];
     const question = await setAside(asks.tab, { reason: 'question', question: 'When could you start?', choices: ['Now', 'In two weeks'], job: 'Writer' });
-    const captcha = await setAside(checks.tab, { reason: 'captcha', job: 'Designer', sendWhenSolved: true });
+    const captcha = await setAside(checks.tab, { reason: 'captcha', job: `${name} Designer`, sendWhenSolved: true });
     assert.match(question.phoneLink, /\/live\/#[\w-]{43}$/);
 
     const page = await phone(question.phoneLink, extra);
@@ -131,17 +124,19 @@ for (const [way, extra] of [['straight to each other', ''], ['through the relays
 
     const isDirect = () => page.evaluate(() => /** @type {any} */ (window).peer.connectionState === 'connected');
     assert.equal(await until(isDirect, extra ? 500 : 10_000), !extra);
+    const before = presses.length;
     await tapBox(page);
     await page.getByText('You’re all caught up').waitFor({ timeout: 20_000 });
     const result = await until(async () => (await waiting(captcha.id)).result, 40_000);
     assert.equal(result?.status, 'submitted', JSON.stringify(result));
     assert.ok(sent.includes(`${name}Checks`));
+    assert.ok(presses.length > before);
     const [x, y] = (presses.at(-1) ?? '').split(',').map(Number);
     assert.ok(Math.abs(x - 40) < 4 && Math.abs(y - 40) < 4, `pressed at ${x},${y}`);
 
     const { ready } = await form.call('wait_for_applicant');
     assert.deepEqual(ready.map((/** @type {any} */ item) => item.id).sort(), [question.id, captcha.id].sort());
-    assert.equal((await form.call('list_applications', { employer: 'Practice Co' })).jobs.some((/** @type {any} */ job) => job.job === 'Designer' && job.outcome === 'submitted'), true);
+    assert.equal((await form.call('list_applications', { employer: 'Practice Co' })).jobs.some((/** @type {any} */ job) => job.job === `${name} Designer` && job.outcome === 'submitted'), true);
     await page.close();
   });
 }
@@ -153,7 +148,7 @@ test('letters typed on the phone reach a Text CAPTCHA, and nothing else on the p
   const page = await phone(phoneLink);
   await page.getByLabel('Type what you see').fill('X7KQ', { timeout: 20_000 });
   await page.getByRole('button', { name: 'Done' }).click();
-  await until(async () => (await waiting(id)).captcha_solved);
+  assert.ok(await until(async () => (await waiting(id)).captcha_solved));
   assert.equal(await form.page('/Letters').locator('#captcha').inputValue(), 'X7KQ');
   assert.equal(await form.page('/Letters').locator('[name=first]').inputValue(), 'Robin');
   assert.equal(sent.includes('Letters'), false, 'it was not asked to send this one');
@@ -165,8 +160,7 @@ test('relays see nothing readable, and every message is properly signed', async 
   const text = JSON.stringify(relay.seen);
   for (const word of ['Practice Co', 'Designer', 'two weeks', 'X7KQ', 'cards']) assert.equal(text.includes(word), false, word);
   const bytes = (/** @type {string} */ hex) => Uint8Array.from(Buffer.from(hex, 'hex'));
-  const event = relay.seen[0];
-  assert.equal(await schnorr.verifyAsync(bytes(event.sig), bytes(event.id), bytes(event.pubkey)), true);
+  for (const event of relay.seen) assert.equal(await schnorr.verifyAsync(bytes(event.sig), bytes(event.id), bytes(event.pubkey)), true);
 });
 
 test('a new link shuts out the old one, and turning it off closes the connection', async () => {

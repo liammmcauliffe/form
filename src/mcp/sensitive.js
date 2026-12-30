@@ -31,7 +31,6 @@ export function isPrivacyField(field) {
   if (/^i willingly accept the terms and conditions for submitting an application\b/i.test(label)) return true;
   if (field.accountConsent && /\bterms (?:(?:and|&) conditions|of (?:use|service))\b/i.test(label)) return true;
   if (field.accountConsent && /^(?:yes[,\s]+)?(?:i )?(?:willingly )?(?:have read and )?(?:agree|consent|accept|acknowledge)\b/i.test(label)) return true;
-  if (/\b(?:sms|texts|text messag(?:es?|ing)|text you)\b/i.test(label) && /\b(?:permission|consent|opt(?:ing)?[- ]?in|agree|authorize)\b/i.test(label)) return true;
   if (/\b(?:consent|agree|permission|authorize)\b/i.test(label) &&
       /\b(?:demographic (?:data|survey|information)|survey responses|self.identification data)\b/i.test(label)) return true;
   if (/\b(?:data processing|retention of (?:my |your )?profile)\b/i.test(label) &&
@@ -54,7 +53,7 @@ export function isPrivacyField(field) {
 const OFFERS = /\b(?:sms|texts?|text messag(?:es?|ing)|marketing|newsletters?|promotion(?:s|al)?|talent (?:pool|network|community)|(?:other|future) (?:[a-z]+ ){0,3}(?:jobs?|roles?|positions?|openings?|opportunities)|contact(?:ed|ing)? (?:me|you)|(?:be|being) contacted|send (?:me|you))\b/i;
 
 /** Whether this is only a privacy notice: it signs nothing, gives up no right and signs nobody up for messages. @param {any} field */
-export const isPrivacyNotice = (field) => isPrivacyField(field) && !isAgreementField(field) && !OFFERS.test(`${field.label ?? ''} ${field.description ?? ''}`);
+export const isPrivacyNotice = (field) => isPrivacyField(field) && !isAgreementField(field) && !OFFERS.test([field.label, field.description, ...(field.options ?? [])].join(' '));
 
 /** @param {any} field */
 export const needsDecision = (field) => isPrivacyField(field) || isAgreementField(field);

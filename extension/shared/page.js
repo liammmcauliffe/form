@@ -299,8 +299,9 @@ export async function callPage(tab, name, args = [], frame, retries = 5) {
       // Something meant for one document, such as a password, never follows the frame to the next.
       if (typeof frame === 'string') continue;
       // A frame that loaded a new document after getting the engine needs it again.
-      const again = callPage(tab, name, args, frameId).catch((error) => {
-        if (error.code === 'page_error') throw error;
+      if (!retries) throw new FormError('page_busy', 'This frame keeps navigating. Read the page again.');
+      const again = callPage(tab, name, args, frameId, retries - 1).catch((error) => {
+        if (error.code === 'page_error' || error.code === 'page_busy') throw error;
         return []; // The frame has gone.
       });
       answers.push(...(await again));

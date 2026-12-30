@@ -29,15 +29,10 @@ const button = (/** @type {any} */ result, /** @type {string} */ label) => {
 const press = (/** @type {any} */ result, /** @type {string} */ label) =>
   form.call('press_button', { tab: (result.form ?? result).tab, button: button(result, label).id });
 
-const fill = (/** @type {any} */ page, /** @type {Record<string, string>} */ answers) =>
-  form.call('fill_form', {
-    tab: page.tab,
-    answers: Object.entries(answers).map(([label, value]) => ({ field: field(page, label).id, value })),
-  });
 const ADA = { Name: 'Ada', Email: 'ada@example.com' };
 const openFilled = async (/** @type {string} */ path, /** @type {Record<string, string>} */ answers = ADA) => {
   const page = await open(path);
-  await fill(page, answers);
+  await form.fill(page, answers);
   return page;
 };
 
@@ -165,7 +160,7 @@ test('Chrome doesn’t freeze Form’s tabs to save battery, and one that is fro
     chrome.tabs.get = /** @type {any} */ (async (/** @type {number} */ id) => ({ ...(await get.call(chrome.tabs, id)), ...(id === tab && { frozen: state.frozen }) }));
   }, /** @type {number} */ (page.tab));
   try {
-    assert.equal((await fill(page, { Name: 'Ada' })).results[0].status, 'filled');
+    assert.equal((await form.fill(page, { Name: 'Ada' })).results[0].status, 'filled');
     const [shown, inFront] = await worker.evaluate(async () => [/** @type {any} */ (globalThis).shownTabs, (await chrome.tabs.query({ active: true }))[0].url]);
     assert.equal(shown.length, 2, 'shown once, then back');
     assert.equal(shown[0], page.tab);
@@ -242,7 +237,9 @@ describe('with Auto-submit off', () => {
     const { results } = await form.call('fill_form', {
       tab: page.tab, answers: page.buttons.map((/** @type {any} */ { id, label }) => ({ field: id, value: label })),
     });
-    assert.ok(results.every((/** @type {any} */ result) => result.status === 'not_understood'));
+    assert.ok(page.buttons.length);
+    assert.deepEqual(results.map((/** @type {any} */ { field, status }) => [field, status]),
+      page.buttons.map((/** @type {any} */ { id }) => [id, 'not_understood']));
     assert.equal((await submit(page)).status, 'ready_to_submit');
     assert.equal(practice.received.Tricky, undefined);
   });
@@ -250,7 +247,7 @@ describe('with Auto-submit off', () => {
   test('a last page whose button only says Continue is not pressed', async () => {
     const page = await openFilled('steps/Sly/1?sly', { Name: 'Ada' });
     const second = (await press(page, 'Continue')).form;
-    await fill(second, { 'Why this job?': 'Curiosity' });
+    await form.fill(second, { 'Why this job?': 'Curiosity' });
     const last = await press(second, 'Continue');
     assert.equal((await press(last, 'Continue')).status, 'refused');
     assert.equal((await submit(last.form)).status, 'ready_to_submit');
@@ -259,7 +256,7 @@ describe('with Auto-submit off', () => {
 
   test('filling never submits, even on a page that sends itself', async () => {
     const page = await open('eager/Eager');
-    const filled = await fill(page, { 'Asks to submit': 'one', 'Just submits': 'two' });
+    const filled = await form.fill(page, { 'Asks to submit': 'one', 'Just submits': 'two' });
     assert.deepEqual(filled.results.map((/** @type {any} */ result) => result.status), ['filled', 'filled']);
     assert.equal(field(filled, 'Just submits').value, 'two');
     assert.equal(practice.received.Eager, undefined);
@@ -348,7 +345,7 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
     assert.equal((await press(review, 'Continue')).status, 'refused');
     const next = await submit(review);
     assert.equal(next.status, 'another_page');
-    await fill(next.form, ADA);
+    await form.fill(next.form, ADA);
     assert.equal((await submit(review)).status, 'submitted');
     assert.equal(practice.received.Review, 1);
   });
@@ -367,7 +364,7 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
     const result = await submit(page);
     assert.equal(result.status, 'rejected');
     assert.match(field(result, 'Email').error, /@/);
-    await fill(page, { Email: 'ada@example.com' });
+    await form.fill(page, { Email: 'ada@example.com' });
     assert.equal((await submit(page)).status, 'submitted');
     assert.equal(practice.received.Native, 1);
   });
@@ -377,7 +374,7 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
     const result = await submit(page);
     assert.equal(result.status, 'rejected');
     assert.equal(field(result, 'Email').error, 'Enter a real email address');
-    await fill(page, { Email: 'ada@example.com' });
+    await form.fill(page, { Email: 'ada@example.com' });
     assert.equal((await submit(page)).status, 'submitted');
     assert.equal(practice.received.Fixable, 2);
   });
@@ -390,10 +387,9 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
       if (query) {
         assert.equal(result.status, 'unclear');
         await new Promise((resolve) => setTimeout(resolve, 3000));
-        result = { status: 'rejected', form: await form.call('read_form', { tab: page.tab }) };
-      }
-      assert.equal(result.status, 'rejected', JSON.stringify(result));
-      await fill(result.form, { 'What is your work authorization?': 'US citizen' });
+        result = { form: await form.call('read_form', { tab: page.tab }) };
+      } else assert.equal(result.status, 'rejected', JSON.stringify(result));
+      await form.fill(result.form, { 'What is your work authorization?': 'US citizen' });
       const again = await press(result, 'Next');
       assert.equal((await submit(again.form)).status, 'submitted');
       assert.equal(practice.received[job], 2);
@@ -415,7 +411,7 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
     const page = await openFilled('code/Code', { Name: 'Ada' });
     const result = await submit(page);
     assert.equal(result.status, 'code_needed');
-    await fill({ ...result.form }, { 'Enter the security code we emailed you': 'A1B2' });
+    await form.fill({ ...result.form }, { 'Enter the security code we emailed you': 'A1B2' });
     assert.equal((await submit(page)).status, 'submitted');
     assert.equal(practice.received.Code, 1);
   });
@@ -462,6 +458,7 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
   test('a general failure is unclear, in the site’s own words', async () => {
     const result = await submit(await openFilled('page/Broken?mode=broken'));
     assert.equal(result.status, 'unclear');
+    assert.match(result.message, /Something went wrong/i);
     assert.equal(practice.received.Broken, 1);
   });
 

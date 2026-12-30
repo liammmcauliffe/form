@@ -61,8 +61,6 @@ after(async () => {
 });
 
 const open = (/** @type {string} */ path) => form.call('open_application', { url: url + path });
-const fill = (/** @type {any} */ page, /** @type {Record<string, any>} */ answers) =>
-  form.call('fill_form', { tab: page.tab, answers: Object.entries(answers).map(([label, value]) => ({ field: field(page, label).id, value })) });
 const statuses = (/** @type {any} */ { results }) => results.map((/** @type {any} */ { status, message }) => (message ? `${status}: ${message}` : status));
 
 test('a file selection alone does not confirm an application method upload', async () => {
@@ -82,13 +80,13 @@ test('experience fields preserve ISO dates, distinguish months and surface custo
   assert.match(field(page, 'From').description, /Use YYYY-MM/);
   assert.equal(field(page, 'Full date').value, '2026-05-21');
   assert.match(field(page, 'Acknowledgement').description, /electronic paystubs/);
-  const result = await fill(page, { Title: 'Intern', Company: 'Example', From: '2025-06', To: '2026-02', Description: 'Test, entry' });
+  const result = await form.fill(page, { Title: 'Intern', Company: 'Example', From: '2025-06', To: '2026-02', Description: 'Test, entry' });
   assert.deepEqual(result.results.map((/** @type {any} */ r) => r.status), ['filled', 'filled', 'filled', 'filled', 'rejected']);
   assert.match(result.results[4].message, /cannot contain/);
   assert.equal(field(result, 'From').value, '2025-06');
   assert.equal(field(result, 'To').value, '2026-02');
-  assert.equal((await fill(page, { From: '2026-13' })).results[0].status, 'rejected');
-  assert.equal((await fill(page, { 'Full date': '2026-05' })).results[0].status, 'rejected');
+  assert.equal((await form.fill(page, { From: '2026-13' })).results[0].status, 'rejected');
+  assert.equal((await form.fill(page, { 'Full date': '2026-05' })).results[0].status, 'rejected');
 });
 
 test('SmartRecruiters’ screening questions are all read, with their choices, and filled', async () => {
@@ -105,11 +103,11 @@ test('SmartRecruiters’ screening questions are all read, with their choices, a
     'When could you start and finish? (MM/YY)': '05/27 to 08/27', 'Which degree are you studying for?': 'Master’s',
     'I certify that I am at least 18 years of age': true,
   };
-  const filled = await fill(page, answers);
+  const filled = await form.fill(page, answers);
   assert.deepEqual(statuses(filled), ['filled', 'filled', 'filled', 'filled', 'filled']);
   const now = await form.call('read_form', { tab: page.tab });
   assert.deepEqual(now.fields.map((/** @type {any} */ { value }) => value), Object.values(answers));
-  const missed = await fill(page, { 'Which degree are you studying for?': 'Diploma' });
+  const missed = await form.fill(page, { 'Which degree are you studying for?': 'Diploma' });
   assert.equal(missed.results[0].status, 'no_match', missed.results[0].message);
   assert.equal(field(missed, 'Which degree are you studying for?').value, 'Master’s');
 });
@@ -121,8 +119,8 @@ test('SmartRecruiters’ first page has its city, and tells its two uploads apar
   assert.deepEqual(page.uploads.map((/** @type {any} */ { label, required }) => [label, required]), [['Easy Apply', false], ['Resume', true]]);
   const { options } = await form.call('search_options', { tab: page.tab, field: field(page, 'City').id, query: 'aus' });
   assert.deepEqual(options, ['Austin, TX, United States']);
-  assert.deepEqual(statuses(await fill(page, { City: 'Austin, TX, United States' })), ['filled']);
-  assert.equal((await fill(page, { City: 'Narnia' })).results[0].status, 'no_match');
+  assert.deepEqual(statuses(await form.fill(page, { City: 'Austin, TX, United States' })), ['filled']);
+  assert.equal((await form.fill(page, { City: 'Narnia' })).results[0].status, 'no_match');
   const sent = await form.call('attach_resume', { tab: page.tab, field: page.uploads[1].id });
   assert.equal(sent.status, 'attached', sent.message);
   assert.deepEqual(sent.form.uploads.map((/** @type {any} */ { file }) => file), [null, 'Ada.pdf']);
@@ -140,7 +138,7 @@ test('SmartRecruiters shows real errors inside the City control and accepts a co
 
 test('a city search matches the full saved state and country even when abbreviated', async () => {
   const page = await open('/easy');
-  const result = await fill(page, { City: 'Gainesville, Florida, United States' });
+  const result = await form.fill(page, { City: 'Gainesville, Florida, United States' });
   assert.deepEqual(statuses(result), ['filled']);
   assert.equal(field(result, 'City').value, 'Gainesville, FL, US');
 });
@@ -152,15 +150,15 @@ test('Taleo’s pop-up lists are read and saved as choices, not typed into', asy
     ['What is your work authorization?', 'multi_choice', ['US Citizen', 'Permanent Resident', 'Student Visa']],
     ['Veteran/Disability', 'multi_choice', ['None', 'Disabled Veterans', 'Other Protected Veterans']],
   ]);
-  const filled = await fill(page, { 'What is your work authorization?': 'US Citizen', 'Veteran/Disability': ['Disabled Veterans', 'Other Protected Veterans'] });
+  const filled = await form.fill(page, { 'What is your work authorization?': 'US Citizen', 'Veteran/Disability': ['Disabled Veterans', 'Other Protected Veterans'] });
   assert.deepEqual(statuses(filled), ['filled', 'filled']);
   const site = form.page('/popup');
   assert.equal(await site.locator('#work').inputValue(), 'US Citizen');
   assert.equal(await site.locator('#veteran').inputValue(), 'Disabled Veterans, Other Protected Veterans');
-  const changed = await fill(page, { 'Veteran/Disability': ['None'] });
+  const changed = await form.fill(page, { 'Veteran/Disability': ['None'] });
   assert.deepEqual(field(changed, 'Veteran/Disability').value, ['None']);
   assert.equal(await site.locator('#veteran').inputValue(), 'None');
-  assert.equal((await fill(page, { 'What is your work authorization?': 'Martian' })).results[0].status, 'no_match');
+  assert.equal((await form.fill(page, { 'What is your work authorization?': 'Martian' })).results[0].status, 'no_match');
   assert.equal(await site.locator('#work').inputValue(), 'US Citizen');
 });
 
@@ -170,7 +168,7 @@ test('Phenom’s upload is found by its button, and its thanks counts as a confi
   const sent = await form.call('attach_resume', { tab: page.tab, field: page.uploads[0].id });
   assert.equal(sent.status, 'attached', sent.message);
   assert.deepEqual(sent.form.uploads.map((/** @type {any} */ { file }) => file), ['Ada.pdf']);
-  await fill(page, { Name: 'Ada' });
+  await form.fill(page, { Name: 'Ada' });
   const done = await form.call('submit_application', { tab: page.tab });
   assert.equal(done.status, 'submitted', done.message);
   assert.match(done.evidence, /all of the information we need/);

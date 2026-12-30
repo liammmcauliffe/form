@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { answerKnown, plain, likelyAnswer } from '../src/mcp/known-questions.js';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 const YES_NO = ['Yes', 'No'];
 /** @type {Record<string, string>} */
@@ -144,16 +144,14 @@ const server = createServer((_request, response) => {
 let url = '';
 const save = (/** @type {string} */ key, /** @type {string} */ value) => form.call('save_fact', { key, question: key, value, source: 'applicant' });
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}/`;
+  url = await listen(server) + '/';
   form = await startForm();
   for (const [key, value] of Object.entries(FACTS)) await save(key, value);
   await save('reliable_transportation', 'Yes');
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 const answered = (/** @type {any} */ reply) => reply.filled.map((/** @type {any} */ { question, value }) => [question, value]);
@@ -233,7 +231,9 @@ test('an empty section opens once and work history is matched by entry', async (
   const values = result.filled.map((/** @type {any} */ item) => item.value);
   for (const value of ['First', 'Writer', 'Second', 'Intern', 'Wrote documentation.', '2025-05', 'BS', 'Example College'])
     assert.ok(values.includes(value), JSON.stringify(result));
-  assert.ok(!values.includes('Assistant'));
+  const entries = await form.page('/history').locator('section:has(h3)').evaluateAll((sections) =>
+    sections.map((section) => [...section.querySelectorAll('input')].map((input) => input.value)));
+  assert.deepEqual(entries, [['First', 'Writer', '2025-05'], ['Second', 'Intern', ''], ['Unrelated', '', '']]);
   assert.equal((await form.call('autofill', { tab })).filled.length, 0);
 });
 
@@ -517,4 +517,16 @@ test('more ways to ask for contact details, sources, studies and pay', () => {
     ['When can you start?', undefined, 'June 2027', contact],
     ['Mobile Phone', undefined, '+1 555 010 0000'], ['Mobile Phone', undefined, undefined, { facts: { phone_type: 'Landline' } }],
   ]);
+});
+
+test('an answer never implies a more specific identity, skill or commitment', () => {
+  assert.equal(answer('Gender', ['Cisgender woman', 'Man'], { facts: { transgender: 'Yes' } }), undefined);
+  assert.equal(answer('Race', ['White (Not Hispanic or Latino)', 'Other'], { facts: { hispanic_latino: '' } }), undefined);
+  assert.equal(answer('Will you now or in the future require sponsorship?', YES_NO, { facts: { sponsorship_now: 'yes' } }), 'Yes');
+  const facts = { onsite_work: 'Yes', relocation: 'Yes', onsite_five_days: 'Yes', gpa: '3.5', graduation_date: '2020-05' };
+  assert.equal(answer('Can you work on site 7 days per week?', YES_NO, { facts }), undefined);
+  assert.equal(answer('Can you work in rotating shifts?', YES_NO, { facts }), undefined);
+  assert.equal(answer('If you are a current student, GPA', undefined, { facts }), undefined);
+  const skills = { id: 's', label: 'Skills', type: 'multi_choice', options: ['C#', 'Java'], value: [] };
+  assert.equal(answerKnown(skills, { fact: () => 'C++', labels: [] }), undefined);
 });

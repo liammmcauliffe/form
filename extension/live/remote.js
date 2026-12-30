@@ -10,7 +10,7 @@ const NO_ANSWER_MS = 12_000;
  * @param {(state: {connected: boolean, count: number, name: string}) => void} onState
  */
 export async function showRemote(root, link, onState) {
-  /** @type {Map<string, {resolve: () => void, reject: (error: Error) => void}>} */
+  /** @type {Map<string, {request: string, resolve: () => void, reject: (error: Error) => void}>} */
   const answers = new Map();
   let name = '';
   let connected = false;
@@ -34,9 +34,14 @@ export async function showRemote(root, link, onState) {
   const deck = new Deck(root, {
     where: () => name,
     answer: (id, answer) => new Promise((resolve, reject) => {
-      answers.set(id, { resolve, reject });
-      room.send({ type: 'answer', id, answer });
-      setTimeout(() => reject(new Error('Your agent’s computer didn’t answer. Try again in a moment.')), NO_ANSWER_MS);
+      const request = crypto.randomUUID();
+      answers.set(id, { request, resolve, reject });
+      room.send({ type: 'answer', id, answer, request });
+      setTimeout(() => {
+        if (answers.get(id)?.request !== request) return;
+        answers.delete(id);
+        reject(new Error('Your agent’s computer didn’t answer. Try again in a moment.'));
+      }, NO_ANSWER_MS);
     }),
     look(id, holder) {
       const picture = make('canvas', { className: 'picture', hidden: true });
@@ -111,6 +116,7 @@ export async function showRemote(root, link, onState) {
         tell();
       } else if (message.type === 'answered') {
         const waiting = answers.get(message.id);
+        if (message.request && waiting?.request !== message.request) return;
         answers.delete(message.id);
         if (message.problem) waiting?.reject(new Error(message.problem));
         else waiting?.resolve();
@@ -127,12 +133,14 @@ export async function showRemote(root, link, onState) {
   });
 
   // A phone stops everything in a page that's put away, so look again when it's back.
-  document.addEventListener('visibilitychange', () => {
+  const visibility = () => {
     if (!looking) return;
     if (document.visibilityState === 'visible') watch();
     else room.send({ type: 'unwatch' });
-  });
+  };
+  document.addEventListener('visibilitychange', visibility);
   return { close: () => {
+    document.removeEventListener('visibilitychange', visibility);
     clearTimeout(retry);
     room.close();
   } };

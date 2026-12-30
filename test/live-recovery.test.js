@@ -316,10 +316,9 @@ describe('the private link', { concurrency: true }, () => {
     const { tags } = relay.seen[0];
     phone.send({ type: 'answer', answer: 'mine' });
     assert.ok(await until(() => computer.answers().length));
-    const real = await read(relay.seen.findLast((item) => item.pubkey !== 'someone'));
     const messages = await Promise.all(relay.seen.map(read));
     const mine = messages.find((message) => message.body?.message?.answer === 'mine');
-    assert.ok(real && mine);
+    assert.ok(mine);
     const forged = (/** @type {any} */ change) => ({ ...mine, body: { kind: 'message', message: { type: 'answer', answer: 'forged' } }, ...change });
 
     const stranger = await insider(newSecret());

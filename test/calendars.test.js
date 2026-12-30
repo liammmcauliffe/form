@@ -2,7 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 /** Opens on December 2026. `wait` is how long a month takes to change, ignoring every press meanwhile, and after `stop` presses it does nothing. */
 const calendarPage = (/** @type {number} */ wait, /** @type {number} */ stop) => `<!doctype html><meta charset=utf-8><title>Apply</title>
@@ -35,14 +35,12 @@ const server = createServer((request, response) => {
 let form;
 let url = '';
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 /** Chooses a date on a page of its own, and says how that went for Form and for the site. @param {string} path @param {string} date @param {(tab: number) => Promise<unknown>} [first] */

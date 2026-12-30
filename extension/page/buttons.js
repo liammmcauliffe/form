@@ -316,7 +316,7 @@
     if (opensList) kind = 'other';
     const isCode = kind === 'finish' && names.every((name) => /^send$/i.test(name)) && sendsCode(element);
     if (isCode) kind = 'other';
-    if (acceptsTerms(element, names) || (kind === 'unknown' && !sendsForm(element) && names.every((name) => OPENS_TERMS.test(name)))) kind = 'other';
+    if (acceptsTerms(element, names) || (kind === 'unknown' && names.length && !sendsForm(element) && names.every((name) => OPENS_TERMS.test(name)))) kind = 'other';
     const dialog = element.closest('dialog, [role=dialog], [role=alertdialog], [class*=modal i]');
     const dialogText = dialog ? clean(/** @type {HTMLElement} */ (dialog).innerText) : '';
     const cookieArea = /\bcookies?\b/i.test(dialogText) || element.closest('[id*=cookie i], [class*=cookie i], [id*=onetrust i]');
@@ -429,7 +429,7 @@
     // A question about "the position you've applied for" is not a receipt.
     /^(?:congratulations[!,]?\s+)?you('ve|’ve| have) (now |just )?(successfully )?applied\b/i,
   ];
-  const NOT_YET = /\b(not|never|once|after|when|if|until|unless|before|will|cannot|can't|can’t|couldn't|couldn’t|unable|failed|already|almost|nearly|to be|being|draft|error)\b|\d ?%/i;
+  const NOT_YET = /\b(not|never|once|after|when|if|until|unless|before|will|cannot|can't|can’t|couldn't|couldn’t|unable|failed|already|partial(?:ly)?|almost|nearly|to be|being|draft|error)\b|\d ?%/i;
 
   /** Sentences saying the Application was accepted. */
   const confirmations = (text = seenText()) =>
@@ -519,12 +519,14 @@
   /** What can change after a press. */
   form.look = () => {
     const found = items();
+    const application = form.sections.application()[0];
+    const failure = seenText().match(/^(?:something went wrong|an unexpected error (?:has )?occurred|submission failed)[.!]?(?: please try again(?: later)?[.!]?)?$/im)?.[0];
     return {
-      ...form.sections.application()[0],
+      ...application,
       loadedAt,
       questions: found.map((item) => `${item.id} ${item.label}`),
       errors: found.filter((item) => item.error).map((item) => `${item.label}: ${item.error}`),
-      messages: [...new Set([...refusals(), ...shownErrors()])],
+      messages: [...new Set([...application.refusals, ...shownErrors(), ...(failure ? [failure] : [])])],
       blank: found.filter(isBlankAnswer).map((item) => item.id),
       empty: found.filter(isMissing).map((item) => item.id),
       wantsCode: found.filter((item) => /\b(verification|security|confirmation|one[- ]time)\b.*\bcode\b/i.test(item.label ?? '') && !item.value).map((item) => item.id).concat(form.emptyCodes?.() ?? []),

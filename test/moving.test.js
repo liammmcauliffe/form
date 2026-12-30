@@ -1,13 +1,13 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { field, startForm } from './harness.js';
+import { field, closeServer, listen, startForm } from './harness.js';
 
 /**
  * Pages in view that a script keeps moving. `decor` has moved since the page opened, and stands for
  * a background. `spinner()` is what the page itself shows while it works: nothing about it says so.
  */
-const server = createServer((request, response) => {
+const server = createServer((_request, response) => {
   response.setHeader('content-type', 'text/html');
   response.end(`<!doctype html><title>Apply</title><style>.x9 { width: 20px; height: 20px; border: 2px solid } .k3 { position: fixed; inset: 0; background: white } .off { display: none }</style>
     <div style="position: relative; height: 60px"><i id="decor" style="position: absolute">~</i><svg width="60" height="20"><path d="M0 0h9"/></svg></div>
@@ -47,7 +47,7 @@ const server = createServer((request, response) => {
         setTimeout(() => { element.outerHTML = '<label>Middle name <input></label>'; }, 4000);
       };
       if (kind === 'late-answer') $('#name').onchange = () => setTimeout(() => { $('#more').innerHTML = '<label>Middle name <input></label>'; }, 700);
-      $('#next').onclick = () => {
+      if (kind !== 'opening') $('#next').onclick = () => {
         if (kind === 'layer') {
           $('#layer').classList.remove('off');
           setTimeout(() => { ask('City'); $('#layer').classList.add('off'); }, 5000);
@@ -64,8 +64,7 @@ let url = '';
 /** The pages the tests use, opened together so that their decorations have to be waited for only once. @type {Record<string, any>} */
 const pages = {};
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
-  url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
+  url = await listen(server);
   form = await startForm();
   await Promise.all(['decorated', 'press', 'layer', 'answer', 'late-answer', 'inline', 'status', 'wipe'].map(async (kind) => { pages[kind] = await form.call('open_application', { url: `${url}/${kind}` }); }));
   // Long enough for a decoration to be known as one.
@@ -73,8 +72,7 @@ before(async () => {
 });
 after(async () => {
   await form?.close();
-  server.closeAllConnections();
-  server.close();
+  closeServer(server);
 });
 
 const labels = (/** @type {any} */ page) => page.fields.map((/** @type {any} */ { label }) => label);

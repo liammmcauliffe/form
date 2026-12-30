@@ -30,7 +30,10 @@ before(async () => {
     for await (const chunk of request) body += chunk;
     response.setHeader('content-type', 'text/html');
     if (request.method === 'POST') {
-      received.push({ path, password: new URLSearchParams(body).get('password') });
+      const values = new URLSearchParams(body);
+      const password = values.get('password');
+      if (!password || values.get('again') !== password) return response.end('Passwords do not match');
+      received.push({ path, password });
       return response.end('<!doctype html><title>Apply</title><h1>My Information</h1><label>First Name<input></label><button>Next</button>');
     }
     // The job page names the employer, and the sign-in page it leads to doesn't.
@@ -69,8 +72,8 @@ test('each employer behind one shared sign-in page gets its own login', async ()
 
   const two = await open(job('TWO2000TWO'));
   assert.equal(two.login[0].saved, false);
-  await form.call('sign_in', { tab: two.tab, mode: 'create' });
-  assert.equal(received.length, 2);
+  assert.equal((await form.call('sign_in', { tab: two.tab, mode: 'create' })).status, 'signed_in');
+  assert.deepEqual(received.map(({ path }) => path), ['/done', '/done']);
   assert.notEqual(received[0].password, received[1].password);
 
   assert.equal((await open(job('ONE1000ONE'))).login[0].saved, true);

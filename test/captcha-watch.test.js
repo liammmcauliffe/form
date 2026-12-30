@@ -41,11 +41,11 @@ async function countPasses(tab) {
         const page = /** @type {any} */ (globalThis);
         if (begin) {
           page.passes = 0;
-          const { captchaBoxes } = page.__form;
-          page.__form.captchaBoxes = () => {
-            page.passes++;
-            return captchaBoxes();
-          };
+          let ms = page.__form.lookMs;
+          Object.defineProperty(page.__form, 'lookMs', {
+            get: () => ms,
+            set: (value) => { ms = value; page.passes++; },
+          });
         }
         return Number(page.passes);
       },
@@ -58,11 +58,13 @@ async function countPasses(tab) {
 
 test('looking at an unsolved CAPTCHA never goes over every question', async () => {
   for (const kind of ['recaptcha', 'hcaptcha', 'turnstile']) {
-    const { tab, isSolved } = await waitFor(`${kind}/Watched`);
+    const { tab, isSolved } = await waitFor(`application/${kind}/Watched`);
     const passes = await countPasses(tab);
     for (let look = 0; look < 5; look++) assert.equal(await isSolved(), false);
     assert.equal(await passes(), 0, kind);
-    await run(`${kind}/Watched`, 'solve()');
+    await form.call('read_form', { tab });
+    assert.ok(Number(await passes()) > 0, kind);
+    await run(`application/${kind}/Watched`, 'solve()');
     assert.equal(await isSolved(), true, kind);
   }
 });

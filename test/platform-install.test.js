@@ -215,6 +215,9 @@ test('a Windows account with an accent in its name works', () => {
 test('Windows registry conflicts are refused and Chrome ownership is not stolen on uninstall', () => {
   const home = workspace();
   const places = findPlaces(home, { platform: 'win32', env: windowsEnv });
+  assert.throws(() => refuseConflicts(places, [], {
+    readRegistration: () => ({ kind: 'error', message: 'Cannot read registration' }),
+  }), { code: 'chrome_registration_failed' });
   const otherManifest = 'C:\\Other Program\\com.form.host.json';
   assert.throws(
     () => refuseConflicts(places, [], {

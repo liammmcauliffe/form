@@ -14,8 +14,8 @@ export async function serveReport({ frames }) {
     const frame = frames[at];
     response.setHeader('content-type', 'text/html; charset=utf-8');
     let next = 1;
-    const html = at ? frame?.html : frame?.html.replace(/<iframe\b([^>]*?)(?: src="[^"]*")?([^>]*)>/gi, (whole, before, after) =>
-      next < frames.length ? `<iframe${before}${after} src="/frame/${next++}">` : whole);
+    const html = at ? frame?.html : frame?.html.replace(/<iframe\b([^>]*)>/gi, (whole, attributes) =>
+      next < frames.length ? `<iframe src="/frame/${next++}"${attributes.replace(/\s+src(?:doc)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')}>` : whole);
     response.end(`<!doctype html><meta charset="utf-8"><title>${frame?.title ?? ''}</title><style>[data-form-hidden]{display:none!important}</style>${html ?? ''}`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));

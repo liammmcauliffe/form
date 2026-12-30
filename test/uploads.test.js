@@ -72,27 +72,21 @@ test('an application embedded in a company page takes the résumé', async () =>
   assert.equal(upload(result, 'Resume/CV').file, 'Ada Lovelace.pdf');
 });
 
-test('Career41 opens the résumé source picker and confirms the file after the dialog disappears', async () => {
-  await addResume('Ada Lovelace.pdf', Buffer.from('%PDF-1.7 Ada'));
-  const page = await open('career41');
-  const slot = upload(page, 'Resume / CV');
-  assert.equal(slot.required, true);
-  const result = await attach(page, 'Resume / CV');
-  assert.equal(result.status, 'attached');
-  assert.equal(upload(result, 'Resume / CV').file, 'Ada Lovelace.pdf');
-  assert.equal(practice.received.filter(({page}) => page === '/career41').length, 1);
-});
-
-test('a SuccessFactors résumé card is found before its dialog names the upload', async () => {
-  await addResume('Ada Lovelace.pdf', Buffer.from('%PDF-1.7 Ada'));
-  const page = await open('yazaki');
-  const slot = upload(page, 'Resume / CV');
-  assert.equal(slot.required, true);
-  const result = await attach(page, 'Resume / CV');
-  assert.equal(result.status, 'attached');
-  assert.equal(upload(result, 'Resume / CV').file, 'Ada Lovelace.pdf');
-  assert.equal(practice.received.filter(({page}) => page === '/yazaki').length, 1);
-});
+for (const [path, title] of [
+  ['career41', 'Career41 opens the résumé source picker and confirms the file after the dialog disappears'],
+  ['yazaki', 'a SuccessFactors résumé card is found before its dialog names the upload'],
+]) {
+  test(title, async () => {
+    await addResume('Ada Lovelace.pdf', Buffer.from('%PDF-1.7 Ada'));
+    const page = await open(path);
+    const slot = upload(page, 'Resume / CV');
+    assert.equal(slot.required, true);
+    const result = await attach(page, 'Resume / CV');
+    assert.equal(result.status, 'attached');
+    assert.equal(upload(result, 'Resume / CV').file, 'Ada Lovelace.pdf');
+    assert.equal(practice.received.filter(({page}) => page === '/' + path).length, 1);
+  });
+}
 
 test('SAP file uploader keeps the résumé separate and confirms the displayed filename', async () => {
   await addResume('Ada Lovelace.pdf', Buffer.from('%PDF-1.7 Ada'));
@@ -103,7 +97,8 @@ test('SAP file uploader keeps the résumé separate and confirms the displayed f
   assert.equal(result.status, 'attached');
   assert.equal(upload(result, 'Resume').file, 'Ada Lovelace.pdf');
   assert.equal(upload(result, 'Cover Letter').file, null);
-  assert.equal(practice.received.at(-1)?.slot, 'resume');
+  const receipts = practice.received.filter(({ page }) => page === '/sap');
+  assert.deepEqual(receipts.map(({ slot, name }) => [slot, name]), [['resume', 'Ada Lovelace.pdf']]);
 });
 
 test('Lever: Form waits while the page works on the file', async () => {
@@ -167,12 +162,13 @@ test('documents are sorted by name, can be corrected, and go only where they are
   await memory.getByLabel('What scan 1.pdf is').selectOption({ label: 'Reference letter' });
   await memory.locator('#documents .state', { hasText: 'Saved' }).waitFor();
 
-  const kinds = async () => Object.fromEntries((await form.call('get_memory')).documents.map((/** @type {any} */ item) => {
-    // The Bot isn't told where they are.
-    assert.deepEqual(Object.keys(item), ['name', 'kind']);
-    return [item.name, item.kind];
-  }));
-  assert.deepEqual(await kinds(), { 'Ada_Transcript.pdf': 'transcript', 'AWS Certificate.pdf': 'certificate', 'scan 1.pdf': 'reference' });
+  const kinds = async () => (await form.call('get_memory')).documents;
+  const expected = [
+    { name: 'Ada_Transcript.pdf', kind: 'transcript' },
+    { name: 'AWS Certificate.pdf', kind: 'certificate' },
+    { name: 'scan 1.pdf', kind: 'reference' },
+  ];
+  assert.deepEqual(await kinds(), expected);
 
   const result = await form.call('attach_document', { tab: page.tab, field: id, document: 'Ada_Transcript.pdf' });
   assert.deepEqual([result.status, result.file], ['attached', 'Ada_Transcript.pdf']);
@@ -182,7 +178,8 @@ test('documents are sorted by name, can be corrected, and go only where they are
   // The same name replaces the file, and keeps what the Applicant said it is.
   await memory.getByLabel('Document files').setInputFiles([pdf('Scan 1.pdf')]);
   await memory.locator('#more-state', { hasText: /^Saved$/ }).waitFor();
-  assert.equal((await kinds())['scan 1.pdf'], 'reference');
+  assert.deepEqual(await kinds(), expected);
+  assert.deepEqual(readFileSync(join(form.formHome, 'documents', 'scan 1.pdf')), pdf('Scan 1.pdf').buffer);
   for (const name of ['scan 1.pdf', 'AWS Certificate.pdf', 'Ada_Transcript.pdf']) {
     await memory.getByRole('button', { name: `Remove ${name}` }).click();
     await memory.getByText(name, { exact: true }).waitFor({ state: 'detached' });

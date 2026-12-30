@@ -36,7 +36,12 @@ after(async () => {
 const boxes = ({ fields }) => fields.filter((/** @type {any} */ item) => item.type === 'checkbox').map((/** @type {any} */ item) => item.value);
 const afterAutofill = async (/** @type {string} */ job) => {
   const { tab } = await form.call('open_application', { url: `${url}/${job}` });
-  await form.call('autofill', { tab });
+  const { results } = await form.call('autofill', { tab });
+  if (job === 'One') {
+    const pending = results.find((/** @type {any} */ item) => item.question === NOTICE);
+    assert.equal(pending.status, 'unanswered');
+    assert.match(pending.message, /decision/);
+  }
   return form.call('read_form', { tab });
 };
 

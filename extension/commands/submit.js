@@ -1,5 +1,5 @@
 /** Presses buttons, and submits only when the host says so. */
-import { forgetPressed, tellEmptied, warning } from '../shared/filled.js';
+import { forgetPressed, isBlank, tellEmptied, warning } from '../shared/filled.js';
 import { askHost } from '../shared/host.js';
 import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
@@ -103,9 +103,8 @@ function heldBy(old, now, before, after) {
   const headings = new Set(after.flatMap((frame) => frame.headings));
   const isSamePage = old.url === now.url && items(old).every(({ id }) => ids.has(id)) && before.every((frame) => frame.headings.every((/** @type {string} */ heading) => headings.has(heading)));
   if (!isSamePage) return [];
-  const isEmpty = (/** @type {any} */ value) => value === '' || value === null || value === false || (Array.isArray(value) && !value.length);
   return items(now)
-    .filter((item) => item.error || (item.required && isEmpty('file' in item ? item.file : item.value)))
+    .filter((item) => item.error || (item.required && isBlank('file' in item ? item.file : item.value)))
     .map(({ label, error }) => `"${label.slice(0, 200)}"${error ? ` (${error.slice(0, 200)})` : ' (required and still empty)'}`);
 }
 
@@ -203,7 +202,6 @@ async function submitButton(tab, buttons) {
     button.kind === 'submit' || (button.kind === 'unknown' && /\b(apply|submit|send|finish|complete)\b/i.test(button.label));
   const pool = buttons.some(named) ? buttons.filter(named) : buttons.filter((button) => button.kind === 'submit' || button.kind === 'unknown');
   for (const button of pool) {
-    if (button.kind !== 'submit' && button.kind !== 'unknown') continue;
     const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
     const rank = (await callPage(tab, 'rank', [local], frame))[0]?.result ?? -1;
     // A page can repeat its submit button; the last one is the one below the questions.

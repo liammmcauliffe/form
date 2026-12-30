@@ -41,9 +41,10 @@ export class JobProgress {
     const fields = new Map(reply.form.fields?.map((/** @type {any} */ field) => [field.id, field]));
     for (const [i, { field, fact, value }] of input.answers.entries()) {
       const item = fields.get(field);
-      if (!item?.label || reply.results[i]?.status !== 'filled') continue;
+      const status = reply.results[i]?.status;
+      if (!item?.label || (status !== 'filled' && status !== 'empty')) continue;
       if (work.written.delete(item.label)) work.changed = true;
-      if (fact !== undefined || typeof value !== 'string' || !value.trim() || value.length > 6000 || item.label.length > 1000) continue;
+      if (status === 'empty' || fact !== undefined || typeof value !== 'string' || !value.trim() || value.length > 6000 || item.label.length > 1000) continue;
       if (item.type !== 'long_text' && !(item.type === 'text' && value.length > 100)) continue;
       const words = item.label + ' ' + (item.description ?? '');
       if (item.agreement || item.privacy || item.sensitive || needsDecision(item) || looksSensitive(words) || /password|passcode|\b(?:code|pin|otp|ssn)\b|medical|health|social security|passport/i.test(words)) continue;

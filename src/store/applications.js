@@ -104,7 +104,7 @@ function writeLog(records) {
 }
 
 /** Takes in a log from before there were records, or one somebody has edited since. @returns {Application[]} */
-function takeInLog() {
+export function listApplications() {
   let text;
   try {
     text = readFileSync(logPath(), 'utf8');
@@ -127,6 +127,7 @@ function takeInLog() {
     const before = byId.get(row.id);
     if (before && rowOf(before) === rowOf(row)) continue;
     const next = { ...before, ...row, tries: before?.tries ?? 1 };
+    if (row.cause !== before?.cause) delete next.retryAt;
     if (row.outcome !== 'failed') {
       delete next.cause;
       delete next.retryAt;
@@ -139,22 +140,20 @@ function takeInLog() {
   return records;
 }
 
-export const listApplications = takeInLog;
-
 /** Whether a failed job is worth opening again now. @param {Application} record @param {number} [now] */
 export function mayRetry({ outcome, cause, retryAt, version }, now = Date.now()) {
   if (outcome !== 'failed') return false;
   // A newer Form may be able to do what this one couldn't.
   if (cause === 'form_problem') return Boolean(version) && version !== VERSION;
-  return Boolean(retryAt) && Date.parse(/** @type {string} */ (retryAt)) <= now;
+  return (cause === 'site_error' || cause === 'unreachable') && Boolean(retryAt) && Date.parse(/** @type {string} */ (retryAt)) <= now;
 }
 
 /**
  * @typedef {{url: string, employer: string, job: string, location?: string, outcome: Outcome, cause?: Cause, note?: string, evidence?: string}} Outcomes
- * @param {Outcomes[]} jobs @returns {Application[]}
+ * @param {Outcomes[]} jobs @param {boolean} [checking] @returns {Application[]}
  */
-export function recordApplications(jobs) {
-  const all = takeInLog();
+export function recordApplications(jobs, checking = false) {
+  const all = listApplications();
   const now = new Date();
   const saved = jobs.map((job) => {
     if (!postingKey(job.url)) throw new FormError('bad_address', `Use the full address of ${job.job} on the employer's site.`);
@@ -165,7 +164,7 @@ export function recordApplications(jobs) {
       throw new FormError('already_submitted', `${before.job} at ${before.employer} was submitted, so its record stays that way.`);
     }
     // Trying again starts a new try. Saying how the same one ended doesn't.
-    const tries = before ? before.tries + (job.outcome === 'started' && before.outcome === 'failed' ? 1 : 0) : 1;
+    const tries = before ? before.tries + ((checking || job.outcome === 'started') && before.outcome === 'failed' ? 1 : 0) : 1;
     const wait = job.outcome === 'failed' ? WAITS[job.cause ?? '']?.[tries - 1] : undefined;
     /** @type {Application} */
     const record = {
@@ -175,18 +174,18 @@ export function recordApplications(jobs) {
       ...(wait && { retryAt: new Date(now.getTime() + wait).toISOString() }),
       ...((job.evidence ?? before?.evidence) && { evidence: job.evidence ?? before?.evidence }),
     };
-    save(record);
     const place = all.findIndex((other) => other.id === record.id);
     if (place >= 0) all[place] = record;
     else all.push(record);
     return record;
   });
+  saved.forEach(save);
   writeLog(readRecords());
   return saved;
 }
 
 /** @param {Application[]} [records] */
-export function summarize(records = takeInLog()) {
+export function summarize(records = listApplications()) {
   /** @type {Record<string, number>} */
   const counts = {};
   for (const { outcome } of records) counts[outcome] = (counts[outcome] ?? 0) + 1;

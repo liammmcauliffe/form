@@ -465,7 +465,7 @@ export const loginMethods = {
   async 'login.signIn'({ tab, mode, noticeAccepted }, { extension }) {
     const answer = await (mode === 'recover' ? recover : signIn)({ tab, mode, noticeAccepted }, extension);
     const form = await extension('form.read', { tab });
-    if (['press_needed', 'unclear', 'signed_in', 'missing_fields'].includes(answer.status) && form.checks?.some((/** @type {any} */ check) => !check.solved)) {
+    if (['press_needed', 'unclear', 'signed_in', 'fields_needed'].includes(answer.status) && form.checks?.some((/** @type {any} */ check) => !check.solved)) {
       return { status: 'needs_applicant', message: 'The site is checking that a person is there. Call set_aside with reason "captcha", then start the next job.', form };
     }
     return { ...answer, form };

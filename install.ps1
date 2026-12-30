@@ -301,14 +301,25 @@ try {
     }
     Fail "Form couldn't be copied to $destination. Nothing was changed."
   }
+  Write-Host "[ok] Downloaded Form to $destination"
+  $nodeArgs = @((Join-Path $destination 'bin\form.js'), 'setup') + $setupArgs.ToArray()
+  try {
+    & node @nodeArgs
+    if ($LASTEXITCODE -ne 0) { Fail "Form setup failed (exit $LASTEXITCODE)." }
+  } catch {
+    if ($null -ne $backup) {
+      try {
+        Move-Item -LiteralPath $destination -Destination $sourceRoot -ErrorAction Stop
+        Move-Item -LiteralPath $backup -Destination $destination -ErrorAction Stop
+      } catch {
+        Fail "Setup failed. Your earlier copy is saved at $backup."
+      }
+    }
+    throw
+  }
   if ($null -ne $backup) {
     Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
   }
-
-  Write-Host "[ok] Downloaded Form to $destination"
-  $nodeArgs = @((Join-Path $destination 'bin\form.js'), 'setup') + $setupArgs.ToArray()
-  & node @nodeArgs
-  if ($LASTEXITCODE -ne 0) { $exitCode = $LASTEXITCODE }
 } catch {
   [Console]::Error.WriteLine("x $($_.Exception.Message)")
   $exitCode = 1

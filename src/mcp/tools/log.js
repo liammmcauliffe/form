@@ -20,9 +20,9 @@ export const logTools = [
       full: z.boolean().optional().describe('Return the whole posting text. Only for a few jobs at a time, such as to write a letter.'),
     },
     async run({ jobs, full }, link) {
+      const postings = await readPostings(jobs.map((/** @type {any} */ job) => job.url));
       const records = listApplications();
       const known = new Map(records.map((record) => [postingKey(record.url), record]));
-      const postings = await readPostings(jobs.map((/** @type {any} */ job) => job.url));
       const failed = jobs.flatMap((/** @type {any} */ job, /** @type {number} */ index) => {
         const { status, message } = postings[index];
         const before = known.get(postingKey(job.url));
@@ -30,7 +30,7 @@ export const logTools = [
         if (!['closed', 'unreachable'].includes(status) || (before && before.outcome !== 'failed') || (before && !mayRetry(before))) return [];
         return [{ ...job, outcome: 'failed', cause: status, note: message ?? 'The posting is closed.' }];
       });
-      if (failed.length) recordApplications(failed);
+      if (failed.length) recordApplications(failed, true);
       const { open, ...counts } = forecast(jobs.map((/** @type {any} */ { employer }, /** @type {number} */ index) => ({ employer, posting: postings[index] })));
       return {
         jobs: jobs.map((/** @type {any} */ job, /** @type {number} */ index) => {

@@ -46,11 +46,19 @@ async function inExtension(expression) {
   assert.ok(worker, "Form's service worker is running");
   const socket = new WebSocket(worker.webSocketDebuggerUrl);
   await once(socket, 'open');
-  const answer = once(socket, 'message');
+  const answer = new Promise((resolve, reject) => {
+    socket.on('message', (data) => {
+      const reply = JSON.parse(String(data));
+      if (reply.id === 1) resolve(reply);
+    });
+    socket.once('close', () => reject(new Error('DevTools closed before replying')));
+    socket.once('error', reject);
+  });
   socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `{${expression}}` } }));
-  const { result } = JSON.parse(String((await answer)[0]));
-  socket.close();
-  assert.equal(result?.exceptionDetails, undefined);
+  const { error, result } = await answer.finally(() => socket.close());
+  assert.equal(error, undefined);
+  assert.ok(result);
+  assert.equal(result.exceptionDetails, undefined);
 }
 
 /** Opens a page once the new browser has connected to Form. @param {string} address */
@@ -130,7 +138,7 @@ test('frames in a background tab can be cancelled, and never come faster than in
   const report = seen.find((entry) => 'frames' in entry);
   assert.equal(report?.hidden, true, 'the tab really was in the background');
   assert.ok(report.frames > 10, `${report.frames} frames`);
-  assert.ok(report.frames <= 60 * Math.ceil(report.ms / 1000 + 1), `${report.frames} frames in ${report.ms} ms`);
+  assert.ok(report.frames <= 60 * report.ms / 1000 + 3, `${report.frames} frames in ${report.ms} ms`);
   assert.ok(!seen.some((entry) => entry.cancelled));
 });
 
@@ -176,7 +184,8 @@ test("buttons and uploads inside the page's own elements are seen and used", asy
   assert.deepEqual(seen.filter((entry) => 'pressed' in entry), [{ pressed: 'Create account' }]);
   assert.equal(field(setup, 'First name').description, undefined, 'what buttons say is not help for a question');
   const refused = await form.call('press_button', { tab, button: button(pressed, 'Send application') });
-  assert.notEqual(refused.status, 'pressed', 'a submit button still goes through submit_application');
+  assert.equal(refused.status, 'refused');
+  assert.deepEqual(seen.filter((entry) => 'pressed' in entry), [{ pressed: 'Create account' }]);
 });
 
 test('boxes that share a name but answer separate questions are kept apart', async () => {
