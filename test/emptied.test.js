@@ -34,6 +34,17 @@ const server = createServer(async (request, response) => {
     });
     document.querySelector('#more')?.addEventListener('click', () => { notes.value = ''; form.insertAdjacentHTML('afterbegin', '<p>Saved.</p>'); });
     document.querySelector('#next')?.addEventListener('click', () => {
+      if (location.pathname === '/detached-next') {
+        const review = document.createElement('form');
+        review.method = 'post';
+        review.innerHTML = '<h2>Review</h2><button type="button">Back</button><button>Submit application</button>';
+        review.querySelector('button').onclick = () => review.replaceWith(form);
+        review.onsubmit = () => review.append(...form.querySelectorAll('input'));
+        form.replaceWith(review);
+        // A delayed draft still updates the first step after the site has taken it off screen.
+        window.restoreDraft = () => { notes.value = ''; form.elements.remote.checked = false; };
+        return;
+      }
       if (location.pathname.startsWith('/review-')) {
         const next = document.querySelector('#next');
         next.outerHTML = '<button>Submit application</button>';
@@ -164,6 +175,26 @@ for (const action of ['next', 'submit']) {
     if (action === 'submit') assert.deepEqual(sent[path], ['name=Ada&notes=Six+months&remote=on']);
   });
 }
+
+test('a late draft clears an earlier step after Next removed it, and Back lets the Bot repair it', async () => {
+  const path = '/detached-next';
+  const page = await form.call('open_application', { url: url + path });
+  await fill(page, ANSWERS);
+  assert.equal((await press(page, 'Next')).status, 'pressed');
+  await form.page(path).evaluate(() => /** @type {any} */ (window).restoreDraft());
+  const held = await submit(page);
+  assert.equal(held.status, 'rejected');
+  assert.match(held.message, /earlier fields after Next: "Notes"; "I can work remotely".*Back or Edit/);
+  assert.equal((await submit(page)).status, 'rejected');
+  assert.equal(sent[path], undefined);
+
+  const back = await press(held.form, 'Back');
+  assert.equal(back.status, 'pressed');
+  await fill(back.form, { Notes: 'Six months', 'I can work remotely': true });
+  assert.equal((await press(back.form, 'Next')).status, 'pressed');
+  assert.equal((await submit(page)).status, 'submitted');
+  assert.deepEqual(sent[path], ['name=Ada&notes=Six+months&remote=on']);
+});
 
 for (const review of ['visible', 'hidden']) {
   test(`Next clears an answer that is ${review} when the review step opens`, async () => {
