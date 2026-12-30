@@ -4,7 +4,7 @@ import { saveJob } from '../store/jobs.js';
 import { needsDecision } from './sensitive.js';
 
 /** @typedef {{url: string, employer: string, job: string}} Job */
-/** @typedef {{job: Job, posting?: string, written: Map<string, string>, handoff?: string, changed?: boolean, saveFailed?: boolean}} Progress */
+/** @typedef {{job: Job, posting?: string, written: Map<string, string>, inferred: Map<string, string>, handoff?: string, changed?: boolean, saveFailed?: boolean}} Progress */
 
 // Keep drafts only for this Bot session. A restarted Bot can still use save_job and log_jobs.
 export class JobProgress {
@@ -24,7 +24,7 @@ export class JobProgress {
 
   /** @param {number} tab @param {Job} job */
   start(tab, job) {
-    this.tabs.set(tab, { job, posting: this.postings.get(job.url), written: new Map() });
+    this.tabs.set(tab, { job, posting: this.postings.get(job.url), written: new Map(), inferred: new Map() });
   }
 
   // Chrome can reuse a tab number. Check the address Form opened, even after redirects.
@@ -39,9 +39,14 @@ export class JobProgress {
     const work = this.forTab(input.tab, reply.form?.jobUrl);
     if (!work) return;
     const fields = new Map(reply.form.fields?.map((/** @type {any} */ field) => [field.id, field]));
-    for (const [i, { field, fact, value }] of input.answers.entries()) {
+    for (const [i, { field, fact, value, inferredSkill }] of input.answers.entries()) {
       const item = fields.get(field);
       const status = reply.results[i]?.status;
+      // Field ids can repeat on later pages of the same application.
+      const question = item?.label ?? field;
+      if (status === 'filled' && inferredSkill) {
+        work.inferred.set(question, `${inferredSkill.skill} from ${inferredSkill.from}`);
+      } else if (status === 'filled' || status === 'empty') work.inferred.delete(question);
       if (!item?.label || (status !== 'filled' && status !== 'empty')) continue;
       if (work.written.delete(item.label)) work.changed = true;
       if (status === 'empty' || fact !== undefined || typeof value !== 'string' || !value.trim() || value.length > 6000 || item.label.length > 1000) continue;
@@ -72,7 +77,9 @@ export function keepJob(work, reply, extra) {
 export function logOutcome(work, reply, outcome) {
   try {
     // Keep an unclear press in the log even if this tab is later set aside.
-    const note = reply.status === 'unclear' ? 'Submission unclear' : undefined;
+    const notes = reply.status === 'unclear' ? ['Submission unclear'] : [];
+    if (work.inferred.size) notes.push(`Inferred Yes for ${[...work.inferred.values()].join(', ')}.`);
+    const note = notes.join('. ') || undefined;
     recordApplications([{ ...work.job, outcome, note, evidence: reply.evidence, ...(outcome === 'failed' && { cause: 'declined' }) }]);
     reply.logged = outcome;
   } catch {

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { conflictsIn } from '../autofill.js';
 import { FormError } from '../../../extension/shared/peer.js';
-import { saveFact } from '../../store/facts.js';
+import { listFacts, saveFact } from '../../store/facts.js';
+import { readSettings } from '../../store/settings.js';
 import { readMemory } from '../../store/memory.js';
 import { DOCUMENT_KINDS } from '../../../extension/shared/documents.js';
 import { readDocument, saveDocument, saveResume } from '../../store/documents.js';
@@ -23,12 +24,14 @@ export const memoryTools = [
     name: 'get_memory',
     title: 'Read Memory',
     description:
-      'Returns everything the Applicant has already told Form: their Saved Facts, the common facts still missing, where their résumé is on this computer, and the names and kinds of their other documents, such as a transcript or certificate. Read this before answering a form, and check it before asking the Applicant anything. Match questions to facts by meaning, not wording: "Will you require visa support?" is answered by the sponsorship facts. If a fact is here, use it and don\'t ask again. A missing fact marked sensitive has to come from the Applicant; never work it out yourself. "usual" is what most people answer: save it only once the Applicant agrees it\'s true. "Prefer not to say" is a real answer. Works even when Chrome is closed.',
+      'Returns everything the Applicant has already told Form: their Saved Facts, the common facts still missing, where their résumé is on this computer, and the names and kinds of their other documents, such as a transcript or certificate. Read this before answering a form, and check it before asking the Applicant anything. Match questions to facts by meaning, not wording: "Will you require visa support?" is answered by the sponsorship facts. Apply the related skills and salary settings first. For expected pay use salary_answer. Otherwise, if a fact is here, use it and don\'t ask again. A missing fact marked sensitive has to come from the Applicant; never work it out yourself. "usual" is what most people answer: save it only once the Applicant agrees it\'s true. "Prefer not to say" is a real answer. Works even when Chrome is closed.',
     input: {},
     readOnly: true,
     async run() {
       const { facts, missing, resume, documents } = readMemory();
+      const { inferRelatedSkills, salaryStrategy } = readSettings();
       return {
+        inferRelatedSkills, salaryStrategy,
         facts: facts.map(({ key, question, value, sensitive, source }) => ({ key, question, value, sensitive, source })),
         missing: missing.map(({ key, question, sensitive, optional, choices, usual }) => ({
           key,
@@ -42,6 +45,27 @@ export const memoryTools = [
         // What's inside goes only to employers that ask, so the Bot learns just which ones there are.
         documents: documents.map(({ name, kind }) => ({ name, kind })),
       };
+    },
+  },
+  {
+    name: 'salary_answer',
+    title: 'Choose expected pay',
+    description:
+      'Returns the expected pay for one application using the choice in Memory. Supply both ends of the applicable employer range in the same currency and pay period, or omit the range if none is posted. Never use for current or past pay. If ask is true, ask the Applicant for this application.',
+    input: {
+      range: z.object({ low: z.number().nonnegative(), high: z.number().positive() }).optional(),
+    },
+    readOnly: true,
+    async run({ range }) {
+      const { salaryStrategy } = readSettings();
+      if (salaryStrategy === 'ask_every_time') return { ask: true };
+      if (range && salaryStrategy !== 'saved_target') {
+        const { low, high } = range;
+        if (low > high) return { ask: true };
+        return { value: salaryStrategy === 'posted_top' ? high : low + (high - low) / 2, source: salaryStrategy };
+      }
+      const target = listFacts().find(({ key }) => key === 'salary_expectation');
+      return target ? { value: target.value, source: 'saved_target' } : { ask: true };
     },
   },
   {

@@ -1,14 +1,15 @@
-/** The Applicant's on and off choices: Auto-submit, here and in the side panel, optional cover letters, reading Gmail, privacy notices and the phone link. */
+/** Choices on the memory page. Auto-submit also appears in the side panel. */
 import { ask } from './shared/ask.js';
 
 const RETRY_MS = 2000;
 const tools = /** @type {HTMLElement | null} */ (document.querySelector('#link-tools'));
 
-/** @param {string} id @param {'autoSubmit' | 'coverLetters' | 'readEmail' | 'acceptPrivacy' | 'phoneLink'} name */
+/** @param {string} id @param {'autoSubmit' | 'inferRelatedSkills' | 'salaryStrategy' | 'coverLetters' | 'readEmail' | 'acceptPrivacy' | 'phoneLink'} name */
 function connect(id, name) {
-  const control = /** @type {HTMLInputElement | null} */ (document.querySelector(`#${id}`));
+  const element = /** @type {HTMLInputElement | HTMLSelectElement | null} */ (document.querySelector(`#${id}`));
   const state = /** @type {HTMLElement} */ (document.querySelector(`#${id}-state`));
-  if (!control) return;
+  if (!element) return;
+  const control = element;
 
   /** @param {string} text @param {boolean} [problem] */
   function show(text, problem = false) {
@@ -23,20 +24,25 @@ function connect(id, name) {
       try {
         const saved = (await ask('settings.read'))[name];
         // The connector from before an update doesn't know a new choice until Chrome restarts it.
-        if (typeof saved !== 'boolean') throw new Error('Unknown setting');
+        if (control instanceof HTMLSelectElement) {
+          if (![...control.options].some((option) => option.value === saved)) throw new Error('Unknown setting');
+          control.value = saved;
+        } else {
+          if (typeof saved !== 'boolean') throw new Error('Unknown setting');
+          control.checked = saved;
+        }
         if (name === 'phoneLink' && tools) tools.hidden = !saved;
-        /** @type {HTMLInputElement} */ (control).checked = saved;
-        /** @type {HTMLInputElement} */ (control).disabled = false;
+        control.disabled = false;
         return;
       } catch {
-        /** @type {HTMLInputElement} */ (control).disabled = true;
+        control.disabled = true;
         await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
       }
     }
   }
 
   control.addEventListener('change', async () => {
-    const wanted = control.checked;
+    const wanted = control instanceof HTMLSelectElement ? control.value : control.checked;
     control.disabled = true;
     show('');
     const saved = await ask('settings.save', { [name]: wanted }).then(() => true, () => false);
@@ -57,6 +63,8 @@ function connect(id, name) {
 
 connect('auto-submit', 'autoSubmit');
 connect('cover-letters', 'coverLetters');
+connect('infer-related-skills', 'inferRelatedSkills');
+connect('salary-strategy', 'salaryStrategy');
 connect('read-email', 'readEmail');
 connect('accept-privacy', 'acceptPrivacy');
 connect('phone-link', 'phoneLink');

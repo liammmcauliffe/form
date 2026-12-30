@@ -37,7 +37,7 @@ export function recallMatch(question, facts) {
   if (!isClear(question)) return undefined;
   const match = readJson(pathOf(question));
   const fact = match && facts.get(match.fact);
-  return fact && fact.value === match.factValue ? { value: match.answer, fact: fact.key } : undefined;
+  return fact && fact.key !== 'salary_expectation' && fact.value === match.factValue ? { value: match.answer, fact: fact.key } : undefined;
 }
 
 /**

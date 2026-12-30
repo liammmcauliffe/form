@@ -107,6 +107,31 @@
             </div>
           </section>
 
+          <section aria-labelledby="skills-title">
+            <h2 id="skills-title">Related skills</h2>
+            <div class="setting">
+              <div>
+                <label for="infer-related-skills">Answer Yes for closely related tools</label>
+                <p class="hint" id="infer-related-skills-hint">Your agent can answer Yes about a tool you haven’t listed if your résumé or saved answers show a similar skill in the same field. You’ll see each inference in the application summary. This never adds years of experience or qualifications.</p>
+                <span class="state" id="infer-related-skills-state" role="status"></span>
+              </div>
+              <input id="infer-related-skills" class="switch" type="checkbox" role="switch" aria-describedby="infer-related-skills-hint" disabled>
+            </div>
+          </section>
+
+          <section aria-labelledby="salary-title">
+            <h2 id="salary-title">Salary expectations</h2>
+            <label for="salary-strategy">What should your agent enter?</label>
+            <select id="salary-strategy" aria-describedby="salary-strategy-hint" disabled>
+              <option value="saved_target">My saved target or range</option>
+              <option value="posted_midpoint">Middle of the posted range</option>
+              <option value="posted_top">Top of the posted range</option>
+              <option value="ask_every_time">Ask me every time</option>
+            </select>
+            <p class="hint" id="salary-strategy-hint">If you choose the middle or top and the employer lists no range, your agent uses your answer to “What pay are you looking for?” If that’s blank, your agent asks you.</p>
+            <span class="state" id="salary-strategy-state" role="status"></span>
+          </section>
+
           <section aria-labelledby="letters-title">
             <h2 id="letters-title">Cover letters</h2>
             <div class="setting">

@@ -1,4 +1,5 @@
 /** Fills in what Form can answer from Memory, and learns from what the Bot fills in. */
+import { readSettings } from '../store/settings.js';
 import { listFacts } from '../store/facts.js';
 import { learnMatch, recallMatch } from '../store/matches.js';
 import { findConflicts } from './conflicts.js';
@@ -6,7 +7,9 @@ import { decided, rememberDecisions } from './decisions.js';
 import { firstDay } from './dates.js';
 import { answerKnown, choose, isBlank, likelyAnswer, localPhone, optionsOf, plain } from './known-questions.js';
 import { stateNames } from './places.js';
-import { needsDecision } from './sensitive.js';
+import { looksSensitive } from '../../extension/shared/catalogue.js';
+import { FormError } from '../../extension/shared/peer.js';
+import { needsDecision, needsFact } from './sensitive.js';
 
 /** An answer can bring up more questions, so look again, but not forever. */
 const ROUNDS = 4;
@@ -145,6 +148,8 @@ async function afterParsing(tab, form, link) {
 
 /** Reads a Saved Fact by its key, or by another name the Applicant gave it. @param {ReturnType<typeof factsByKey>} facts */
 export function reader(facts) {
+  // The Bot needs the posting or a fresh reply before it can answer these.
+  const useTarget = readSettings().salaryStrategy === 'saved_target';
   const source = (/** @type {string} */ key) => {
     if (facts.has(key)) return key;
     const numbered = /^work_(\d+)_(company|title|description|current|start_date|end_date)$/.exec(key);
@@ -158,7 +163,7 @@ export function reader(facts) {
     const keys = alternatives.filter((alias) => facts.has(alias));
     return new Set(keys.map((alias) => facts.get(alias)?.value)).size === 1 ? keys[0] : key;
   };
-  return { source, fact: (/** @type {string} */ key) => facts.get(source(key))?.value };
+  return { source, fact: (/** @type {string} */ key) => key === 'salary_expectation' && !useTarget ? undefined : facts.get(source(key))?.value };
 }
 
 /** What a page holds that differs from Memory. @param {any} form @param {Set<string>} [given] what Form just answered */
@@ -363,9 +368,26 @@ export async function autofill(tab, link) {
 
 /**
  * Fills in the Bot's answers, and remembers which Saved Fact answered which question.
- * @param {{tab: number, answers: {field: string, value: any, fact?: string}[]}} input @param {import('./link.js').Link} link
+ * @param {{tab: number, answers: {field: string, value: any, fact?: string, inferredSkill?: {skill: string, from: string}}[]}} input @param {import('./link.js').Link} link
  */
 export async function fillAndLearn({ tab, answers }, link) {
+  // Domain similarity is the Bot's judgment. Check the actual questions before sending any inferred Yes.
+  const inferred = answers.filter((answer) => answer.inferredSkill);
+  if (inferred.length) {
+    if (!readSettings().inferRelatedSkills) throw new FormError('not_allowed', 'Related skills are off in Memory. Answer only from known facts.');
+    const form = await link.request('form.read', { tab });
+    const fields = new Map(form.fields.map((/** @type {any} */ item) => [item.id, item]));
+    for (const { field, value, fact, inferredSkill } of inferred) {
+      const item = fields.get(field);
+      const words = [item?.label, item?.description].join(' ');
+      if (!item || !inferredSkill || fact !== undefined || typeof value !== 'string' || !/^yes$/i.test(value) || !['choice', 'yes_no'].includes(item.type) ||
+          !words.toLowerCase().includes(inferredSkill.skill.toLowerCase()) ||
+          item.sensitive || item.needsFact || item.agreement || item.privacy || needsDecision(item) || looksSensitive(words) || needsFact(words) ||
+          /\b(years?|yrs?|months?|degrees?|diplomas?|bachelor\w*|master\w*|phd|licen[cs]\w*|certif\w*|clearances?|consent|attest)\b/i.test(words)) {
+        throw new FormError('not_allowed', 'Only a Yes about a related technical skill can be inferred. Check the question and answer from known facts.');
+      }
+    }
+  }
   let reply = /** @type {any} */ (await link.request('form.fill', { tab, isQuick: true, answers: answers.map(({ field, value }) => ({ field, value })) }));
   // A calendar takes only a whole date, so a saved answer such as "May 2028" is sent as the day it starts.
   const dated = answers.flatMap(({ field, value }, index) => {

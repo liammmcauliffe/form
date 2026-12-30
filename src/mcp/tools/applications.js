@@ -79,6 +79,10 @@ export const applicationTools = [
             value: z
               .union([z.string(), z.number(), z.boolean(), z.array(z.string())])
               .describe('The answer. For choices, the option text exactly as written. For multi_choice, a list of every option that should be chosen. For a checkbox, true or false. For a date, YYYY-MM-DD, or only the parts the field asks for, such as YYYY-MM. Form opens and works any calendar itself. An empty string clears the field.'),
+            inferredSkill: z.object({
+              skill: z.string().trim().min(1).max(100),
+              from: z.string().trim().min(1).max(100),
+            }).optional().describe('Required for an inferred Yes when inferRelatedSkills is on. Give only the requested tool and the closely related skill from the résumé or Memory. Omit fact.'),
             fact: z
               .string()
               .optional()

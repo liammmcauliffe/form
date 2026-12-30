@@ -66,6 +66,7 @@ option { background: var(--card); color: var(--text); }
 #documents li > div:first-child { min-width: 0; }
 #documents .name { font-weight: 500; overflow-wrap: anywhere; }
 #documents .actions { display: flex; flex: none; gap: 8px; }
+#salary-strategy { display: block; max-width: 100%; margin: 10px 0; padding: 10px; border: 1.5px solid var(--edge); border-radius: 13px; background: var(--card); }
 #documents select { appearance: none; min-height: 44px; padding: 0 40px 0 14px; border: 1.5px solid var(--edge); border-radius: 13px; background: var(--card); }
 /* Chrome's own arrow sits against the edge, so this one is drawn instead. */
 #documents .kind { position: relative; }

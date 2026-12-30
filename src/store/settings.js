@@ -5,6 +5,8 @@ import { FormError } from '../../extension/shared/peer.js';
 import { ensureFormHome } from '../shared/paths.js';
 import { readJson, writeAtomic } from './files.js';
 
+const SALARY_STRATEGIES = /** @type {const} */ (['saved_target', 'posted_midpoint', 'posted_top', 'ask_every_time']);
+
 /** Every setting, with its value until the Applicant chooses otherwise, and what it accepts. */
 const SETTINGS = {
   autoSubmit: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
@@ -14,21 +16,24 @@ const SETTINGS = {
   acceptPrivacy: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   // Only links the Applicant's own devices, and only while something waits for them.
   phoneLink: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  inferRelatedSkills: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  salaryStrategy: { initial: 'saved_target', accepts: (/** @type {any} */ value) => SALARY_STRATEGIES.includes(value) },
   coverLetters: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   passwords: { initial: 'random', accepts: (/** @type {any} */ value) => value === 'random' || value === 'shared' },
 };
 
-/** @typedef {{autoSubmit: boolean, readEmail: boolean, acceptPrivacy: boolean, phoneLink: boolean, coverLetters: boolean, passwords: 'random' | 'shared'}} Settings */
+/** @typedef {{autoSubmit: boolean, readEmail: boolean, acceptPrivacy: boolean, phoneLink: boolean, coverLetters: boolean, inferRelatedSkills: boolean, salaryStrategy: typeof SALARY_STRATEGIES[number], passwords: 'random' | 'shared'}} Settings */
 
 const path = () => join(ensureFormHome(), 'settings.json');
 
 /** Only what the Applicant has chosen, so a default isn't mistaken for a choice. @returns {Partial<Settings>} */
 function readChoices() {
   // If the choices were saved but can't be read, don't send anything or open an inbox the Applicant might have said no to.
-  const saved = readJson(path()) ?? (existsSync(path()) ? { autoSubmit: false, readEmail: false, acceptPrivacy: false, phoneLink: false } : {});
+  const saved = readJson(path()) ?? (existsSync(path()) ? { autoSubmit: false, readEmail: false, acceptPrivacy: false, phoneLink: false, salaryStrategy: 'ask_every_time' } : {});
   for (const name of ['autoSubmit', 'readEmail', 'acceptPrivacy', 'phoneLink']) {
     if (name in saved && typeof saved[name] !== 'boolean') saved[name] = false;
   }
+  if ('salaryStrategy' in saved && !SETTINGS.salaryStrategy.accepts(saved.salaryStrategy)) saved.salaryStrategy = 'ask_every_time';
   return Object.fromEntries(Object.entries(SETTINGS).filter(([name, { accepts }]) => accepts(saved[name])).map(([name]) => [name, saved[name]]));
 }
 

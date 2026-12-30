@@ -50,7 +50,7 @@ Make every question multiple choice, so they only have to pick. If you have a to
 3. **A quick check.** The main duties, getting to work, on-site or hybrid work, travel and overtime, and evenings and weekends. Show each with its `usual` answer from `missing` and ask, "Are these all true for you? Tell me which to change."
 4. **Another quick check.** Background checks, drug tests, other paid work and agreements that limit where they can work. Ask the same way.
 5. **Where you've worked.** Any employer their résumé leaves out, whether family or friends work somewhere they might apply, and how they usually hear about jobs.
-6. **Work rights and pay.** Where they can legally work, whether they need a sponsor now or later, their visa if they have one, and the pay they want. Ask whether they're a US citizen only if they want to work in the US.
+6. **Work rights and pay.** Where they can legally work, whether they need a sponsor now or later, their visa if they have one, and the pay they want as `salary_expectation` if `salaryStrategy` is `saved_target`. For other strategies, leave a missing target for when it is needed. Ask whether they're a US citizen only if they want to work in the US.
 7. **Background.** Age 18 or over, criminal history, and accommodations.
 8. **About you, if you want to share it.** Gender, pronouns, sexual orientation, and whether they're transgender. Say why you're asking: many applications include these, and answering is up to them. Offer "Prefer not to say to all of these, and skip the next message too".
 9. **The last few.** Race or ethnicity, whether they're Hispanic or Latino, veteran status, and disability. Offer "Prefer not to say to all of these".
@@ -77,7 +77,7 @@ Never ask for an email password or an app password, and never set up an email co
 
 ## 5. Finish
 
-1. If connected, call `open_memory`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. The same page sets how Form makes passwords, and whether you write a cover letter where it's optional, which starts turned on. Only the Applicant can change these.
+1. If connected, call `open_memory`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. The same page sets how Form makes passwords, and whether you write a cover letter where it's optional, which starts turned on. Show them Related skills (off by default) and Salary expectations there too. They can use their saved target, the middle or top of a posted range, or ask every time. Without a posted range the middle and top choices use their saved target or ask. Only the Applicant can change these.
 2. If disconnected, tell them what remains to connect Chrome. Never claim setup is complete until `form_status` confirms the connection.
 3. Call `get_memory` again. Say in a sentence or two what's saved and what's still missing, and give them a first message to try, such as "Find 3 marketing internships in Chicago and apply to them."
 
