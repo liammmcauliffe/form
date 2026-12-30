@@ -2,7 +2,7 @@
 
 These steps are for an AI agent installing Form for someone. If you're doing it yourself, the [README](README.md) is shorter.
 
-Form lets you complete job applications in the person's browser. You'll download it, connect it to yourself, and add its extension to Chrome. It takes a few minutes.
+Form lets you complete job applications in the person's browser. You'll download it, connect it to yourself, and add its extension from the Chrome Web Store. It takes a few minutes.
 
 ## Before you start
 
@@ -64,7 +64,7 @@ If you chose `other`, it prints what to add to your MCP settings. Add that yours
 
 If it prints an error, do what the error says, then run it again. If you can't download and run the script that way, save `install.sh` (macOS or Linux) or `install.ps1` (Windows) to a file, read it, then run it.
 
-## 3. Add the extension to Chrome
+## 3. Add the extension from the Chrome Web Store
 
 Run:
 
@@ -74,17 +74,16 @@ Run:
 
 On Windows (preview), run `~/Form/form.cmd extension` instead.
 
-It opens the page for adding Form and prints the steps. Chrome only lets someone at the screen add it.
+If it says the extension is already connected, the person added it before asking you. Go straight to step 4. Otherwise it opens Form's page in the Chrome Web Store in Google Chrome. The page is https://chromewebstore.google.com/detail/form/jjllmienaajclkikbofkmfjgfophmklm
 
-Use your screen controls yourself when available. Check for Form at `chrome://extensions` first. If already installed, enable it if needed and never add a second copy. Keep any Memory tab with pending edits open. If Form is missing, follow the steps the command printed:
+Chrome only lets someone at the screen add it. Use your screen controls yourself when available:
 
-- **In the Chrome Web Store,** which it normally opens: choose **Add to Chrome**, then **Add extension**.
-- **On Chrome's extensions page,** which it opens only if you add `--unpacked` to load the copy in Form's folder: it also copied the extension folder's path to the clipboard. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar.
-  1. Turn on **Developer mode**, at the top right.
-  2. Choose **Load unpacked**, at the top left.
-  3. Choose the extension folder the command copied. On macOS, press Command-Shift-G, paste the folder with Command-V, press Return, then choose **Select**. On Linux or Windows, press Ctrl+L, paste the folder, press Enter, then choose **Select Folder** (or **Open**).
+1. If the page offers **Remove from Chrome**, Form is already there. Turn it on at `chrome://extensions` and keep any Memory tab with pending edits open.
+2. Otherwise choose **Add to Chrome**, then **Add extension**.
 
-**If you can't,** or your app won't let you use that page, give the person the steps it printed in one message and ask them to reply when it's done.
+Add Form only from that page, in the person's regular Chrome. Don't use your app's built-in browser, Developer mode or **Load unpacked**, and never add a second copy.
+
+**If you can't,** or your app won't let you add extensions, give the person the link and those two clicks in one message, and ask them to reply when it's done. If Chrome says the extension is blocked, as on some work computers, tell them and stop.
 
 A Form tab opens once it's added. Leave it open.
 
@@ -104,7 +103,7 @@ On Windows (preview):
 ~/Form/form.cmd check
 ```
 
-Fix anything marked ✗ using the line under it, then check again. Carry on when it says everything is working.
+A newly added extension can take up to 30 seconds to connect. Fix anything marked ✗ using the line under it, then check again. Carry on when it says everything is working.
 
 ## 5. Set up Form now
 
@@ -133,4 +132,4 @@ Carry straight on in this conversation. Don't ask the person to restart your app
 
 For “Update Form”, follow [the update instructions](https://raw.githubusercontent.com/liammmcauliffe/form/main/setup-skill/UPDATE.md) on the computer running Form. Skip the setup interview.
 
-To connect another agent or move the folder, run `~/Form/form setup --agent NAME` on macOS or Linux, or `~/Form/form.cmd setup --agent NAME` on Windows (preview), then reload the extension.
+To connect another agent or move the folder, run `~/Form/form setup --agent NAME` on macOS or Linux, or `~/Form/form.cmd setup --agent NAME` on Windows (preview). The extension from the store stays as it is.

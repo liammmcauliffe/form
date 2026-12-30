@@ -207,7 +207,7 @@ export async function checkExtension(places) {
     return (await chromeIsRunning())
       ? fail(
           "The Form extension isn't connected.",
-          `Open chrome://extensions and turn Form on. If it isn't listed, run: ${command} extension`,
+          `Open chrome://extensions and turn Form on. If it isn't listed, add it from the Chrome Web Store with: ${command} extension`,
         )
       : fail("Chrome is closed, so the Form extension can't connect.", 'Open Google Chrome, then run the check again.');
   } finally {

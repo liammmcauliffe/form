@@ -1,13 +1,17 @@
 <img src=".github/header.svg" width="100%" alt="Form. Ask your agent for a job. Form does the rest.">
 
+<a href="https://chromewebstore.google.com/detail/form/jjllmienaajclkikbofkmfjgfophmklm"><img src="site/chrome-web-store.png" width="204" alt="Available in the Chrome Web Store"></a>
+
 Tell your agent what kind of jobs you want. Form opens each application in your browser, fills it out, attaches your résumé and sends it. You hear from your agent only when something needs you.
 
 Works with **ChatGPT's desktop app, Codex, Claude Code, Cursor and Gemini CLI**, and with other agents that support MCP. Runs on **macOS**, with previews for **Linux** and **Windows**. Free and open source.
 
-[Website](https://applywithform.com/) · [Install](#install) · [Your first run](#your-first-run) · [Your data](#your-data) · [What to expect](#what-to-expect) · [Help](#if-something-isnt-working)
+[Website](https://applywithform.com/) · [Chrome Web Store](https://chromewebstore.google.com/detail/form/jjllmienaajclkikbofkmfjgfophmklm) · [Install](#install) · [Your first run](#your-first-run) · [Your data](#your-data) · [What to expect](#what-to-expect) · [Help](#if-something-isnt-working)
 
 > [!NOTE]
 > This is version 0.9, an early release, tested most on macOS. Start with a job or two and check what it sends.
+>
+> For now the Chrome Web Store has version 0.9.0, which fills out applications. The side panel, the phone link and problem reports arrive there with 0.9.1, and Chrome updates to it by itself.
 
 ## Install
 
@@ -20,6 +24,8 @@ Install Form for me: https://github.com/liammmcauliffe/form
 Your agent downloads Form, connects it, and opens its page in the Chrome Web Store, where one of you chooses **Add to Chrome**. Then it asks for your résumé and a few groups of questions. You only do this once.
 
 You need regular desktop Google Chrome and an agent that can run commands on your computer. The installer gets everything else, without admin rights.
+
+You can also start by [adding Form from the Chrome Web Store](https://chromewebstore.google.com/detail/form/jjllmienaajclkikbofkmfjgfophmklm). The extension then gives you the message above to send your agent.
 
 **Are you an AI agent installing Form for someone?** Follow [INSTALL.md](https://raw.githubusercontent.com/liammmcauliffe/form/main/INSTALL.md).
 
@@ -47,13 +53,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\form-install.ps1"
 
 On Linux, saving passwords needs `secret-tool` and an unlocked keyring. The installer adds `secret-tool` on Debian and Ubuntu. Elsewhere, install `libsecret`.
 
-**2. Add Form to Chrome.** Run this and follow the steps it prints:
-
-```sh
-~/Form/form extension
-```
-
-On Windows, run `~/Form/form.cmd extension`.
+**2. Add Form to Chrome.** Open [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/form/jjllmienaajclkikbofkmfjgfophmklm) and choose **Add to Chrome**, then **Add extension**. Form's memory page opens when it's added.
 
 **3. Set it up.** Quit your agent, open it again, and send "Set up Form".
 
@@ -130,7 +130,7 @@ On Windows, use `~/Form/form.cmd` in place of `~/Form/form` in these commands. W
 
 ### Update
 
-Send your agent **Update Form** on the computer you want to update. It gets the latest version and checks the connection to Chrome. You may need to reload Form in Chrome or restart your agent. Your answers, passwords, documents and application record stay as they are.
+Send your agent **Update Form** on the computer you want to update. It gets the latest version and checks the connection to Chrome. Chrome updates the extension from the store by itself. You may need to restart your agent, and to reload Form in Chrome if you loaded it from its folder. Your answers, passwords, documents and application record stay as they are.
 
 <details>
 <summary><b>Other ways to update</b></summary>
@@ -143,9 +143,13 @@ If your agent doesn't know how to update Form, send this once:
 Update my existing Form installation by following https://raw.githubusercontent.com/liammmcauliffe/form/main/setup-skill/UPDATE.md
 ```
 
-To do it yourself, run the install command again, or `git pull` and `./form setup` if you cloned it. Then open `chrome://extensions`, choose the reload button on Form, and restart your agent.
+To do it yourself, run the install command again, or `git pull` and `./form setup` if you cloned it. Then restart your agent. If you loaded Form from its folder, open `chrome://extensions` and choose the reload button on Form first.
 
 </details>
+
+### Switch to the Chrome Web Store version
+
+If you added Form in Developer mode, you can keep that copy. To switch, send your agent **Update Form**, remove the old copy at `chrome://extensions`, and [add Form from the store](https://chromewebstore.google.com/detail/form/jjllmienaajclkikbofkmfjgfophmklm). Your answers stay on your computer. Keep only one copy turned on.
 
 ### Connect another agent
 
@@ -157,7 +161,7 @@ This adds an agent to the ones already connected. Restart that agent afterwards.
 
 ### Move the folder
 
-Run `./form setup` from the folder's new place, then load the extension in Chrome again.
+Run `./form setup` from the folder's new place. If you loaded the extension from its folder, load it in Chrome again.
 
 ### Uninstall
 
@@ -182,6 +186,8 @@ npm test
 ```
 
 On Windows, run `.\form.cmd setup` instead of `./form setup`.
+
+To try your changes in your own Chrome, turn off any copy from the store and run `./form extension --unpacked`.
 
 The tests use a separate browser and practice sites on your computer, and never send anything to a real employer.
 

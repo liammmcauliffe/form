@@ -24,7 +24,7 @@ const localForm = places.platform === 'win32' ? '.\\form.cmd' : './form';
 const help = `Form lets your agent complete job applications in your browser.
 
   ${localForm} setup --agent NAME   Connect Form to Chrome and your agent
-  ${localForm} extension            Open the page where you add Form to Chrome
+  ${localForm} extension            Open Form in the Chrome Web Store
   ${localForm} check                Find out what isn't working and how to fix it
   ${localForm} uninstall            Remove Form, but keep your answers
   ${localForm} tools [NAME]         List what your agent can do with Form, or explain one
@@ -100,8 +100,8 @@ Form is up to date. Your answers, passwords, documents and applications are as y
 
 To finish:
 
-1. If you loaded Form from this folder, open chrome://extensions and choose the reload button on Form.
-   A copy from the Chrome Web Store updates by itself.
+1. Chrome updates the extension from the Chrome Web Store by itself.
+   Only if you loaded Form from this folder, open chrome://extensions and choose the reload button on Form.
 2. ${restarts.join('\n   ')}
 
 Agents: Form is already set up, so don't ask the setup questions again. After step 1, run:
@@ -111,7 +111,7 @@ Agents: Form is already set up, so don't ask the setup questions again. After st
   say(`
 Two steps left.
 
-1. Add the Form extension to Chrome. This opens the page and tells you what to press:
+1. Add the Form extension from the Chrome Web Store. This opens its page, or says it's already connected:
 
    ${formCommand} extension
 
@@ -150,7 +150,7 @@ async function extension(fromFolder) {
   const id = storeId();
   if (id && !fromFolder) {
     const { url, opened } = await openStorePage(places, id);
-    return say(`${opened ? "Form's page in the Chrome Web Store should be open now." : `Open this page in Chrome: ${url}`} On that page:
+    return say(`${opened ? `Form's page in the Chrome Web Store should be open now. If it isn't, open ${url} in Chrome.` : `Open this page in Chrome: ${url}`} On that page:
 
 1. Choose Add to Chrome.
 2. Choose Add extension.

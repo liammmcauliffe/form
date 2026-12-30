@@ -13,7 +13,7 @@ Form's tools open job applications in the Applicant's Chrome, read every questio
 
 ## Before a run
 
-1. Call `form_status`. If Form isn't connected, follow the connection steps in `form-setup`. Resume only when connected.
+1. Call `form_status`. If Form isn't connected, follow the connection steps in `form-setup`. A missing extension comes only from the Chrome Web Store. Resume only when connected.
 2. Call `get_memory`. If the résumé, name, email or phone is missing, or most of the common facts are, follow the `form-setup` skill first. If only a few are missing, ask for them once, in one message, and start. Set aside only the jobs that turn out to need one.
 3. Read the résumé at the path `get_memory` gives you. Before autofill, save the missing facts the résumé states explicitly in one `save_facts` call, with source `resume`. Use `school`, `degree`, `field_of_study`, `gpa`, `graduation_date` and comma-separated `skills` for an unambiguous profile. Keep degree names separate from majors. Use `work_1_company`, `work_1_title`, `work_1_start_date`, `work_1_end_date`, `work_1_current` (Yes or No) and `work_1_description` for the first job, then `work_2_…` in résumé order. Use YYYY-MM for month and year. Never mix different jobs or degrees, overwrite Applicant answers, infer missing dates, or assume the résumé lists every employer. If saved records conflict, leave them alone and check the relevant questions individually.
 4. Read the Application Log (below), then call `list_handoffs`. Finish any Handoff that's ready before starting new jobs.
@@ -43,7 +43,7 @@ Only some sites publish their questions, so others can still come up later.
 
 ## Apply to each job
 
-If `form_status` reports `olderExtension`, the extension in Chrome is behind and Chrome will update it. Follow what that says wherever it differs from the steps below.
+If `form_status` reports `olderExtension`, the extension in Chrome is behind and Chrome will update it. Don't reinstall it or swap in another copy. Follow what that says wherever it differs from the steps below.
 
 Work through the jobs one at a time. For broad searches, prioritize new employers across all runs. Skip employers already submitted, ready or pending unless the Applicant specifically asks for multiple positions there. Pass `employer`, `job` and `goOn: true` to `open_application` for each search result. It logs `started` and returns the page in `form`. If `logged` is missing after opening, record `started` with `log_jobs`. On `duplicate_job`, `repeat_employer` or `retry_later`, go straight to the next employer.
 

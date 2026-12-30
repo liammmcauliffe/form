@@ -15,7 +15,7 @@ If your app hasn't loaded Form's tools, such as right after installing, don't as
 
 ## 1. See what's there
 
-1. Call `form_status`. If disconnected, run the installed Form check command and repair the connector with setup when needed. Follow the local `INSTALL.md` steps 3 and 4 yourself if you have screen controls. On chrome://extensions, turn Form on if it's off. If it's missing, run Form's `extension` command and follow the steps it prints. Keep Memory open to retry pending edits. Don't reload it with unsaved changes. If a step needs the Applicant, ask only for that step. Verify the connection again and continue saving answers. If Chrome is still unavailable, save through the memory tools and retry the connection at the end.
+1. Call `form_status`. If disconnected, run the installed Form check command and repair the connector with setup when needed. Follow the local `INSTALL.md` steps 3 and 4 yourself if you have screen controls. On chrome://extensions, turn Form on if it's off. If it's missing, run Form's `extension` command, which opens Form in the Chrome Web Store, and choose **Add to Chrome**, then **Add extension**. Never add it through Developer mode or **Load unpacked**. Keep Memory open to retry pending edits. Don't reload it with unsaved changes. If a step needs the Applicant, ask only for that step. Verify the connection again and continue saving answers. If Chrome is still unavailable, save through the memory tools and retry the connection at the end.
 2. Call `get_memory`. `missing` lists what Form still needs, with the choices for each. Ask only about those. If nothing is missing, say so, and ask what they'd like to change.
 
 ## 2. Start with the résumé
