@@ -187,6 +187,8 @@ export async function autofill(tab, link) {
   // One current job alone isn't a work history.
   const hasHistory = Boolean(fact('work_1_company'));
   let form = await afterParsing(tab, /** @type {any} */ (await link.request('form.read', { tab })), link);
+  /** Set when Chrome had emptied the tab. The forms that follow don't say so again. */
+  const { reopened, message } = form;
   const tried = new Set();
   const betterChoices = new Map();
   /** Close, but not the same as what's saved. @type {Map<string, string>} */
@@ -360,7 +362,7 @@ export async function autofill(tab, link) {
         : /\bexperience\b/i.test(field.label) ? 'Answer this from the résumé and the saved jobs. Ask only if they don’t say.' : 'Required field left blank. Check the question and available choices.' });
   }
   results.push(...conflictsIn(form, new Set(filled.keys())));
-  return { filled: [...filled.values()], results, form: { ...form, fields } };
+  return { ...(reopened && { reopened, message }), filled: [...filled.values()], results, form: { ...form, fields } };
 }
 
 /**

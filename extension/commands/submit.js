@@ -4,8 +4,8 @@ import { askHost } from '../shared/host.js';
 import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
 import { evidenceIn, progressOf, proofIn, recordOf, refusalIn, updateRecord } from '../shared/submission.js';
-import { newestTabFrom, notePress, requireTab, waitForLoad } from '../shared/tabs.js';
-import { readForm, readNewForm, splitId } from './applications.js';
+import { checkPage, isEmptied, newestTabFrom, notePress, requireTab, waitForLoad } from '../shared/tabs.js';
+import { readForm, readNewForm, splitId, withoutPage } from './applications.js';
 import { clearHandoff, keepLoaded, readChecks } from './handoffs.js';
 
 const PAGE_ANSWER_MS = 5000;
@@ -117,6 +117,9 @@ async function pressButton(tab, id, noticeAccepted) {
   }
   if (button.implicitConsent && !accepts(noticeAccepted, button)) return { status: 'needs_applicant', message: noticeNeeded(button, 'press_button'), notice: button.description, form };
   if (button.disabled) return { status: 'disabled', message: `"${button.label}" is turned off. Fill in what the page still needs first.`, form };
+
+  // Even a “Continue” can send the application without changing the page.
+  await updateRecord(tab, { firstAccess: undefined });
   const before = await look(tab);
   const { filled = [] } = await recordOf(tab);
   const checked = button.kind === 'next' ? filled : [];
@@ -298,6 +301,8 @@ async function watchResult(tab, button, before, record, limitMs = RESULT_MS) {
   }
 }
 
+const ALREADY_SENT = "This tab's application was already submitted, so Form didn't send anything now. Open another job with open_application.";
+
 const CODE_NEEDED = {
   status: 'code_needed',
   message: "Not sent yet: the site emailed the Applicant a code. Find it in their email, put it in with enter_code, then call submit_application again.",
@@ -309,7 +314,11 @@ const documentIn = async (tab) => (await chrome.webNavigation.getFrame({ tabId: 
 /** @param {number} tab @param {boolean} maySubmit @param {boolean} [notSent] the Applicant checked, and the employer doesn't have it @param {boolean | string} [noticeAccepted] the Applicant agreed to the notice beside the button, or to these words @param {boolean} [isRetry] @returns {Promise<any>} */
 async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, isRetry = false) {
   // Whatever happens, the Applicant may need this tab, and Chrome empties forms it unloads.
-  await requireTab(tab);
+  const now = await requireTab(tab);
+  const lost = isEmptied(now) ? await withoutPage(tab) : undefined;
+  if (lost?.submitted) return { status: 'submitted', evidence: lost.evidence, message: ALREADY_SENT, form: lost };
+  if (lost) return { status: 'unclear', message: lost.message, form: lost };
+  checkPage(now);
   await keepLoaded(tab);
   let asked = await documentIn(tab);
   let form = await readForm(tab);
@@ -323,7 +332,7 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
     record = await recordOf(tab);
   }
   if (record.sent === 'submitted') {
-    return { status: 'submitted', evidence: record.evidence, message: "This tab's application was already submitted, so Form didn't send anything now. Open another job with open_application.", form };
+    return { status: 'submitted', evidence: record.evidence, message: ALREADY_SENT, form };
   }
   // The site asking for its code means it hasn't taken the application, even if the box came late. That's believed once.
   const hasCode = Boolean(form.login?.some((/** @type {any} */ item) => item.kind === 'code'));
@@ -388,8 +397,8 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   if (!before.length) throw changed;
   // The page can leave by itself while Form reads it. Nobody has filled in the one that came instead.
   if ((await documentIn(tab)) !== asked) throw changed;
-  const lost = tellEmptied(filled, form, before);
-  if (lost) return { status: 'rejected', message: lost, form: await readForm(tab) };
+  const cleared = tellEmptied(filled, form, before);
+  if (cleared) return { status: 'rejected', message: cleared, form: await readForm(tab) };
   await updateRecord(tab, { sent: 'pressing', pressedAt: Date.now(), ...progressOf(before), ...(hasCode ? { codeSent: true } : {}) });
   const outcome = await press(tab, button, true, noticeAccepted, filled);
   if (outcome !== 'pressed') {
