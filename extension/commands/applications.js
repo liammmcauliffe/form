@@ -109,7 +109,7 @@ async function snapshot(tab, isQuick = false) {
 /** How long a page has to stay the same before Form believes it has finished. */
 const SETTLE_MS = 300;
 
-/** Waits for every frame to load and stop changing. @param {number} tab @param {boolean} [already] whether a page that stopped a while ago needs no more waiting */
+/** Waits for every frame to load and stop changing. @param {number} tab @param {boolean | 'reread'} [already] whether a page that stopped a while ago needs no more waiting */
 async function settle(tab, already = false) {
   const loaded = await waitForLoad(tab);
   await callPage(tab, 'settle', [SETTLE_MS, 8000, already]);
@@ -119,7 +119,7 @@ async function settle(tab, already = false) {
   await callPage(tab, 'settle');
 }
 
-/** Reads the whole page. Call it inside inTab. @param {number} tab @param {boolean} [already] see settle(). Only for a page Form hasn't just done something to. */
+/** Reads the whole page. Call it inside inTab. @param {number} tab @param {boolean | 'reread'} [already] see settle(). Only for a page Form hasn't just done something to. */
 export async function readForm(tab, already = false) {
   await settle(tab, already);
   const page = await snapshot(tab);
@@ -249,10 +249,11 @@ export const applicationCommands = {
   'form.read': ({ tab, isNew = false }) => inTab(tab, async () => {
     const now = await requireTab(tab);
     if (isEmptied(now)) return readAgain(tab);
-    const page = await readForm(tab, !isNew);
+    const page = await readForm(tab, isNew ? false : 'reread');
     return page.loading || lacksApply(page) || isNew && offersNothing(page) ? readNewForm(tab) : page;
   }),
 
+  /** `isQuick` is for the Bot's own answers, which it often sends a few at a time. Every other read waits for silent dropdowns again. */
   'form.fill': ({ tab, answers, isQuick = false }) =>
     inTab(tab, async () => {
       await requirePage(tab);

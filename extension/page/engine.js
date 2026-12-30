@@ -104,16 +104,23 @@
 
   /** When the page last changed, or Form last did something to it. */
   let stirred = Date.now();
-  const stir = () => void (stirred = Date.now());
-  const watcher = new MutationObserver(stir);
+  let changed = stirred;
+  const stir = () => void (changed = stirred = Date.now());
+  /** @param {MutationRecord[]} records */
+  const note = (records) => {
+    stirred = Date.now();
+    if (globalThis.__form.countsAsChange?.(records, stirred) !== false) changed = stirred;
+  };
+  const watcher = new MutationObserver(note);
   watcher.observe(document, { childList: true, subtree: true, attributes: true });
 
   /** What has been found on the page since it was last able to change. @type {Map<() => any, any> | null} */
   let found = null;
   /** Whether the page has changed since this was last asked. */
   const hasChanged = () => {
-    if (!watcher.takeRecords().length) return false;
-    stir();
+    const records = watcher.takeRecords();
+    if (!records.length) return false;
+    note(records);
     return true;
   };
   /**
@@ -255,10 +262,22 @@
   /**
    * Waits until the page stops changing. It counts from now, because what Form has just done may
    * not show yet. `already` also counts the time before, for a page Form only wants to look at.
+   * Only a plain reread may discount decorations. Keep every mutation for actions and their checks.
+   * @param {number} quietMs @param {number} limitMs @param {boolean | 'reread'} already
    */
   const settle = async (quietMs = 300, limitMs = 8000, already = false) => {
     const start = Date.now();
-    const left = () => (already ? stirred : Math.max(start, stirred)) + quietMs - Date.now();
+    let inspect = already === 'reread';
+    const left = () => {
+      const now = Date.now();
+      const wait = (already ? stirred : Math.max(start, stirred)) + quietMs - now;
+      if (wait > 0 && inspect && now - changed >= quietMs) {
+        // Inspect the page at most once per reread. If in doubt, wait for every change.
+        inspect = false;
+        if (globalThis.__form.stillMoving?.(quietMs) === 'decoration') return 0;
+      }
+      return wait;
+    };
     // Asks again only when the page could first have been quiet for long enough.
     for (let wait = left(); wait > 0 && Date.now() - start < limitMs; wait = left()) await sleep(wait);
   };
