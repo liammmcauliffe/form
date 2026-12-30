@@ -9,7 +9,7 @@
 (() => {
   const form = globalThis.__form;
   if (form.sections.buttons) return;
-  const { clean, visible, inChat, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
+  const { sleep, clean, visible, inChat, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
 
   const BUTTONS = 'button, input[type=submit], input[type=button], input[type=image], input[type=reset], a[href], a[onclick], [role=button], [onclick][class*=btn i], [onclick][class*=button i], div[onclick], span[onclick], div[tabindex="0"], span[tabindex="0"]';
   const PAGE_CHROME = 'nav, footer, [role=navigation], [role=contentinfo], [role=search], [id*=cookie i], [class*=cookie i], [id*=onetrust i]';
@@ -528,6 +528,7 @@
       empty: found.filter(isMissing).map((item) => item.id),
       wantsCode: found.filter((item) => /\b(verification|security|confirmation|one[- ]time)\b.*\bcode\b/i.test(item.label ?? '') && !item.value).map((item) => item.id).concat(form.emptyCodes?.() ?? []),
       sending: isSending(),
+      refused: refusal.isCertain,
       menu: [...document.querySelectorAll('[role=menuitem]')].filter(visible).map((option) => clean(/** @type {HTMLElement} */ (option).innerText)),
       busy: [...document.querySelectorAll('[aria-busy=true], [class*=spinner i], [class*=loading i]')].some(visible),
       dialog: openDialog(),
@@ -650,6 +651,70 @@
     element.click();
   };
 
+  /**
+   * How long a page has to stay still after Chrome refused to send its form. It may have asked a server
+   * for something as well, which nothing shows until the reply comes, so this outlasts a slow reply.
+   */
+  const STILL_MS = 3000;
+  /** Whether Chrome's own check stopped the last press, and the page has done nothing since. */
+  let refusal = { isCertain: false };
+
+  /**
+   * Presses Next, and notes in `refusal` if Chrome then refuses to send the form because of a missing or
+   * wrong answer. It only shows a bubble, which isn't part of the page, so nothing else says so.
+   * Anything out of the ordinary leaves it unnoted, and Form waits for the next page as usual.
+   * @param {HTMLElement} outer
+   */
+  const clickNext = (outer) => {
+    const own = ownerForm(outer);
+    const isChecked = () => Boolean(own?.isConnected && !own.noValidate && !(/** @type {any} */ (outer).formNoValidate) && own.matches(':invalid'));
+    if (!sendsForm(outer) || !isChecked()) return click(outer);
+
+    const now = refusal;
+    let isStill = true;
+    /** @type {Event | undefined} */
+    let clicked;
+    /** @type {Event[]} */
+    const refused = [];
+    const noteMore = () => void (isStill = false);
+    const whileClicking = new AbortController();
+    const after = new AbortController();
+    addEventListener('click', (event) => {
+      if (event.target === outer) clicked ??= event;
+    }, { capture: true, signal: whileClicking.signal });
+    addEventListener('invalid', (/** @type {any} */ event) => {
+      if (event.target.form !== own) return;
+      // Chrome checks the form once the click has been to every listener. Any earlier, the page is asking.
+      if (event.isTrusted && clicked?.eventPhase === Event.NONE) refused.push(event);
+      else noteMore();
+    }, { capture: true, signal: whileClicking.signal });
+    addEventListener('submit', noteMore, { capture: true, signal: after.signal });
+    /** @type {any} */ (globalThis).navigation?.addEventListener('navigate', noteMore, { signal: after.signal });
+    const changes = new MutationObserver(noteMore);
+    changes.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+    // Pictures and beacons are how sites count clicks. No page waits for them.
+    const isReply = (/** @type {any} */ entry) => !['img', 'beacon'].includes(entry.initiatorType);
+    const replies = new PerformanceObserver((list) => {
+      if (list.getEntries().some(isReply)) noteMore();
+    });
+    replies.observe({ type: 'resource' });
+    const stop = () => {
+      after.abort();
+      changes.disconnect();
+      replies.disconnect();
+    };
+
+    click(outer);
+    whileClicking.abort();
+    // A page that cancels the bubble shows an error of its own instead. A question nobody can see isn't one to answer.
+    if (!refused.some(({ target }) => visible(/** @type {Element} */ (target))) || refused.some((event) => event.defaultPrevented)) return stop();
+    void sleep(STILL_MS).catch(noteMore).then(() => {
+      if (changes.takeRecords().length || replies.takeRecords().some(isReply)) noteMore();
+      now.isCertain = isStill && isChecked();
+      stop();
+    });
+  };
+
   /** The button Form last pressed, which can show that the page is still sending. @type {HTMLElement | undefined} */
   let pressed;
   const isSending = () =>
@@ -669,10 +734,12 @@
     if (now.label !== label || !isSame) return 'changed';
     if (now.disabled) return 'disabled';
     pressed = element;
+    refusal = { isCertain: false };
     if (now.verifies) await form.settleCodes();
     if (maySend) {
       held.until = 0;
-      click(element);
+      if (kind === 'next') clickNext(element);
+      else click(element);
       form.stir();
     } else await withoutSubmitting(() => click(element), true);
     return 'pressed';

@@ -57,14 +57,22 @@ async function press(tab, button, maySend, noticeAccepted = false) {
 const shape = (/** @type {any[]} */ frames) =>
   JSON.stringify(frames.map(({ frame, loadedAt, address, questions, errors, headings, menu, isApplication }) => [frame, loadedAt, address, questions, errors, headings, menu, isApplication]));
 
-/** Waits for a press to change the page or open another. @param {number} tab @param {any[]} before @param {number | undefined} oldTab @param {number} limitMs */
-async function waitForChange(tab, before, oldTab, limitMs) {
+/**
+ * Waits for a press to change the page or open another. It stops early if Chrome refused to send the form
+ * in the frame `pressedIn` and the page has been still since, because then no change is likely to come.
+ * @param {number} tab @param {any[]} before @param {number | undefined} oldTab @param {number} limitMs @param {number} [pressedIn]
+ */
+async function waitForChange(tab, before, oldTab, limitMs, pressedIn) {
   const deadline = Date.now() + limitMs;
   while (Date.now() < deadline) {
     await wait(150);
     if (newestTabFrom(tab) !== oldTab) return true;
     const frames = await look(tab);
-    if (!frames.length || shape(frames) === shape(before)) continue;
+    if (!frames.length) continue;
+    if (shape(frames) === shape(before)) {
+      if (frames.some(({ frame, refused }) => refused && frame === pressedIn)) return false;
+      continue;
+    }
     const isLoading = frames.some((frame) => frame.busy) && !frames.some((frame) => frame.questions.length);
     if (!isLoading) return true;
   }
@@ -109,9 +117,10 @@ async function pressButton(tab, id, noticeAccepted) {
   const oldTab = newestTabFrom(tab);
   const movesOn = ['next', 'back', 'start', 'sign_in'].includes(button.kind);
   const isVerifying = verifiesCode(button);
+  const pressedIn = /** @type {number} */ (splitId(button.id)?.frame);
   const outcome = await press(tab, button, movesOn || (button.kind === 'other' && !button.calendar), noticeAccepted);
   if (outcome !== 'pressed') return { status: 'not_found', message: 'The page changed before Form could press that. Try again.', form: await readForm(tab) };
-  const changed = await waitForChange(tab, before, oldTab, isVerifying ? VERIFY_MS : movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS);
+  const changed = await waitForChange(tab, before, oldTab, isVerifying ? VERIFY_MS : movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS, pressedIn);
 
   const opened = newestTabFrom(tab);
   if (opened !== undefined && opened !== oldTab) {
@@ -145,7 +154,9 @@ async function pressButton(tab, id, noticeAccepted) {
   }
   const held = button.kind === 'next' ? heldBy(form, now, before, after) : [];
   if (held.length) {
-    return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.`, form: now };
+    // Form can't see everything a page may have under way, so a page that moves on after all has to make sense too.
+    const mayMove = after.some(({ frame, refused }) => refused && frame === pressedIn) ? ' If the page has moved on by then, carry on from there instead.' : '';
+    return { status: 'rejected', message: `The page didn't move on. The button works, but these need fixing first: ${held.join('; ')}. Answer them, then press it again.${mayMove}`, form: now };
   }
   return {
     status: 'pressed',
