@@ -9,7 +9,7 @@
 (() => {
   const form = globalThis.__form;
   if (form.sections.buttons) return;
-  const { clean, visible, inChat, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
+  const { sleep, clean, visible, inChat, isCovered, choiceIn, buttonIn, buttonsWithin, buttonText, referenced, idOf, elementOf } = form;
 
   const BUTTONS = 'button, input[type=submit], input[type=button], input[type=image], input[type=reset], a[href], a[onclick], [role=button], [onclick][class*=btn i], [onclick][class*=button i], div[onclick], span[onclick], div[tabindex="0"], span[tabindex="0"]';
   const PAGE_CHROME = 'nav, footer, [role=navigation], [role=contentinfo], [role=search], [id*=cookie i], [class*=cookie i], [id*=onetrust i]';
@@ -103,8 +103,8 @@
     (/(^|\.)saashr\.com$/i.test(location.hostname) && /\.careers$/i.test(location.pathname) && new URLSearchParams(location.search).has('ShowJob'))) &&
     !document.querySelector('input[type=file], textarea, input[type=password]');
 
-  /** The controls that ask the Applicant something. */
-  const questions = () => {
+  /** The controls that ask the Applicant something. @type {() => Element[]} */
+  const questions = form.onceWhileLooking(() => {
     if (isPosting()) return [];
     const controls = [...document.querySelectorAll('input, select, textarea, [role=combobox]:not(input), [contenteditable=true]')].filter((control) => {
       const type = control instanceof HTMLInputElement ? control.type : '';
@@ -127,7 +127,7 @@
       if (isEmail && /\b(subscribe|newsletter|alerts?|notify|sign up|stay in touch|join)\b/i.test(`${own?.textContent ?? ''} ${nameOf(control).replace(/[_-]/g, ' ')} ${[...(/** @type {any} */ (control).labels ?? [])].map((label) => label.textContent).join(' ')}`)) return false;
       return !(control.matches('select, [role=combobox]') && JOB_FILTER.test(nameOf(control)));
     });
-  };
+  });
 
   // Some job pages render Apply only after their content enters the viewport.
   form.revealPosting = async () => {
@@ -140,13 +140,15 @@
     if (scrollY === distance) scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  const seenText = () => (document.body?.innerText ?? '').slice(0, 40_000);
+  /** @type {() => string} */
+  const seenText = form.onceWhileLooking(() => (document.body?.innerText ?? '').slice(0, 40_000));
 
   const REVIEWING = /\breview\b.*\b(application|answers|details|information|submit)\b/i;
-  const isReview = () => [...document.querySelectorAll('h1, h2, h3, legend')].some((heading) => visible(heading) && REVIEWING.test(clean(heading.textContent)));
+  /** @type {() => boolean} */
+  const isReview = form.onceWhileLooking(() => [...document.querySelectorAll('h1, h2, h3, legend')].some((heading) => visible(heading) && REVIEWING.test(clean(heading.textContent))));
 
-  /** Whether the page says there's nothing after this step. */
-  const isLastStep = () => {
+  /** Whether the page says there's nothing after this step. @type {() => boolean} */
+  const isLastStep = form.onceWhileLooking(() => {
     const steps = [...seenText().matchAll(/(\bcurrent\s+)?\b(?:step|page|section|part)\s+(\d+)\s*(?:of|\/)\s*(\d+)/gi)];
     // A page can list every step, and mark the one it's on.
     const current = steps.filter(([, mark]) => mark);
@@ -161,15 +163,16 @@
       const now = Number(bar.getAttribute('value') ?? bar.getAttribute('aria-valuenow') ?? NaN);
       return visible(bar) && !bar.closest('[class*=upload i], [class*=file i]') && now > 0 && now >= Number(bar.getAttribute('max') ?? bar.getAttribute('aria-valuemax') ?? 100);
     });
-  };
+  });
 
   const ENDING = /\b(confirmation|confirmed|complete|completed|done|finished|submitted|success|thank(s| you))\b/i;
 
   /**
    * Whether the page itself says another step follows this one. Saying nothing isn't enough:
    * a last page can look like any other.
+   * @type {() => boolean}
    */
-  const hasMoreSteps = () => {
+  const hasMoreSteps = form.onceWhileLooking(() => {
     if (isLastStep()) return false;
     if (/\/sites\/[^/]+\/job\/[^/]+\/apply\/email\/?$/i.test(location.pathname) &&
         document.querySelector('input[type=email],input[autocomplete=email]') &&
@@ -188,7 +191,7 @@
       while (all.length && ENDING.test(clean(all.at(-1)?.textContent))) all.pop();
       return visible(item) && all.includes(item) && all.at(-1) !== item;
     });
-  };
+  });
 
   /** Whether a button that says "Continue" may really be the last one. @param {Element} element */
   const mayBeFinal = (element) => {
@@ -522,9 +525,11 @@
       questions: found.map((item) => `${item.id} ${item.label}`),
       errors: found.filter((item) => item.error).map((item) => `${item.label}: ${item.error}`),
       messages: [...new Set([...refusals(), ...shownErrors()])],
+      blank: found.filter(isBlankAnswer).map((item) => item.id),
       empty: found.filter(isMissing).map((item) => item.id),
       wantsCode: found.filter((item) => /\b(verification|security|confirmation|one[- ]time)\b.*\bcode\b/i.test(item.label ?? '') && !item.value).map((item) => item.id).concat(form.emptyCodes?.() ?? []),
       sending: isSending(),
+      refused: refusal.isCertain,
       menu: [...document.querySelectorAll('[role=menuitem]')].filter(visible).map((option) => clean(/** @type {HTMLElement} */ (option).innerText)),
       busy: [...document.querySelectorAll('[aria-busy=true], [class*=spinner i], [class*=loading i]')].some(visible),
       dialog: openDialog(),
@@ -535,6 +540,8 @@
   // Before submitting
 
   const isBlank = (/** @type {any} */ value) => value === null || value === '' || (Array.isArray(value) && !value.length);
+
+  const isBlankAnswer = (/** @type {any} */ item) => item.value === false || isBlank(item.value);
 
   /** An undefined value means Form couldn't tell, which isn't the same as empty. @param {any} item */
   function isMissing(item) {
@@ -647,17 +654,89 @@
     element.click();
   };
 
+  /**
+   * How long a page has to stay still after Chrome refused to send its form. It may have asked a server
+   * for something as well, which nothing shows until the reply comes, so this outlasts a slow reply.
+   */
+  const STILL_MS = 3000;
+  /** Whether Chrome's own check stopped the last press, and the page has done nothing since. */
+  let refusal = { isCertain: false };
+
+  /**
+   * Presses Next, and notes in `refusal` if Chrome then refuses to send the form because of a missing or
+   * wrong answer. It only shows a bubble, which isn't part of the page, so nothing else says so.
+   * Anything out of the ordinary leaves it unnoted, and Form waits for the next page as usual.
+   * @param {HTMLElement} outer
+   */
+  const clickNext = (outer) => {
+    const own = ownerForm(outer);
+    const isChecked = () => Boolean(own?.isConnected && !own.noValidate && !(/** @type {any} */ (outer).formNoValidate) && own.matches(':invalid'));
+    if (!sendsForm(outer) || !isChecked()) return click(outer);
+
+    const now = refusal;
+    let isStill = true;
+    /** @type {Event | undefined} */
+    let clicked;
+    /** @type {Event[]} */
+    const refused = [];
+    const noteMore = () => void (isStill = false);
+    const whileClicking = new AbortController();
+    const after = new AbortController();
+    addEventListener('click', (event) => {
+      if (event.target === outer) clicked ??= event;
+    }, { capture: true, signal: whileClicking.signal });
+    addEventListener('invalid', (/** @type {any} */ event) => {
+      if (event.target.form !== own) return;
+      // Chrome checks the form once the click has been to every listener. Any earlier, the page is asking.
+      if (event.isTrusted && clicked?.eventPhase === Event.NONE) refused.push(event);
+      else noteMore();
+    }, { capture: true, signal: whileClicking.signal });
+    addEventListener('submit', noteMore, { capture: true, signal: after.signal });
+    /** @type {any} */ (globalThis).navigation?.addEventListener('navigate', noteMore, { signal: after.signal });
+    const changes = new MutationObserver(noteMore);
+    changes.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+    // Pictures and beacons are how sites count clicks. No page waits for them.
+    const isReply = (/** @type {any} */ entry) => !['img', 'beacon'].includes(entry.initiatorType);
+    const replies = new PerformanceObserver((list) => {
+      if (list.getEntries().some(isReply)) noteMore();
+    });
+    replies.observe({ type: 'resource' });
+    const stop = () => {
+      after.abort();
+      changes.disconnect();
+      replies.disconnect();
+    };
+
+    click(outer);
+    whileClicking.abort();
+    // A page that cancels the bubble shows an error of its own instead. A question nobody can see isn't one to answer.
+    if (!refused.some(({ target }) => visible(/** @type {Element} */ (target))) || refused.some((event) => event.defaultPrevented)) return stop();
+    void sleep(STILL_MS).catch(noteMore).then(() => {
+      if (changes.takeRecords().length || replies.takeRecords().some(isReply)) noteMore();
+      now.isCertain = isStill && isChecked();
+      stop();
+    });
+  };
+
   /** The button Form last pressed, which can show that the page is still sending. @type {HTMLElement | undefined} */
   let pressed;
   const isSending = () =>
     Boolean(pressed?.isConnected && (pressed.matches(':disabled, [aria-disabled=true], [aria-busy=true]') || /\b(sending|submitting|processing|loading|saving|please wait)\b/i.test(pressed.innerText)));
 
+  // Next can remove the questions before a late draft replaces their answers.
+  // Only trust an explicit saving message in the button's own form.
+  const savingDraft = (/** @type {HTMLElement} */ button) => {
+    const owner = button.closest('form, [role=form]');
+    return owner && [...owner.querySelectorAll('[role=status], [aria-live=polite], [aria-live=assertive]')].some((node) =>
+      node instanceof HTMLElement && visible(node) && /^saving( (your )?(draft|application|progress|changes|answers))?[.…]*$/i.test(clean(node.innerText)));
+  };
+
   /**
    * Presses a button, as long as it's still what the command read.
-   * @param {string} id @param {{label: string, kind: string, maySend: boolean, accepted?: string}} expected
+   * @param {string} id @param {{label: string, kind: string, maySend: boolean, accepted?: string, filled?: string[]}} expected
    * `accepted` is the notice beside the button, once the Applicant has agreed to it
    */
-  form.press = async (id, { label, kind, maySend, accepted }) => {
+  form.press = async (id, { label, kind, maySend, accepted, filled }) => {
     const element = /** @type {HTMLElement | undefined} */ (elementOf(id));
     if (!element || !visible(element) || isCovered(element)) return 'changed';
     const now = describe(element);
@@ -665,11 +744,20 @@
     if (now.implicitConsent && !(now.onSubmit && kind === 'start') && now.description !== accepted) return 'changed';
     if (now.label !== label || !isSame) return 'changed';
     if (now.disabled) return 'disabled';
-    pressed = element;
     if (now.verifies) await form.settleCodes();
+    // The worker may have waited for storage since it last looked. Don't yield between this check and the first pointer event.
+    if (filled?.length) {
+      if (savingDraft(element)) return 'saving';
+      const noted = new Set(filled);
+      const emptied = form.questions().filter((/** @type {any} */ item) => noted.has(item.id) && isBlankAnswer(item));
+      if (emptied.length) return emptied.map((/** @type {any} */ item) => item.label);
+    }
+    pressed = element;
+    refusal = { isCertain: false };
     if (maySend) {
       held.until = 0;
-      click(element);
+      if (kind === 'next') clickNext(element);
+      else click(element);
       form.stir();
     } else await withoutSubmitting(() => click(element), true);
     return 'pressed';

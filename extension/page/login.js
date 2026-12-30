@@ -78,8 +78,8 @@
 
   // Codes
 
-  /** @returns {HTMLInputElement[][]} each code's boxes: one, or one for each character */
-  const codeBoxes = () => {
+  /** Each code's boxes: one, or one for each character. @type {() => HTMLInputElement[][]} */
+  const codeBoxes = form.onceWhileLooking(() => {
     const boxes = inputs(document, ['text', 'tel', 'number', 'password']);
     const singles = boxes.filter((box) => box.maxLength === 1 || /\b(digit|character)\b/i.test(labelOf(box)));
     for (let node = singles[0]?.parentElement; node && singles.length >= 4; node = node.parentElement) {
@@ -105,7 +105,7 @@
     if (!codes.length) codes.push(...labelledCodes());
     // No page asks for this many codes at once. Paradox gives each character a box, and nothing says so.
     return codes.length >= 4 && codes.length <= 10 ? [codes] : codes.map((box) => [box]);
-  };
+  });
 
   /**
    * Boxes for a code that only the reading of the page's questions finds: ADP can keep one inside an
@@ -169,8 +169,8 @@
 
   /** @typedef {{scope: Element, kind: 'create' | 'existing' | 'reset', emails: HTMLInputElement[], passwords: HTMLInputElement[]}} LoginForm */
 
-  /** @returns {LoginForm[]} */
-  const logins = () => {
+  /** @type {() => LoginForm[]} */
+  const logins = form.onceWhileLooking(() => {
     const codes = codeBoxes().flat();
     /** @type {Map<Element, HTMLInputElement[]>} */
     const scopes = new Map();
@@ -239,7 +239,7 @@
       }
     }
     return found;
-  };
+  });
 
   /** The box that asks where to send a password reset, on a page or in a dialog that asks for nothing else. */
   const resetBox = () => inputs(document, ['text', 'email', '']).find((box) => {
@@ -577,7 +577,7 @@
   form.emptyCodes = () => codeBoxes().filter((boxes) => boxes.some((box) => !box.value)).map(codeId);
 
   const { questions } = form;
-  form.questions = () => {
+  form.questions = () => form.looking(() => {
     noticeSecrets();
     const split = codeBoxes().filter((boxes) => boxes.length > 1).flat();
     const gated = logins().filter(gatedAccount);
@@ -589,7 +589,7 @@
           && gated.some(({ scope }) => scope.contains(elementOf(field.id)))) return { ...field, required: true, accountConsent: true };
       return field;
     });
-  };
+  });
 
   const fill = form.fill;
   form.fill = (/** @type {string} */ id, /** @type {any} */ value) => {

@@ -50,6 +50,8 @@ export async function startForm({ chromeArgs = [], autoSubmit, env: extra = {} }
       channel: 'chromium',
       headless: !process.env.HEADED,
       env,
+      // People's Chrome keeps the pages they leave for the Back button, and a script waiting in one never answers.
+      ignoreDefaultArgs: ['--disable-back-forward-cache'],
       args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`, ...chromeArgs],
     });
   const openBot = async () => {

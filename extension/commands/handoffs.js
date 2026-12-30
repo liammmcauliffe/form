@@ -8,6 +8,7 @@ import { loginSite } from '../shared/login-site.js';
 import { fromFormPage } from '../shared/form-pages.js';
 import { askHost } from '../shared/host.js';
 import { callPage, inTab } from '../shared/page.js';
+import { updateRecord } from '../shared/submission.js';
 import { openTab, requireTab } from '../shared/tabs.js';
 import { loginProgress, waitingLogin } from './logins.js';
 import { isWatched } from './view.js';
@@ -138,7 +139,12 @@ export async function readChecks(tab) {
 }
 
 /** Keeps a waiting tab in memory. Chrome otherwise unloads idle tabs, which empties the form. @param {number} tab */
-export const keepLoaded = (tab) => chrome.tabs.update(tab, { autoDiscardable: false });
+export async function keepLoaded(tab) {
+  // The Applicant may finish a Handoff in Chrome or via the Private Link. Even
+  // if the tab becomes discardable again, never restart it automatically.
+  await updateRecord(tab, { firstAccess: undefined });
+  await chrome.tabs.update(tab, { autoDiscardable: false });
+}
 
 /**
  * Takes a tab's Handoff off the list, once its Application is submitted. It never
@@ -176,7 +182,7 @@ export async function followHandoff(url, tab) {
 /** @param {Handoff} handoff @param {number} tab */
 async function move(handoff, tab) {
   await askHost('handoffs.move', { id: handoff.id, tab, session: await currentSession() });
-  await keepLoaded(tab);
+  await inTab(tab, () => keepLoaded(tab));
 }
 
 /** Brings a Handoff's tab to the front, opening the application again if the tab is gone. @param {string} id */
@@ -239,7 +245,7 @@ export const handoffCommands = {
     const { url } = await requireTab(tab);
     const checks = reason === 'captcha' ? await readChecks(tab).catch(() => []) : [];
     const login = reason === 'sign_in' ? await waitingLogin(tab).catch(() => null) : null;
-    await keepLoaded(tab);
+    await inTab(tab, () => keepLoaded(tab));
     const handoff = await askHost('handoffs.save', {
       tab, session: await currentSession(), url, reason, note, question, employer, job, choices, sendWhenSolved,
       check: login ?? checks.find((check) => !check.solved)?.name,

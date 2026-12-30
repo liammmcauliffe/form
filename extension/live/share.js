@@ -2,12 +2,10 @@
  * Keeps the connection to the Applicant's other devices, in a page nobody sees: Chrome gives the
  * service worker no way to connect to them itself. It only passes messages on.
  */
+import { PictureSender } from './picture-sender.js';
 import { hostRoom } from './room.js';
 
-/** A relay carries small messages, so it gets a picture only this often. */
-const PICTURE_MS = 1500;
-
-/** @type {Map<string, import('./room.js').Connection & {picture?: any, timer?: any, sentAt?: number}>} */
+/** @type {Map<string, {connection: import('./room.js').Connection, pictures: PictureSender}>} */
 const devices = new Map();
 /** @type {Awaited<ReturnType<typeof hostRoom>> | undefined} */
 let room;
@@ -19,14 +17,10 @@ let port;
 function send(id, message) {
   const device = devices.get(id);
   if (!device) return;
-  if (message.type !== 'picture' || device.isDirect()) return device.send(message);
-  // Only the newest one matters.
-  device.picture = message;
-  device.timer ??= setTimeout(() => {
-    device.timer = undefined;
-    device.sentAt = Date.now();
-    device.send(device.picture, true);
-  }, Math.max(0, PICTURE_MS - (Date.now() - (device.sentAt ?? 0))));
+  if (message.type === 'picture') return device.pictures.show(message);
+  // It isn't shown any more, so an old picture of it is no use.
+  if (message.type === 'view' && message.state === 'failed') device.pictures.close();
+  device.connection.send(message);
 }
 
 /** One after another, so a link that was replaced can never be left open. */
@@ -42,12 +36,19 @@ async function change(details) {
   room = await hostRoom({
     ...details,
     onJoin(id, connection) {
-      devices.set(id, connection);
+      const known = devices.get(id);
+      // A device that missed something joins again, and may be in the middle of a check.
+      if (known) known.connection = known.pictures.connection = connection;
+      else devices.set(id, { connection, pictures: new PictureSender(connection) });
       port.postMessage({ type: 'join', id });
     },
-    onMessage: (id, message) => port.postMessage({ type: 'message', id, message }),
+    onMessage(id, message) {
+      const device = devices.get(id);
+      const heard = device ? device.pictures.hear(message) : message;
+      if (heard) port.postMessage({ type: 'message', id, message: heard });
+    },
     onLeave(id) {
-      clearTimeout(devices.get(id)?.timer);
+      devices.get(id)?.pictures.close();
       if (devices.delete(id)) port.postMessage({ type: 'leave', id });
     },
   });

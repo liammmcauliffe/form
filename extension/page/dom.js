@@ -18,6 +18,15 @@
    */
   const inChat = (/** @type {Element} */ element) => Boolean(element.closest('ai-assistant-container, ai-assistant-widget, ph-chatbot, ph-chatbot-widget, [data-ph-id="ph-chatbot"], #chatbot-widget, .chatbot-widget, [aria-label="Chatbot" i], [placeholder="Enter text to search for help guides" i]'));
 
+  /** What each form on the page says, by form. Laying that text out again for every question in it is slow. @type {() => Map<HTMLElement, string>} */
+  const copies = form.onceWhileLooking(() => new Map());
+  const copyOf = (/** @type {HTMLElement} */ area) => {
+    const known = copies();
+    const copy = known.get(area) ?? clean(area.innerText);
+    known.set(area, copy);
+    return copy;
+  };
+
   /**
    * Whether an element belongs to a career site's job search or its job alerts, which sit beside a
    * job and aren't part of applying. A search inside another form may well be a question.
@@ -29,7 +38,7 @@
         element.closest('[id*=cookie i], [class*=cookie i], [id*=onetrust i], [id*=language-switch i], [class*=language-switch i], [class*=share-job i]')) return true;
     const area = /** @type {HTMLElement | null} */ (element.closest('form,[role=form],[class*=job-alert i],[id*=jobAlert i],[class*=newsletter i]'));
     if (area && !area.querySelector('input[type=file],input[type=password],[autocomplete=given-name][required] ~ [autocomplete=family-name][required]')) {
-      const copy = clean(area.innerText);
+      const copy = copyOf(area);
       if (area.matches('form[action*="auto_join" i], [class*=job-alert i], [id*=jobAlert i], [class*=newsletter i]') ||
           /^(?:sign up for job alerts?|join our mailing list|subscribe to (?:our |the )?newsletter|create (?:a )?job alert)\b|\bsend me jobs!?\s*$/i.test(copy) ||
           /\b(?:talk to us about|contact us)\b/i.test(copy) && /\b(?:what can we help you with|comments ?\/ ?questions|send message)\b/i.test(copy) ||
@@ -57,25 +66,45 @@
     return !element.closest('form') && Boolean(element.closest('[role=search]'));
   };
 
+  // Fade-ins stay at zero in a background tab, so an animated element still counts.
+  const seesThrough = (/** @type {Element} */ element, /** @type {CSSStyleDeclaration} */ style) =>
+    (style.opacity === '0' && !element.getAnimations().length) ||
+    /^rect\((0|1)px, (0|1)px/.test(style.clip) || /^inset\((50|100)%/.test(style.clipPath);
+
+  /** What insideOf() has worked out, which holds only while nothing can change. @type {() => Map<Element, {left: number, top: number} | null>} */
+  const worked = form.onceWhileLooking(() => new Map());
+  /**
+   * How far everything in an element is scrolled away, or null if the element hides what's in it.
+   * Questions share most of what they're in, so it's worked out once for all of them.
+   * @param {Element | null} element @returns {{left: number, top: number} | null}
+   */
+  const insideOf = (element) => {
+    if (!element) return { left: 0, top: 0 };
+    const known = worked();
+    const earlier = known.get(element);
+    if (earlier !== undefined) return earlier;
+    const look = () => {
+      const style = getComputedStyle(element);
+      if (seesThrough(element, style)) return null;
+      const box = element.getBoundingClientRect();
+      if (style.overflow !== 'visible' && style.display !== 'contents' && (box.width < 2 || box.height < 2)) return null;
+      const outer = insideOf(element.parentElement);
+      if (!outer || element === document.documentElement || element === document.body) return outer;
+      return { left: outer.left + element.scrollLeft, top: outer.top + element.scrollTop };
+    };
+    const now = look();
+    known.set(element, now);
+    return now;
+  };
+
   /** Whether a person could see an element. Traps for bots are usually see-through, clipped or off the page. */
   const shown = (/** @type {Element} */ element) => {
     const box = element.getBoundingClientRect();
-    if (box.width < 2 || box.height < 2 || getComputedStyle(element).visibility !== 'visible') return false;
-    let [right, bottom] = [box.right + scrollX, box.bottom + scrollY];
-    for (let node = /** @type {Element | null} */ (element); node; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      // Fade-ins stay at zero in a background tab, so an animated element still counts.
-      if (style.opacity === '0' && !node.getAnimations().length) return false;
-      if (/^rect\((0|1)px, (0|1)px/.test(style.clip) || /^inset\((50|100)%/.test(style.clipPath)) return false;
-      if (node === element) continue;
-      const outer = node.getBoundingClientRect();
-      if (style.overflow !== 'visible' && style.display !== 'contents' && (outer.width < 2 || outer.height < 2)) return false;
-      if (node !== document.documentElement && node !== document.body) {
-        right += node.scrollLeft;
-        bottom += node.scrollTop;
-      }
-    }
-    return right > 0 && bottom > 0;
+    if (box.width < 2 || box.height < 2) return false;
+    const style = getComputedStyle(element);
+    if (style.visibility !== 'visible' || seesThrough(element, style)) return false;
+    const outer = insideOf(element.parentElement);
+    return outer !== null && box.right + scrollX + outer.left > 0 && box.bottom + scrollY + outer.top > 0;
   };
 
   const SILENT = 'script, style, noscript, template, svg, select, textarea, button, [role="button"], [role="listbox"], [role="alert"], [role="log"], [aria-live], [id$="live-region"], [id$="placeholder"]';

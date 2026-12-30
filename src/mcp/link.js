@@ -3,13 +3,48 @@ import { connect } from 'node:net';
 import { Peer, FormError } from '../../extension/shared/peer.js';
 import { socketPath } from '../shared/paths.js';
 import { encodeLine, lineDecoder } from '../shared/framing.js';
-import { chromeIsRunning } from '../shared/chrome.js';
+import { chromeState } from '../shared/chrome.js';
+import { chromeLeftLongAgo } from '../shared/chrome-left.js';
+
+const RETRY_MS = 200;
+/** How long Chrome has to be missing before Form says it's closed, in case it's just being opened. */
+const GONE_MS = 400;
+
+/** @param {number} ms */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The MCP server's connection to the host. Reconnects whenever it's needed. */
 export class Link {
   jobs = new JobProgress();
   /** @type {Promise<Peer> | null} */
   #peer = null;
+  /** The look for Chrome that's under way. @type {Promise<import('../shared/chrome.js').ChromeState> | undefined} */
+  #look;
+  /** The check that Chrome stays gone, shared by every call waiting for it. @type {Promise<boolean> | undefined} */
+  #gone;
+
+  /** Looks for Chrome. Looking can take a second on Windows, so only one look runs at a time. */
+  #lookForChrome() {
+    this.#look ??= chromeState().catch(() => /** @type {const} */ ('unknown')).finally(() => { this.#look = undefined; });
+    return this.#look;
+  }
+
+  /**
+   * Whether Chrome is closed, and not just restarting. False if that isn't certain. A restart can take
+   * longer than GONE_MS, above all on a Mac, so Chrome also has to have left a good while ago.
+   */
+  #chromeIsGone() {
+    const check = async () => {
+      if (!chromeLeftLongAgo()) return false;
+      if ((await this.#lookForChrome()) !== 'closed') return false;
+      await sleep(GONE_MS);
+      // A look that another call began earlier would prove less, so it doesn't count.
+      await this.#look;
+      return (await this.#lookForChrome()) === 'closed';
+    };
+    this.#gone ??= check().finally(() => { this.#gone = undefined; });
+    return this.#gone;
+  }
 
   /** @returns {Promise<Peer>} */
   #open() {
@@ -24,7 +59,12 @@ export class Link {
           throw new FormError('unknown_method', 'The MCP server takes no requests.');
         },
       );
-      socket.once('connect', () => resolve(peer));
+      socket.once('connect', () => {
+        // Once the agent's app has gone, an idle connection mustn't keep the server running. A request
+        // under way still does, through its own timer, so a tool with several steps finishes first.
+        socket.unref();
+        resolve(peer);
+      });
       socket.on('data', lineDecoder((message) => void peer.receive(message)));
       socket.on('error', reject);
       socket.on('close', () => {
@@ -42,6 +82,9 @@ export class Link {
   /** @param {number} waitMs @returns {Promise<Peer>} */
   async #connected(waitMs) {
     const deadline = Date.now() + waitMs;
+    let closed = false;
+    /** @type {Promise<void> | undefined} */
+    let foundClosed;
     for (;;) {
       this.#peer ??= this.#open();
       const attempt = this.#peer;
@@ -50,10 +93,17 @@ export class Link {
       } catch {
         if (this.#peer === attempt) this.#peer = null;
       }
-      if (Date.now() >= deadline) break;
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (closed || Date.now() >= deadline) break;
+      // Looking goes on beside the retries, so a slow look never holds up a connection.
+      foundClosed ??= new Promise((resolve) => {
+        void this.#chromeIsGone().then((gone) => {
+          closed = gone;
+          if (gone) resolve();
+        });
+      });
+      await Promise.race([sleep(RETRY_MS), foundClosed]);
     }
-    throw (await chromeIsRunning())
+    throw !closed && (await this.#lookForChrome()) === 'running'
       ? new FormError(
           'extension_not_connected',
           `Chrome is open, but the Form extension isn't connected. Ask the Applicant to check that Form is turned on at chrome://extensions, or run \`${process.platform === 'win32' ? '.\\form.cmd' : './form'} check\` in the Form folder.`,

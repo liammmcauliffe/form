@@ -103,11 +103,19 @@
     return memory;
   };
 
+  /** The frame of each answer field whose check has already needed a person, so looking at it never waits. @type {WeakMap<Element, Element>} */
+  const neededPerson = new WeakMap();
+
   /** What a person has to look at to pass each check. The whole page, for one that has nothing else on it. @type {Map<string, Element | null>} */
   const places = new Map();
 
-  /** @returns {{checks: {id: string, kind: 'captcha' | 'bot_check', name: string, solved: boolean}[], mayPass: boolean}} */
-  const look = () => {
+  /**
+   * Text CAPTCHAs come last, because finding them means going over every question on the page.
+   * With `untilUnsolved`, that's left out once another check is known to need a person.
+   * @param {boolean} [untilUnsolved]
+   * @returns {{checks: {id: string, kind: 'captcha' | 'bot_check', name: string, solved: boolean}[], mayPass: boolean}}
+   */
+  const look = (untilUnsolved = false) => {
     const page = botCheckPage();
     if (page) {
       places.set('check-page', null);
@@ -138,6 +146,7 @@
           }
         }
         memory.neededPerson = true;
+        if (field) neededPerson.set(field, frame);
         places.set(memory.id, challenges[0] ?? frame);
         return [{ id: memory.id, kind: /** @type {const} */ ('captcha'), name, solved }];
       });
@@ -153,6 +162,7 @@
       /^\s*(?:please )?confirm (?:that )?you are not a robot\s*(?:\(required\)|[*])\s*[.!]?\s*$/i.test(line))) {
       checks.push({ id: 'check-robot', kind: 'captcha', name: 'Confirm you are not a robot', solved: false });
     }
+    if (untilUnsolved && checks.some(({ solved }) => !solved)) return { checks, mayPass };
     for (const box of form.captchaBoxes()) {
       places.set(remember(box).id, box);
       checks.push({ id: remember(box).id, kind: 'captcha', name: 'Text CAPTCHA', solved: Boolean(box.value) });
@@ -160,24 +170,38 @@
     return { checks, mayPass };
   };
 
-  /** The checks on show, once any that pass by themselves have had time to. */
-  form.checks = async () => {
+  /** The checks on show, once any that pass by themselves have had time to. @param {boolean} [untilUnsolved] */
+  const checksOnShow = async (untilUnsolved) => {
     for (;;) {
-      const { checks, mayPass } = look();
+      const { checks, mayPass } = look(untilUnsolved);
       if (!mayPass) return checks;
       await form.sleep(200);
     }
   };
+  form.checks = () => checksOnShow();
+
+  /** Whether looking could wait for a check to pass by itself. It says yes if it isn't sure. */
+  const couldWait = () => performance.now() < PASSES_ITSELF_MS ||
+    PROVIDERS.some(({ passesItself, response }) => passesItself && response &&
+      /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(response)]).some((field) => !field.value && !neededPerson.get(field)?.isConnected));
 
   /**
    * Whether a check seen earlier has been dealt with. A challenge someone closed
    * without solving is gone from view, but leaves its answer empty.
+   *
+   * Form asks this every second while the Applicant is solving the check, so it reads the
+   * answer first. With none, the check can't have passed, whatever else is on the page. Only
+   * when there is one, or nowhere for one, does it have to look at the rest of the page.
    */
   form.checkPassed = async (/** @type {string} */ name) => {
-    if ((await form.checks()).some((/** @type {{solved: boolean}} */ check) => !check.solved)) return false;
     const selector = PROVIDERS.find((provider) => provider.name === name)?.response;
-    const answers = selector ? /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(selector)]) : [];
-    return !answers.length || answers.some((field) => field.value);
+    const isUnanswered = () => {
+      const answers = selector ? /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(selector)]) : [];
+      return answers.length > 0 && !answers.some((field) => field.value);
+    };
+    if (isUnanswered() && !couldWait()) return false;
+    if ((await checksOnShow(true)).some(({ solved }) => !solved)) return false;
+    return !isUnanswered();
   };
 
   /** A Text CAPTCHA's box together with its picture, but never another question. @param {Element} box */
@@ -232,11 +256,11 @@
    */
   form.checkPlace = async () => {
     tellFrames();
-    const check = look().checks.find(({ solved }) => !solved);
+    const check = look(true).checks.find(({ solved }) => !solved);
     if (!check || !places.has(check.id)) return null;
     const page = { top: window === window.top, viewWidth: innerWidth, viewHeight: innerHeight, pageX: scrollX, pageY: scrollY };
     const element = places.get(check.id);
-    if (!element) return { name: check.name, text: false, x: 0, y: 0, width: innerWidth, height: innerHeight, ...page };
+    if (!element) return { check: check.id, name: check.name, text: false, x: 0, y: 0, width: innerWidth, height: innerHeight, ...page };
     const text = check.name === 'Text CAPTCHA';
     const shownPart = text ? withPicture(element) : element;
     const inView = () => {
@@ -247,7 +271,7 @@
     const place = await myPlace();
     if (!place) return null;
     const { x, y, width, height } = shownPart.getBoundingClientRect();
-    return { name: check.name, text, x: place.x + x, y: place.y + y, width, height, ...page, pageX: scrollX, pageY: scrollY };
+    return { check: remember(element).id, name: check.name, text, x: place.x + x, y: place.y + y, width, height, ...page, pageX: scrollX, pageY: scrollY };
   };
 
   /** Puts the keyboard in a Text CAPTCHA's box, for what the Applicant typed on another device. */
@@ -260,5 +284,5 @@
   };
 
   const { read } = form;
-  form.read = async () => ({ ...(await read()), checks: await form.checks() });
+  form.read = async (/** @type {boolean} */ isQuick) => ({ ...(await read(isQuick)), checks: await form.checks() });
 })();

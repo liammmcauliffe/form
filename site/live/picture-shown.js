@@ -1,0 +1,1 @@
+../../extension/live/picture-shown.js
