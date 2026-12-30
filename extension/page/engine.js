@@ -100,15 +100,29 @@
     return id;
   };
 
+  /** When the page last changed, or Form last did something to it. */
+  let stirred = Date.now();
+  const stir = () => void (stirred = Date.now());
+  const watcher = new MutationObserver(stir);
+  watcher.observe(document, { childList: true, subtree: true, attributes: true });
+
   /** What has been found on the page since it was last able to change. @type {Map<() => any, any> | null} */
   let found = null;
+  /** Whether the page has changed since this was last asked. */
+  const hasChanged = () => {
+    if (!watcher.takeRecords().length) return false;
+    stir();
+    return true;
+  };
   /**
    * Runs `work`, which only looks at the page and never waits. Nothing can change meanwhile, so
    * going over the page once is enough. On a long form that's most of what filling it costs.
+   * If Form does change something, what was found is dropped, and from then on it looks every time.
    * @template T @param {() => T} work @returns {T}
    */
   const looking = (work) => {
     if (found) return work();
+    hasChanged();
     found = new Map();
     try {
       return work();
@@ -118,10 +132,45 @@
   };
   /** Makes `find` run once inside looking(), and every time outside it. @template T @param {() => T} find @returns {() => T} */
   const onceWhileLooking = (find) => () => {
-    if (!found) return find();
-    if (!found.has(find)) found.set(find, find());
-    return found.get(find);
+    if (found && hasChanged()) found = null;
+    const kept = found;
+    if (!kept) return find();
+    if (kept.has(find)) return kept.get(find);
+    const result = find();
+    kept.set(find, result);
+    return result;
   };
+
+  /**
+   * Everything Form does to a page goes through one of these, however it's called, and the page can
+   * answer it at once. Form's scripts have their own copies of them, so the page's are left alone.
+   * @type {[any, string[]][]}
+   */
+  const ACTIONS = [
+    [EventTarget.prototype, ['dispatchEvent']],
+    [HTMLElement.prototype, ['click', 'focus', 'blur']],
+    [Element.prototype, ['scrollTop', 'scrollLeft', 'scrollTo', 'scrollBy', 'scrollIntoView']],
+    [HTMLInputElement.prototype, ['value', 'checked', 'files', 'select']],
+    [HTMLTextAreaElement.prototype, ['value', 'select']],
+    [HTMLSelectElement.prototype, ['value', 'selectedIndex']],
+    [HTMLOptionElement.prototype, ['selected']],
+    [HTMLFormElement.prototype, ['submit', 'requestSubmit', 'reset']],
+    [CharacterData.prototype, ['data']],
+    [Document.prototype, ['execCommand']],
+    [window, ['scrollTo', 'scrollBy']],
+  ];
+  for (const [owner, names] of ACTIONS) {
+    for (const name of names) {
+      const own = Object.getOwnPropertyDescriptor(owner, name);
+      const part = own?.set ? 'set' : 'value';
+      const act = own?.[part];
+      if (!own || typeof act !== 'function') continue;
+      Object.defineProperty(owner, name, { ...own, [part]: function (/** @type {any[]} */ ...args) {
+        found = null;
+        return act.apply(this, args);
+      } });
+    }
+  }
 
   /** @type {(() => unknown)[]} */
   const finders = [];
@@ -150,7 +199,15 @@
   const read = async () => {
     /** @type {Record<string, object[]>} */
     const result = {};
-    for (const [name, list] of Object.entries(sections)) result[name] = await list();
+    const { fields, ...others } = sections;
+    // Reading the fields opens dropdowns and waits. The others only look.
+    result.fields = await fields();
+    /** @type {Record<string, object[] | Promise<object[]>>} */
+    const seen = {};
+    looking(() => {
+      for (const [name, list] of Object.entries(others)) seen[name] = list();
+    });
+    for (const name in seen) result[name] = await seen[name];
     return result;
   };
 
@@ -183,11 +240,6 @@
       return null;
     }
   }));
-
-  /** When the page last changed, or Form last did something to it. */
-  let stirred = Date.now();
-  const stir = () => void (stirred = Date.now());
-  new MutationObserver(stir).observe(document, { childList: true, subtree: true, attributes: true });
 
   /**
    * Waits until the page stops changing. It counts from now, because what Form has just done may
