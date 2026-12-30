@@ -17,7 +17,8 @@ import { SKILLS } from '../src/install/places.js';
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const bundledCodex = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex';
-const formManifest = 'Library/Application Support/Google/Chrome/NativeMessagingHosts/com.form.host.json';
+const linux = process.platform === 'linux';
+const formManifest = linux ? '.config/google-chrome/NativeMessagingHosts/com.form.host.json' : 'Library/Application Support/Google/Chrome/NativeMessagingHosts/com.form.host.json';
 
 /** Everything setup could change in the real home folder. Settings are compared, never shown. */
 function realHome() {
@@ -44,6 +45,13 @@ beforeEach(() => {
   home = join(dir, 'home');
   apps = join(dir, 'apps');
   mkdirSync(home);
+  // Keep the Linux installer away from the desktop browser and the real password store.
+  if (linux) {
+    mkdirSync(apps);
+    writeFileSync(join(apps, 'google-chrome'), '#!/bin/sh\necho "$@" > "$HOME/../chrome.said"\n', { mode: 0o755 });
+    writeFileSync(join(apps, 'secret-tool'), '#!/bin/sh\n[ "$1" = clear ]\n', { mode: 0o755 });
+    return;
+  }
   for (const name of ['Google Chrome.app', 'ChatGPT.app']) mkdirSync(join(apps, name), { recursive: true });
 });
 afterEach(() => rmSync(join(home, '..'), { recursive: true, force: true }));
@@ -63,7 +71,7 @@ function write(path, text) {
 function form(args, { from = root, env = {} } = {}) {
   const result = spawnSync(process.execPath, [join(from, 'bin/form.js'), ...args], {
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: home, FORM_APPS_FOLDER: apps, FORM_HOME: '/nowhere', FORM_KEYCHAIN_SERVICE: 'Form test install', ...env },
+    env: { PATH: `${apps}:${process.env.PATH}`, HOME: home, FORM_APPS_FOLDER: apps, FORM_HOME: '/nowhere', FORM_KEYCHAIN_SERVICE: 'Form test install', ...env },
   });
   return { status: result.status, text: result.stdout + result.stderr };
 }
@@ -129,7 +137,7 @@ test('setup connects Chrome and ChatGPT and explains the last steps', () => {
   assert.equal(read('.agents/skills/mine/SKILL.md'), 'my skill');
 
   assert.ok(text.includes(`"${join(root, 'form')}" extension`));
-  assert.match(text, /Quit ChatGPT and open it again/);
+  assert.match(text, linux ? /Restart Codex/ : /Quit ChatGPT and open it again/);
   assert.match(text, /memory page/);
 });
 
@@ -192,7 +200,7 @@ test('deleting Memory in a terminal takes typing the word', () => {
       expect "to continue: "
       send "${word}\\r"
       expect eof`;
-    return spawnSync('/usr/bin/expect', ['-c', script], { encoding: 'utf8', env: { HOME: home, PATH: '/usr/bin:/bin' } }).stdout;
+    return spawnSync('/usr/bin/expect', ['-c', script], { encoding: 'utf8', env: { HOME: home, PATH: `${apps}:/usr/bin:/bin` } }).stdout;
   };
   assert.match(typing('no'), /permanently deletes your résumé[^]*Nothing was changed/);
   assert.deepEqual(snapshot(), before);
@@ -202,7 +210,7 @@ test('deleting Memory in a terminal takes typing the word', () => {
 
 test('a different tool, skill or Chrome connection called "form" is never replaced', () => {
   const theirs = [
-    ['.codex/config.toml', '[mcp_servers.form]\ncommand = "theirs"\n', /ChatGPT already has a different tool called "form"/],
+    ['.codex/config.toml', '[mcp_servers.form]\ncommand = "theirs"\n', linux ? /Codex already has a different tool called "form"/ : /ChatGPT already has a different tool called "form"/],
     ['.agents/skills/form/SKILL.md', 'theirs', /different skill called "form"/],
     ['.agents/skills/form-setup/SKILL.md', 'theirs', /different skill called "form-setup"/],
     [formManifest, '{"name":"com.form.host","path":"/theirs"}', /Another program/],
@@ -252,7 +260,7 @@ test('a settings file that is a link stays a link', () => {
 test('check names each problem and how to fix it', () => {
   const fresh = form(['check']);
   assert.equal(fresh.status, 1);
-  assert.match(fresh.text, /✗ Form hasn't been set up on this Mac yet\.\n {2}In Terminal, run: ".+\/form" setup/);
+  assert.match(fresh.text, linux ? /✗ Form hasn't been set up on this computer yet\.\n {2}In a terminal, run: ".+\/form" setup/ : /✗ Form hasn't been set up on this Mac yet\.\n {2}In Terminal, run: ".+\/form" setup/);
 
   form(['setup']);
   const ready = form(['check']);
@@ -266,18 +274,21 @@ test('check names each problem and how to fix it', () => {
     ['manifest', () => write(formManifest, '{}'), () => write(formManifest, good.manifest), /Chrome doesn't know where to find Form/],
     ['wrapper', () => writeFileSync(at('.form/host.sh'), '#!/bin/sh\nexec /gone/node\n'),
       () => writeFileSync(at('.form/host.sh'), good.wrapper), /Form's connector doesn't start/],
-    ['settings', () => write('.codex/config.toml', ''), () => write('.codex/config.toml', good.settings), /ChatGPT doesn't know about Form/],
+    ['settings', () => write('.codex/config.toml', ''), () => write('.codex/config.toml', good.settings), linux ? /Codex doesn't know about Form/ : /ChatGPT doesn't know about Form/],
     ['turned off', () => write('.codex/config.toml', `${good.settings}enabled = false\n`),
-      () => write('.codex/config.toml', good.settings), /Form is turned off in ChatGPT's settings\.\n {2}Turn on "form"/],
+      () => write('.codex/config.toml', good.settings), linux ? /Form is turned off in Codex's settings\.\n {2}Turn on "form"/ : /Form is turned off in ChatGPT's settings\.\n {2}Turn on "form"/],
     ['server', () => write('.codex/config.toml', good.settings.replace(/command = .*/, 'command = "/gone/node"')),
       () => write('.codex/config.toml', good.settings), /Form doesn't start/],
     ['skill', () => rmSync(at('.agents/skills/form')),
       () => symlinkSync(join(root, 'skill'), at('.agents/skills/form')), /Your agent doesn't have the Form Skills/],
+  ];
+  // On Linux the installer also searches system paths for Chrome, and Codex needs no app bundle.
+  if (!linux) problems.push(
     ['Chrome', () => renameSync(join(apps, 'Google Chrome.app'), join(apps, 'x')),
       () => renameSync(join(apps, 'x'), join(apps, 'Google Chrome.app')), /Google Chrome isn't in your Applications folder\.\n {2}Download/],
     ['ChatGPT', () => renameSync(join(apps, 'ChatGPT.app'), join(apps, 'x')),
       () => renameSync(join(apps, 'x'), join(apps, 'ChatGPT.app')), /The ChatGPT app isn't in your Applications folder/],
-  ];
+  );
   for (const [name, breakIt, repair, message] of problems) {
     breakIt();
     const { status, text } = form(['check']);
@@ -402,7 +413,7 @@ test('Chrome, ChatGPT and the check all work together from what setup installed'
     assert.equal(JSON.parse(status.content[0].text).connected, true);
 
     const { status: code, text } = form(['check']);
-    assert.equal(text.match(/✓/g)?.length, 9, text);
+    assert.equal(text.match(/✓/g)?.length, linux ? 8 : 9, text);
     assert.match(text, /Everything is working\./);
     assert.equal(code, 0);
   } finally {
@@ -501,24 +512,37 @@ test('an agent setup cannot edit gets the details to add by hand', () => {
   }
 });
 
-/** Stand-ins for Mac commands, so tests never open Chrome or change the clipboard. */
+/** Stand-ins for desktop commands, so tests never open Chrome or change the clipboard. */
 function fakeCommands() {
   const folder = join(home, '..', 'fake');
   mkdirSync(folder);
-  for (const name of ['open', 'pbcopy']) {
-    writeFileSync(join(folder, name), `#!/bin/sh\n{ echo "$@"; [ ${name} = pbcopy ] && cat; } > "${folder}/${name}.said"\nexit 0\n`, { mode: 0o755 });
+  for (const name of linux ? ['xclip'] : ['open', 'pbcopy']) {
+    writeFileSync(join(folder, name), `#!/bin/sh\n${name === 'open' ? 'echo "$@"' : 'cat'} > "${folder}/${name}.said"\nexit 0\n`, { mode: 0o755 });
   }
   return { PATH: `${folder}:${process.env.PATH}`, said: (/** @type {string} */ name) => readFileSync(join(folder, `${name}.said`), 'utf8').trim() };
 }
 
-test("the extension command opens Chrome's page and copies the folder", () => {
+/** Linux starts Chrome in the background. Wait for the stand-in to record its argument. @param {string} url */
+async function checkChromeLaunch(url) {
+  const file = join(home, '..', 'chrome.said');
+  const until = Date.now() + 3000;
+  while ((!existsSync(file) || !statSync(file).size) && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(readFileSync(file, 'utf8').trim(), url);
+}
+
+test("the extension command opens Chrome's page and copies the folder", async () => {
   const fake = fakeCommands();
   form(['setup']);
   const { status, text } = form(['extension'], { env: { PATH: fake.PATH } });
   assert.equal(status, 0, text);
-  assert.equal(fake.said('open'), `-a ${join(apps, 'Google Chrome.app')} chrome://extensions`);
-  assert.equal(fake.said('pbcopy'), join(root, 'extension'));
-  assert.match(text, /Developer mode[^]*Load unpacked[^]*Command-Shift-G/);
+  if (linux) await checkChromeLaunch('chrome://extensions');
+  else assert.equal(fake.said('open'), `-a ${join(apps, 'Google Chrome.app')} chrome://extensions`);
+  assert.equal(fake.said(linux ? 'xclip' : 'pbcopy'), join(root, 'extension'));
+  assert.match(text, linux ? /Developer mode[^]*Load unpacked[^]*Ctrl\+L/ : /Developer mode[^]*Load unpacked[^]*Command-Shift-G/);
+  // Only macOS limits its search to the supplied applications folder.
+  if (linux) return;
 
   rmSync(join(apps, 'Google Chrome.app'), { recursive: true });
   const missing = form(['extension'], { env: { PATH: fake.PATH } });
@@ -526,7 +550,7 @@ test("the extension command opens Chrome's page and copies the folder", () => {
   assert.match(missing.text, /https:\/\/www\.google\.com\/chrome/);
 });
 
-test('once Form is in the Chrome Web Store, the extension command opens its page there', () => {
+test('once Form is in the Chrome Web Store, the extension command opens its page there', async () => {
   const fake = fakeCommands();
   const id = 'abcdefghijklmnopabcdefghijklmnop';
   form(['setup'], { env: { FORM_STORE_ID: id } });
@@ -535,7 +559,8 @@ test('once Form is in the Chrome Web Store, the extension command opens its page
   ]);
   const { status, text } = form(['extension'], { env: { PATH: fake.PATH, FORM_STORE_ID: id } });
   assert.equal(status, 0, text);
-  assert.equal(fake.said('open'), `-a ${join(apps, 'Google Chrome.app')} https://chromewebstore.google.com/detail/${id}`);
+  if (linux) await checkChromeLaunch(`https://chromewebstore.google.com/detail/${id}`);
+  else assert.equal(fake.said('open'), `-a ${join(apps, 'Google Chrome.app')} https://chromewebstore.google.com/detail/${id}`);
   assert.match(text, /Add to Chrome[^]*Add extension/);
   assert.doesNotMatch(text, /Developer mode/);
   assert.match(form(['extension', '--unpacked'], { env: { PATH: fake.PATH, FORM_STORE_ID: id } }).text, /Load unpacked/);
@@ -548,7 +573,7 @@ test('an update says what to do next without starting setup over', () => {
   write('.form/facts/city.json', '{}');
   const { status, text } = form(['setup']);
   assert.equal(status, 0, text);
-  assert.match(text, /Form is up to date[^]*reload button[^]*Quit ChatGPT and open it again[^]*form"? check/);
+  assert.match(text, linux ? /Form is up to date[^]*reload button[^]*Restart Codex[^]*form"? check/ : /Form is up to date[^]*reload button[^]*Quit ChatGPT and open it again[^]*form"? check/);
   assert.doesNotMatch(text, /Two steps left|Set up Form|setup-skill/);
 });
 
