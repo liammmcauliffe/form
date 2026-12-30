@@ -18,7 +18,18 @@ export async function showRemote(root, link, onState) {
   /** What's being looked at. @type {{id: string, shown: ShownPicture, picture: (message: any) => Promise<void>, say: (text: string) => void} | undefined} */
   let looking;
   const tell = () => onState({ connected, count, name });
-  const watch = () => looking && room.send({ type: 'watch', id: looking.id, parts: looking.shown.ask() });
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let retry;
+  const watch = () => {
+    if (!looking) return;
+    clearTimeout(retry);
+    const request = { type: 'watch', id: looking.id, parts: looking.shown.ask() };
+    room.send(request);
+    // If the request itself was lost there's no sender yet to notice the missing picture.
+    retry = setTimeout(() => {
+      if (connected && !document.hidden && looking?.shown.view === request.parts) room.send({ ...request, retry: true });
+    }, NO_ANSWER_MS);
+  };
 
   const deck = new Deck(root, {
     where: () => name,
@@ -103,8 +114,15 @@ export async function showRemote(root, link, onState) {
         answers.delete(message.id);
         if (message.problem) waiting?.reject(new Error(message.problem));
         else waiting?.resolve();
-      } else if (message.type === 'picture' && message.id === looking?.id) void looking?.picture(message).catch(() => {}); // One that can't be read is sent again.
-      else if (message.type === 'view' && message.id === looking?.id) looking?.say(message.message);
+      } else if (looking && message.id === looking.id) {
+        if (message.type === 'picture') {
+          if (!message.parts || message.view === looking.shown.view) clearTimeout(retry);
+          void looking.picture(message).catch(() => {}); // One that can't be read is sent again.
+        } else if (message.type === 'view') {
+          clearTimeout(retry);
+          looking.say(message.message);
+        }
+      }
     },
   });
 
@@ -114,5 +132,8 @@ export async function showRemote(root, link, onState) {
     if (document.visibilityState === 'visible') watch();
     else room.send({ type: 'unwatch' });
   });
-  return { close: () => room.close() };
+  return { close: () => {
+    clearTimeout(retry);
+    room.close();
+  } };
 }

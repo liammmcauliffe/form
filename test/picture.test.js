@@ -66,7 +66,7 @@ const challenge = (/** @type {string} */ kind) => `<!doctype html><body style="m
   };
 </script>`;
 const application = (/** @type {string} */ kind, /** @type {number} */ port) => `<!doctype html><meta charset="utf-8"><title>${kind} at Practice Co</title><h1>${kind}</h1><div id="above"></div>
-  <form><label>First Name <input name="first"></label><div class="h-captcha"><iframe title="hCaptcha challenge" style="width:400px;height:580px;border:0" src="http://127.0.0.1:${port}/captcha/v1/0a/static/hcaptcha.html?${kind}#frame=challenge"></iframe><textarea name="h-captcha-response" style="display:none"></textarea></div><button>Submit application</button></form><div style="height:2000px"></div>`;
+  <form><label>First Name <input name="first"></label><div class="h-captcha"><iframe title="hCaptcha challenge" style="width:400px;height:580px;border:0" src="http://127.0.0.1:${port}/captcha/v1/0a/static/hcaptcha.html?${kind}#frame=challenge"></iframe><textarea name="h-captcha-response" style="display:none"></textarea>${kind === 'paired' ? '<iframe title="hCaptcha widget" style="position:absolute;left:600px;width:80px;height:40px" src="/blank"></iframe>' : ''}</div><button>Submit application</button></form><div style="height:2000px"></div>`;
 
 /** @type {Awaited<ReturnType<typeof startForm>>} */
 let form;
@@ -182,6 +182,27 @@ test('only the part that changed is sent', async () => {
   // A whole picture is over 60 KB on its way, and it changes several times in this time.
   const bytes = doors[0].bytes - before;
   assert.ok(bytes < 60_000, `${bytes} bytes`);
+});
+
+test('the phone asks again if the request for a picture was lost', async () => {
+  const { page, computer } = await show('still', '&relayed');
+  await sleep(500);
+  // Ask afresh, but neither relay gets the request. The computer still sends
+  // pictures for the previous view, which mustn't cancel the retry.
+  for (const door of doors) door.loses = () => true;
+  try {
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await sleep(500);
+  } finally {
+    for (const door of doors) door.loses = () => false;
+  }
+  await computer.frames().at(-1)?.evaluate(() => {
+    const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector('canvas'));
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    context.fillStyle = '#f0f';
+    context.fillRect(0, 0, 200, 200);
+  });
+  assert.ok(await until(() => isMarked(page, 50, 50), 25_000));
 });
 
 test('a picture whose pieces were lost comes again, whole', async () => {
@@ -305,6 +326,57 @@ test('a press meant for a check that another one replaced goes nowhere', async (
     return presses.length > count;
   }, 40_000));
   assert.match(presses[count], /^blink/);
+});
+
+test('an identical replacement under the same widget needs a fresh picture before a press', async () => {
+  const { page, computer } = await show('paired', '&relayed');
+  await sleep(500);
+  const count = pressed('paired').length;
+  for (const door of doors) door.loses = (size) => size > 1200;
+  try {
+    await computer.evaluate(async () => {
+      const old = /** @type {HTMLIFrameElement} */ (document.querySelector('iframe'));
+      const next = /** @type {HTMLIFrameElement} */ (old.cloneNode());
+      await new Promise((resolve) => {
+        next.onload = resolve;
+        old.replaceWith(next);
+      });
+    });
+    await tap(page, 150, 250);
+    await sleep(1000);
+    assert.equal(pressed('paired').length, count);
+  } finally {
+    for (const door of doors) door.loses = () => false;
+  }
+  assert.ok(await until(async () => {
+    await tap(page, 150, 250);
+    await sleep(1000);
+    return pressed('paired').length > count;
+  }, 40_000));
+});
+
+test('unfinished retries stay bounded and an old picture cannot replace a reopened view', async () => {
+  const page = await phones.newPage();
+  await page.goto(`${url}/blank`);
+  const result = await page.evaluate(async () => {
+    const path = '/extension/live/picture-shown.js';
+    const { ShownPicture } = /** @type {typeof import('../extension/live/picture-shown.js')} */ (await import(path));
+    const canvas = document.createElement('canvas');
+    const data = canvas.toDataURL('image/webp').split(',')[1];
+    const old = new ShownPicture(canvas).ask();
+    const shown = new ShownPicture(canvas);
+    const reopened = shown.ask();
+    const late = shown.add({ data });
+    const view = shown.ask();
+    const legacy = await shown.add({ data });
+    const piece = { view, base: 0, size: { width: 2, height: 1 }, pieces: 2, piece: 0, parts: [{ data, x: 0, y: 0, width: 1, height: 1 }] };
+    for (let number = 1; number <= 100; number++) await shown.add({ ...piece, number });
+    const kept = [...shown.coming.keys()];
+    const complete = await shown.add({ ...piece, number: 99, piece: 1, parts: [{ ...piece.parts[0], x: 1 }] });
+    return { distinct: old !== reopened, late: await late, legacy, kept, complete, overwritten: await shown.add({ data }) };
+  });
+  await page.close();
+  assert.deepEqual(result, { distinct: true, late: false, legacy: true, kept: [99, 100], complete: true, overwritten: false });
 });
 
 test('whatever gets lost, late, doubled or out of order, the phone never shows a mix of two pictures', async () => {

@@ -36,7 +36,8 @@ class View {
     this.place = null;
     /** Where the check was when Chrome last drew the page as it is, or null after a picture of only a part. @type {Place | null} */
     this.drawn = null;
-    this.last = '';
+    /** @type {{data: string, check: string, width: number, height: number, text: boolean} | undefined} */
+    this.last = undefined;
     this.isDown = false;
     this.tall = 0;
     this.stopped = false;
@@ -122,8 +123,11 @@ class View {
         });
         if (picture) {
           missing = 0;
-          if (picture.data !== this.last && !this.stopped) {
-            this.last = picture.data;
+          // A replacement can look identical but presses must name the new check.
+          const last = this.last;
+          if (!this.stopped && (!last || last.data !== picture.data || last.check !== picture.check ||
+            last.width !== picture.width || last.height !== picture.height || last.text !== picture.text)) {
+            this.last = picture;
             this.sayAll(picture);
           }
         } else if (++missing === 8) this.sayAll({ type: 'view', state: 'nothing', message: 'The check isn’t on the page right now. It may already be done.' });
@@ -216,7 +220,7 @@ export function watch(device, id, tab, send, onLook) {
     return;
   }
   view.devices.add(device);
-  view.last = '';
+  view.last = undefined;
   view.poke();
 }
 

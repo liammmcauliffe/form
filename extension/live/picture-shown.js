@@ -8,6 +8,9 @@ const load = (data) => new Promise((resolve, reject) => {
   image.src = `data:image/webp;base64,${data}`;
 });
 
+// A card can be closed and opened again while its old messages are still arriving.
+let nextView = 0;
+
 export class ShownPicture {
   /** @param {HTMLCanvasElement} canvas */
   constructor(canvas) {
@@ -26,18 +29,22 @@ export class ShownPicture {
   ask() {
     this.number = 0;
     this.coming.clear();
-    return ++this.view;
+    this.drawn = this.heard;
+    return this.view = ++nextView;
   }
 
   /** Changes the picture all at once, when every piece is here. @param {any} message @returns {Promise<boolean>} whether it did */
   async add(message) {
-    if (!message.parts) return this.addWhole(message);
+    if (!message.parts) return !this.number && this.addWhole(message);
     const { view, number, base, piece, pieces, size } = message;
     const isUseful = () => view === this.view && number > this.number;
     if (!isUseful()) return false;
     const here = this.coming.get(number) ?? new Map();
     this.coming.set(number, here.set(piece, message.parts));
-    if (here.size < pieces) return false;
+    // The sender can have two pictures in flight after a press. Older incomplete
+    // retries mustn't accumulate for as long as the connection keeps losing pieces.
+    if (this.coming.size > 2) this.coming.delete(Math.min(...this.coming.keys()));
+    if (!this.coming.has(number) || here.size < pieces) return false;
     const parts = await Promise.all([...here.values()].flat().map(async (part) => ({ ...part, image: await load(part.data) })));
     // A newer one may have been quicker.
     const { canvas } = this;
@@ -53,7 +60,7 @@ export class ShownPicture {
   async addWhole({ data }) {
     const heard = ++this.heard;
     const image = await load(data);
-    if (heard < this.drawn) return false;
+    if (this.number || heard <= this.drawn) return false;
     this.drawn = heard;
     Object.assign(this.canvas, { width: image.naturalWidth, height: image.naturalHeight });
     this.canvas.getContext('2d')?.drawImage(image, 0, 0);

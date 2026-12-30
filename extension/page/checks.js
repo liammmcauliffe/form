@@ -247,7 +247,7 @@
     const place = await myPlace();
     if (!place) return null;
     const { x, y, width, height } = shownPart.getBoundingClientRect();
-    return { check: check.id, name: check.name, text, x: place.x + x, y: place.y + y, width, height, ...page, pageX: scrollX, pageY: scrollY };
+    return { check: remember(element).id, name: check.name, text, x: place.x + x, y: place.y + y, width, height, ...page, pageX: scrollX, pageY: scrollY };
   };
 
   /** Puts the keyboard in a Text CAPTCHA's box, for what the Applicant typed on another device. */

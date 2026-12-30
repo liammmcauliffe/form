@@ -38,6 +38,7 @@ const MOST_DOTS = 8_000_000;
 
 /** @param {Uint8Array} bytes */
 function toBase64(bytes) {
+  if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') return bytes.toBase64();
   let text = '';
   for (let start = 0; start < bytes.length; start += 32_768) text += String.fromCharCode(...bytes.subarray(start, start + 32_768));
   return btoa(text);
@@ -45,7 +46,10 @@ function toBase64(bytes) {
 
 /** @param {string} data */
 async function read(data) {
-  const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))]));
+  const bytes = 'fromBase64' in Uint8Array && typeof Uint8Array.fromBase64 === 'function'
+    ? Uint8Array.fromBase64(data)
+    : Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes]));
   const scale = Math.min(1, Math.sqrt(MOST_DOTS / (image.width * image.height)));
   const canvas = new OffscreenCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
   const context = /** @type {OffscreenCanvasRenderingContext2D} */ (canvas.getContext('2d', { willReadFrequently: true }));
@@ -68,9 +72,19 @@ const isLike = (a, b) => a.canvas.width === b.canvas.width && a.canvas.height ==
 /** Adds the squares that differ, as row * 1000 + column. @param {Frame} before @param {Frame} now @param {Set<number>} squares */
 function addChanged(before, now, squares) {
   const { width, height } = now.canvas;
-  for (let y = 0, at = 0; y < height; y++) {
-    const row = Math.floor(y / SQUARE) * 1000;
-    for (let x = 0; x < width; x++, at++) if (before.dots[at] !== now.dots[at]) squares.add(row + Math.floor(x / SQUARE));
+  // Once a square differs, the rest of its pixels don't matter, even on a moving picture.
+  for (let y = 0; y < height; y += SQUARE) {
+    const bottom = Math.min(y + SQUARE, height);
+    for (let x = 0; x < width; x += SQUARE) {
+      const right = Math.min(x + SQUARE, width);
+      rows: for (let row = y; row < bottom; row++) {
+        for (let at = row * width + x, end = row * width + right; at < end; at++) {
+          if (before.dots[at] === now.dots[at]) continue;
+          squares.add(y / SQUARE * 1000 + x / SQUARE);
+          break rows;
+        }
+      }
+    }
   }
   return squares;
 }
@@ -172,6 +186,8 @@ export class PictureSender {
   hear(message) {
     const { type, phase, view, number } = message ?? {};
     if (type === 'watch' || type === 'unwatch') {
+      // A retry of the same request shouldn't restart a slow transfer.
+      if (type === 'watch' && message.retry && this.view && message.parts === this.view && message.id === this.id) return message;
       // Asked again while already looking, the page may show nothing any more, and nothing new may come.
       const again = type === 'watch' && this.newest?.message.id === message.id ? this.newest : undefined;
       this.close();
@@ -186,6 +202,7 @@ export class PictureSender {
     const isCurrent = view === this.view;
     if (this.view && isCurrent && number) this.arrived(number);
     if (type === 'seen') return undefined;
+    if (type === 'pointer' && (!this.id || (view !== undefined && !isCurrent))) return undefined;
     if (type === 'pointer' && phase === 'down' && this.view) {
       // Nobody can say what this press was meant for, so it's left out and they see the check afresh.
       if (!isCurrent || !this.shown || this.shown.number !== number) {
@@ -272,7 +289,8 @@ export class PictureSender {
     const isPressed = view > 0 && Date.now() - this.pressedAt < PRESSED_MS;
     if (this.waitingFor() >= (isPressed ? 2 : 1)) return;
     const last = going.at(-1) ?? shown;
-    if (last && !this.isUnsure && isLike(last.frame, frame) && !addChanged(last.frame, frame, new Set()).size) return;
+    const changes = last && !this.isUnsure && isLike(last.frame, frame) ? addChanged(last.frame, frame, new Set()) : undefined;
+    if (changes && !changes.size) return;
     clearTimeout(this.timer);
     const early = this.connection.isDirect() || isPressed ? 0 : RELAY_MS - (Date.now() - this.sentAt);
     if (early > 0) return void (this.timer = setTimeout(() => this.next(), early));
@@ -284,8 +302,9 @@ export class PictureSender {
     let parts = [{ x: 0, y: 0, width, height }];
     if (base) {
       /** @type {Set<number>} */
-      const squares = new Set();
-      for (const other of [...going.map((sent) => sent.frame), frame]) addChanged(base.frame, other, squares);
+      const squares = changes ?? new Set();
+      // Include every change along the way, even one the latest picture undoes.
+      for (const sent of going) addChanged(base.frame, sent.frame, squares);
       parts = boxes(squares, frame);
     }
     // Before the wait below, during which something else can make it unsure again.
