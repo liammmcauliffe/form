@@ -3,7 +3,7 @@
 The Bot's app → MCP server (`src/mcp`) → local socket → host (`src/host`) → Chrome native messaging → Extension (`extension`) → page engine (`extension/page`).
 
 - **Commands** are JSON requests carried by `Peer` in both directions. The Bot's tools live in `src/mcp/tools`, one file per area. The Extension's commands live in `extension/commands`, one file per area.
-- **The host** answers methods listed in `src/host/methods` itself and passes everything else to the Extension. `context.from` says whether the Bot or the Extension is asking. Methods starting with `internal.` never reach the Extension from the Bot.
+- **The host** answers methods listed in `src/host/methods` itself and passes everything else to the Extension. `context.from` says whether the Bot or the Extension is asking. Methods starting with `internal.` never reach the Extension from the Bot. As Chrome closes, the host leaves a note, `chrome-left`, so the MCP server can say that Chrome is closed without waiting for it to come back.
 - **Form's own pages** (memory, the side panel) reach the host with `askHost` through the service worker.
 - **The page engine** is plain scripts injected into Form's tabs, frame by frame. Each file adds sections to `read()` or fillers for `fill()`. `dom.js` has what a person would see and do, `fields.js` finds the questions, `lists.js` works custom dropdowns, and `fill.js` answers and checks. Ids are `frame-local` and differ on every page load; `idOf` finds a replaced element again by its description. Use `__form.sleep`, not `setTimeout`, because Chrome slows timers in background tabs.
 - **Filled means checked.** `form.fill` fills every answer, waits for the page to settle, then compares what the page holds with what was sent.

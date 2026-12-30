@@ -10,7 +10,7 @@ import { endianness, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Peer } from '../extension/shared/peer.js';
-import { chromeIsRunning } from '../src/shared/chrome.js';
+import { chromeIsRunning, chromeState } from '../src/shared/chrome.js';
 import { encodeLine, encodeNative, lineDecoder, nativeDecoder } from '../src/shared/framing.js';
 import { socketPath } from '../src/shared/paths.js';
 
@@ -345,6 +345,34 @@ test('chromeIsRunning treats a missing system command as not running', { skip: a
   assert.equal(await chromeIsRunning(), false);
 });
 
+test('chromeState tells a closed Chrome from a check that failed', { skip: actualPlatform === 'win32' }, async () => {
+  const dir = tempDir();
+  process.env.PATH = `${dir}${delimiter}${originalEnv.PATH ?? ''}`;
+  process.env.SystemRoot = join(dir, 'no-system-root');
+  process.env.windir = join(dir, 'no-windows');
+  for (const platform of /** @type {const} */ (['linux', 'darwin'])) {
+    setPlatform(platform);
+    for (const [body, state] of [['exit 0', 'running'], ['exit 1', 'closed'], ['exit 3', 'unknown'], ['kill -9 $$', 'unknown']]) {
+      commandScript(dir, 'pgrep', body);
+      assert.equal(await chromeState(), state, `${platform}: ${body}`);
+      assert.equal(await chromeIsRunning(), state === 'running');
+    }
+  }
+
+  setPlatform('win32');
+  // Windows says it found nothing in its own language, and only the program's name matters.
+  for (const said of ['', 'INFO: No tasks are running which match the specified criteria.', 'INFORMATION: Es werden keine Aufgaben mit den angegebenen Kriterien ausgef\\201hrt.']) {
+    commandScript(dir, 'tasklist', `printf '${said}\\r\\n'`);
+    assert.equal(await chromeState(), 'closed', said);
+  }
+  commandScript(dir, 'tasklist', `printf '"chrome.exe","1234","Konsole","1","123.456 K"\\r\\n'`);
+  assert.equal(await chromeState(), 'running');
+  commandScript(dir, 'tasklist', 'exit 1');
+  assert.equal(await chromeState(), 'unknown');
+  process.env.PATH = '';
+  assert.equal(await chromeState(), 'unknown');
+});
+
 test('native framing uses native byte order and UTF-8 lengths', () => {
   const message = { kind: 'test', text: 'héllo 👋', count: 3 };
   const body = Buffer.from(JSON.stringify(message), 'utf8');
@@ -417,6 +445,12 @@ test('the Unix host replaces a stale socket, secures it, and removes it on exit'
     const result = await host.exited;
     assert.equal(result.code, 0, host.stderr());
     assert.equal(existsSync(address), false);
+    assert.equal(existsSync(join(home, 'chrome-left')), true, 'it says when Chrome left');
+
+    const next = startHost(home);
+    await waitForHostReady([next]).finally(() => next.child.kill('SIGKILL'));
+    await next.exited;
+    assert.equal(existsSync(join(home, 'chrome-left')), false, 'Chrome is back, and a killed host says nothing');
   } finally {
     host.child.kill();
     await host.exited;
