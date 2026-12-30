@@ -525,6 +525,7 @@
       questions: found.map((item) => `${item.id} ${item.label}`),
       errors: found.filter((item) => item.error).map((item) => `${item.label}: ${item.error}`),
       messages: [...new Set([...refusals(), ...shownErrors()])],
+      blank: found.filter(isBlankAnswer).map((item) => item.id),
       empty: found.filter(isMissing).map((item) => item.id),
       wantsCode: found.filter((item) => /\b(verification|security|confirmation|one[- ]time)\b.*\bcode\b/i.test(item.label ?? '') && !item.value).map((item) => item.id).concat(form.emptyCodes?.() ?? []),
       sending: isSending(),
@@ -539,6 +540,8 @@
   // Before submitting
 
   const isBlank = (/** @type {any} */ value) => value === null || value === '' || (Array.isArray(value) && !value.length);
+
+  const isBlankAnswer = (/** @type {any} */ item) => item.value === false || isBlank(item.value);
 
   /** An undefined value means Form couldn't tell, which isn't the same as empty. @param {any} item */
   function isMissing(item) {
@@ -720,12 +723,20 @@
   const isSending = () =>
     Boolean(pressed?.isConnected && (pressed.matches(':disabled, [aria-disabled=true], [aria-busy=true]') || /\b(sending|submitting|processing|loading|saving|please wait)\b/i.test(pressed.innerText)));
 
+  // Next can remove the questions before a late draft replaces their answers.
+  // Only trust an explicit saving message in the button's own form.
+  const savingDraft = (/** @type {HTMLElement} */ button) => {
+    const owner = button.closest('form, [role=form]');
+    return owner && [...owner.querySelectorAll('[role=status], [aria-live=polite], [aria-live=assertive]')].some((node) =>
+      node instanceof HTMLElement && visible(node) && /^saving( (your )?(draft|application|progress|changes|answers))?[.…]*$/i.test(clean(node.innerText)));
+  };
+
   /**
    * Presses a button, as long as it's still what the command read.
-   * @param {string} id @param {{label: string, kind: string, maySend: boolean, accepted?: string}} expected
+   * @param {string} id @param {{label: string, kind: string, maySend: boolean, accepted?: string, filled?: string[]}} expected
    * `accepted` is the notice beside the button, once the Applicant has agreed to it
    */
-  form.press = async (id, { label, kind, maySend, accepted }) => {
+  form.press = async (id, { label, kind, maySend, accepted, filled }) => {
     const element = /** @type {HTMLElement | undefined} */ (elementOf(id));
     if (!element || !visible(element) || isCovered(element)) return 'changed';
     const now = describe(element);
@@ -733,9 +744,16 @@
     if (now.implicitConsent && !(now.onSubmit && kind === 'start') && now.description !== accepted) return 'changed';
     if (now.label !== label || !isSame) return 'changed';
     if (now.disabled) return 'disabled';
+    if (now.verifies) await form.settleCodes();
+    // The worker may have waited for storage since it last looked. Don't yield between this check and the first pointer event.
+    if (filled?.length) {
+      if (savingDraft(element)) return 'saving';
+      const noted = new Set(filled);
+      const emptied = form.questions().filter((/** @type {any} */ item) => noted.has(item.id) && isBlankAnswer(item));
+      if (emptied.length) return emptied.map((/** @type {any} */ item) => item.label);
+    }
     pressed = element;
     refusal = { isCertain: false };
-    if (now.verifies) await form.settleCodes();
     if (maySend) {
       held.until = 0;
       if (kind === 'next') clickNext(element);

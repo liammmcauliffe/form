@@ -121,6 +121,7 @@
     }
   };
   form.forgetFinders = () => {
+    if (!learned.size) return;
     for (const { id, kind, element } of form.scan()) if (kind === 'finder' && !form.finderValue(element)) learned.delete(id);
   };
 

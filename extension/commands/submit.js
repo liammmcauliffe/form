@@ -1,4 +1,5 @@
 /** Presses buttons, and submits only when the host says so. */
+import { forgetPressed, tellEmptied, warning } from '../shared/filled.js';
 import { askHost } from '../shared/host.js';
 import { callPage, inTab } from '../shared/page.js';
 import { FormError } from '../shared/peer.js';
@@ -45,14 +46,18 @@ const noticeNeeded = (button, tool) =>
 /** An earlier Yes covers only the words it was given for. @param {boolean | string} accepted @param {any} button */
 const accepts = (accepted, button) => accepted === true || (typeof accepted === 'string' && accepted === button.description);
 
-/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean | string} [noticeAccepted] @returns {Promise<'pressed' | 'changed' | 'disabled'>} */
-async function press(tab, button, maySend, noticeAccepted = false) {
+/** @param {number} tab @param {any} button @param {boolean} maySend @param {boolean | string} [noticeAccepted] @param {string[]} [filled] @returns {Promise<'pressed' | 'changed' | 'disabled' | 'saving' | string[]>} */
+async function press(tab, button, maySend, noticeAccepted = false, filled = []) {
   const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
+  const prefix = frame + '-';
+  const checked = filled.filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length));
   notePress(tab);
-  const answers = await ifAnswered(() => callPage(tab, 'press', [local, { label: button.label, kind: button.kind, maySend, ...(noticeAccepted && { accepted: button.description }) }], frame));
+  const answers = await ifAnswered(() => callPage(tab, 'press', [local, { label: button.label, kind: button.kind, maySend, filled: checked, ...(noticeAccepted && { accepted: button.description }) }], frame));
   // No answer means the page left, which only a press does.
   return answers?.[0]?.result ?? 'pressed';
 }
+
+const SAVING = "Form didn't press the button. The site is still saving answers. Wait for it to finish, then try again.";
 
 const shape = (/** @type {any[]} */ frames) =>
   JSON.stringify(frames.map(({ frame, loadedAt, address, questions, errors, headings, menu, isApplication }) => [frame, loadedAt, address, questions, errors, headings, menu, isApplication]));
@@ -112,13 +117,17 @@ async function pressButton(tab, id, noticeAccepted) {
   }
   if (button.implicitConsent && !accepts(noticeAccepted, button)) return { status: 'needs_applicant', message: noticeNeeded(button, 'press_button'), notice: button.description, form };
   if (button.disabled) return { status: 'disabled', message: `"${button.label}" is turned off. Fill in what the page still needs first.`, form };
-
   const before = await look(tab);
+  const { filled = [] } = await recordOf(tab);
+  const checked = button.kind === 'next' ? filled : [];
+  const emptied = tellEmptied(checked, form, before);
+  if (emptied) return { status: 'rejected', message: `Form didn't press "${button.label}" yet. ${emptied}`, form: await readForm(tab) };
   const oldTab = newestTabFrom(tab);
   const movesOn = ['next', 'back', 'start', 'sign_in'].includes(button.kind);
   const isVerifying = verifiesCode(button);
   const pressedIn = /** @type {number} */ (splitId(button.id)?.frame);
-  const outcome = await press(tab, button, movesOn || (button.kind === 'other' && !button.calendar), noticeAccepted);
+  const outcome = await press(tab, button, movesOn || (button.kind === 'other' && !button.calendar), noticeAccepted, checked);
+  if (outcome === 'saving' || Array.isArray(outcome)) return { status: 'rejected', message: outcome === 'saving' ? SAVING : warning(outcome), form: await readForm(tab) };
   if (outcome !== 'pressed') return { status: 'not_found', message: 'The page changed before Form could press that. Try again.', form: await readForm(tab) };
   const changed = await waitForChange(tab, before, oldTab, isVerifying ? VERIFY_MS : movesOn ? NEXT_PAGE_MS : SMALL_CHANGE_MS, pressedIn);
 
@@ -147,6 +156,8 @@ async function pressButton(tab, id, noticeAccepted) {
       (now.loading || !now.buttons.length || now.uploads?.some((/** @type {any} */ upload) => upload.label === 'File upload') || /\/applyManually\b/i.test(now.url))) {
     now = await readNewForm(tab);
   }
+  // Next can hide answered questions until review. Only check them if they show up again.
+  if (button.kind !== 'next') await forgetPressed(tab, filled, form, now);
   const after = await look(tab);
   const dialog = changed ? undefined : after.map((/** @type {any} */ frame) => frame.dialog).find(Boolean);
   if (dialog && !dialog.buttons.includes(splitId(button.id)?.local)) {
@@ -340,8 +351,11 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
 
   const { frame, local } = /** @type {{frame: number, local: string}} */ (splitId(button.id));
   const problems = (await callPage(tab, 'problems', [local], frame))[0]?.result ?? [];
-  if (problems.length) {
-    const list = problems.map((/** @type {any} */ { label, message }) => `${label}: ${message}`).join(' ');
+  // This comes before anything is recorded or pressed, and before the Applicant is told it's ready.
+  const { filled = [] } = record;
+  const emptied = tellEmptied(filled, form);
+  if (problems.length || emptied) {
+    const list = [...problems.map((/** @type {any} */ { label, message }) => `${label}: ${message}`), ...(emptied ? [emptied] : [])].join(' ');
     return { status: 'rejected', message: `Form didn't press submit because the application isn't finished. ${list}`, form: withErrors(form, frame, problems) };
   }
 
@@ -374,10 +388,13 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   if (!before.length) throw changed;
   // The page can leave by itself while Form reads it. Nobody has filled in the one that came instead.
   if ((await documentIn(tab)) !== asked) throw changed;
+  const lost = tellEmptied(filled, form, before);
+  if (lost) return { status: 'rejected', message: lost, form: await readForm(tab) };
   await updateRecord(tab, { sent: 'pressing', pressedAt: Date.now(), ...progressOf(before), ...(hasCode ? { codeSent: true } : {}) });
-  const outcome = await press(tab, button, true, noticeAccepted);
+  const outcome = await press(tab, button, true, noticeAccepted, filled);
   if (outcome !== 'pressed') {
-    await updateRecord(tab, { sent: record.sent });
+    await updateRecord(tab, { sent: record.sent, pressedAt: record.pressedAt, refusals: record.refusals, step: record.step, codeSent: record.codeSent });
+    if (outcome === 'saving' || Array.isArray(outcome)) return { status: 'rejected', message: outcome === 'saving' ? SAVING : warning(outcome), form: await readForm(tab) };
     if (outcome === 'disabled') return turnedOff;
     throw changed;
   }

@@ -15,6 +15,7 @@ import { askHost } from './host.js';
  * - `addresses` and `confirmations`: what the page showed while the Application Form was still there.
  *
  * @typedef {{
+ *   filled?: string[],
  *   sent?: 'pressing' | 'checking' | 'submitted' | 'unclear',
  *   ready?: boolean,
  *   evidence?: string,

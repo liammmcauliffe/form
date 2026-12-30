@@ -117,19 +117,32 @@
     return { found };
   };
 
-  /** Clicks a choice, or its label if the page ignores that. */
-  const flip = async (/** @type {any} */ control) => {
+  /**
+   * Finds a question again after the page may have changed. The page can use the same elements for
+   * another question by then, so go by the id that a new look gives them.
+   */
+  const lookAgain = (/** @type {any} */ { id }) => form.looking(() => {
+    form.scan();
+    const element = form.elementOf(id);
+    return element && fieldOf(element);
+  });
+
+  /** Clicks a choice, or its label if the page ignores that. @param {any} field @param {any} control */
+  const flip = async (field, control) => {
     const before = isOn(control);
+    const text = choiceText(control);
+    // One that looks ignored may be showing another choice by now, which nobody asked for.
+    const isIgnored = () => control.isConnected && isOn(control) === before && choiceText(control) === text && lookAgain(field)?.controls.includes(control);
     if (control instanceof HTMLInputElement) control.click();
     else press(choiceIn(control) ?? control);
     await sleep(30);
-    if (control.isConnected && isOn(control) === before && control.labels?.length) {
+    if (control.labels?.length && isIgnored()) {
       press(control.labels[0]);
       await sleep(30);
     }
     // Workable wraps each hidden radio button in an element of its own, and only the inside one listens.
     const inner = control instanceof HTMLInputElement ? null : control.querySelector('input[type=radio], input[type=checkbox]');
-    if (inner && control.isConnected && isOn(control) === before) {
+    if (inner && isIgnored()) {
       press(inner.labels?.[0] ?? inner);
       await sleep(80);
     }
@@ -246,17 +259,21 @@
 
     async toggles(field, value) {
       const wanted = answers(value);
-      const options = () => (fieldOf(form.elementOf(field.id))?.controls ?? []).map((/** @type {any} */ control) => ({ control, text: choiceText(control) })).filter((/** @type {any} */ option) => option.text);
-      const all = options();
+      const optionsOf = (/** @type {any} */ { controls }) => controls.map((/** @type {any} */ control) => ({ control, text: choiceText(control) })).filter((/** @type {any} */ option) => option.text);
+      const all = optionsOf(field);
       if (!field.multi && wanted.length > 1) return { status: 'no_match', message: 'This question takes one answer.', ...listed(all.map((/** @type {any} */ { text }) => text)) };
       const { found, problem } = findAll(all, wanted);
       if (problem) return problem;
-      // Each click can make the page redraw, so find the choice again every time.
+      let now = all;
       for (const { text } of all) {
-        const control = options().find((/** @type {any} */ option) => option.text === text)?.control;
-        if (!control) continue;
         const want = /** @type {any[]} */ (found).some((option) => option.text === text);
-        if (isOn(control) !== want && (want || field.multi)) await flip(control);
+        if (!want && !field.multi) continue;
+        // Each press can make the page redraw, so find the choices again after it.
+        now ??= optionsOf(lookAgain(field) ?? { controls: [] });
+        const control = now.find((/** @type {any} */ option) => option.text === text)?.control;
+        if (!control || isOn(control) === want) continue;
+        await flip(field, control);
+        now = undefined;
       }
       return DONE;
     },
@@ -309,7 +326,7 @@
     async check(field, value) {
       const want = asBoolean(value, field);
       if (want === undefined) return { status: 'no_match', message: 'This is a single checkbox. Send true or false.' };
-      if (isOn(field.element) !== want) await flip(field.element);
+      if (isOn(field.element) !== want) await flip(field, field.element);
       return DONE;
     },
 
@@ -375,14 +392,19 @@
 
   /** Kinds of question answered by typing. */
   const TYPED = new Set(['text', 'rich', 'date', 'parts']);
+  /**
+   * How long each answer used to take, in looks at the whole form as fast as they are now. A page had
+   * that long to act on it before Form checked, so a check that comes sooner has to wait. The other
+   * kinds wait for the page anyway.
+   */
+  const LOOKS = /** @type {Record<string, number>} */ ({ text: 6, rich: 6, date: 6, parts: 6, select: 9, check: 9, toggles: 24 });
   /** Typed answers that a page may use to choose what a dropdown offers, such as the cities in a zip code. */
   const PLACE = /\b(zip|post(al)?[ -]?code|city|town|county|state|province|region|country|address|location|school|university|college|employer|company)\b/i;
 
   form.fillers.push({
-    matches: (/** @type {Element} */ element) => Boolean(fieldOf(element)),
+    matches: fieldOf,
 
-    async fill(/** @type {any} */ element, /** @type {any} */ value) {
-      const field = fieldOf(element);
+    async fill(/** @type {any} */ element, /** @type {any} */ value, /** @type {any} */ field) {
       if (field.controls.every((/** @type {any} */ control) => control.disabled || control.getAttribute('aria-disabled') === 'true')) {
         return { status: 'rejected', message: 'The page has this field turned off. It may depend on another answer.' };
       }
@@ -398,7 +420,7 @@
           form.forgetFinders();
         });
       }
-      return { ...outcome, before };
+      return { ...outcome, before, ...(LOOKS[field.kind] && { quick: LOOKS[field.kind] * form.lookMs }) };
     },
 
     check(/** @type {any} */ element, /** @type {any} */ value, /** @type {any} */ filled) {
