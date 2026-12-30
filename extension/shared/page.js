@@ -3,13 +3,15 @@ import { isFormTab } from './tabs.js';
 
 /** Scripts that make up the page engine, in load order. */
 const ENGINE = [
-  'page/engine.js', 'page/dom.js', 'page/lists.js', 'page/finders.js', 'page/calendar.js', 'page/fields.js', 'page/fill.js',
+  'page/engine.js', 'page/dom.js', 'page/moving.js', 'page/lists.js', 'page/finders.js', 'page/calendar.js', 'page/fields.js', 'page/fill.js',
   'page/upload.js', 'page/buttons.js', 'page/login.js', 'page/checks.js', 'page/report.js',
 ];
 
 /** How long a page may take over one call. Sites can take a while to accept a file. */
 const ANSWER_MS = 45_000;
 const UPLOAD_MS = 110_000;
+/** For a page that has already left a script that does nothing unanswered for all of ANSWER_MS. */
+const ANSWER_AGAIN_MS = 2000;
 
 /**
  * Lets a page keep drawing while its tab is in the background, where Form's tabs are. Chrome
@@ -107,10 +109,17 @@ async function wake(tab) {
   if (now?.id === tab && current?.id !== undefined) await chrome.tabs.update(current.id, { active: true }).catch(() => {});
 }
 
-/** Keeps a tab awake while a page is working. @template T @param {number} tab @param {Promise<T>} work @returns {Promise<T>} */
-async function awake(tab, work) {
-  // Chrome can freeze the page partway through, and picks up where it left off once it wakes.
-  const check = setInterval(() => void wake(tab).catch(() => {}), CHECK_MS);
+/**
+ * Keeps a tab awake while a page is working, and notices if the page stops answering meanwhile.
+ * @template T @param {number} tab @param {chrome.scripting.InjectionTarget} target @param {Promise<T>} work @returns {Promise<T>}
+ */
+async function awake(tab, target, work) {
+  const check = setInterval(() => {
+    // Chrome can freeze the page partway through, and picks up where it left off once it wakes.
+    void wake(tab).catch(() => {});
+    // Work that takes long says nothing by itself: it may be waiting for the site.
+    if (!silentSince.has(tab)) void findEngine(tab, target).catch(() => {});
+  }, CHECK_MS);
   try {
     return await work;
   } finally {
@@ -146,19 +155,90 @@ export function inTab(tab, work) {
 }
 
 /**
- * Puts the page engine in the frames that don't have it yet. Loading its files again changes
- * nothing, but it takes the page longer than most calls do, and filling a form makes dozens.
+ * When each tab was first asked something it hasn't answered since. One pop-up message can hold
+ * up many commands, and this lets them share one long wait. The script stays in the page's queue
+ * after Form gives up on it, so a page that was only busy answers it, and gets the full wait again.
+ * @type {Map<number, number>}
+ */
+const silentSince = new Map();
+chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => void (frameId === 0 && silentSince.delete(tabId)));
+chrome.tabs.onRemoved.addListener((tab) => void silentSince.delete(tab));
+
+/** How long a page may still take to answer a script that does nothing. @param {number} tab */
+const patience = (tab) => Math.max(ANSWER_AGAIN_MS, ANSWER_MS - (performance.now() - (silentSince.get(tab) ?? performance.now())));
+
+/**
+ * Which frames have the page engine. It takes a page no time, so one that doesn't answer isn't running anything.
  * @param {number} tab @param {chrome.scripting.InjectionTarget} target
  */
-async function addEngine(tab, target) {
-  // `copyPage` comes from the last file, so a frame that only got some of them gets them all again.
-  const frames = await chrome.scripting.executeScript({ target, injectImmediately: true, func: () => Boolean(globalThis.__form?.copyPage) });
+async function findEngine(tab, target) {
+  const asked = performance.now();
+  if (!silentSince.has(tab)) silentSince.set(tab, asked);
+  try {
+    // `copyPage` comes from the last file, so a frame that only got some of them gets them all again.
+    const frames = await chrome.scripting.executeScript({ target, injectImmediately: true, func: () => Boolean(globalThis.__form?.copyPage) });
+    silentSince.delete(tab);
+    return frames;
+  } catch (error) {
+    // Chrome refused, so the page was never asked.
+    if (silentSince.get(tab) === asked) silentSince.delete(tab);
+    throw error;
+  }
+}
+
+/**
+ * Puts the page engine in the frames that don't have it yet. Loading its files again changes
+ * nothing, but it takes the page longer than most calls do, and filling a form makes dozens.
+ * @param {number} tab @param {{documentId: string, result?: boolean}[]} frames
+ */
+async function addEngine(tab, frames) {
   const without = frames.filter(({ result }) => !result).map(({ documentId }) => documentId);
   await Promise.all(without.map((id) =>
     chrome.scripting.executeScript({ target: { tabId: tab, documentIds: [id] }, files: ENGINE, injectImmediately: true }).catch((error) => {
       // That frame has moved on since. callPage() finds it without an engine, and starts again there.
       if (!/^No document with id/i.test(error.message)) throw error;
     })));
+}
+
+/** @typedef {{frameId: number, documentId: string}} Asked */
+
+/** Told when a tab may have gone to another page. @type {Set<(tab: number) => void>} */
+const leaving = new Set();
+/** @param {{tabId: number, frameId: number}} details */
+const mayHaveLeft = ({ tabId, frameId }) => {
+  if (frameId === 0) for (const tell of leaving) tell(tabId);
+};
+chrome.webNavigation.onCommitted.addListener(mayHaveLeft);
+// The only news of a page that couldn't be reached, which replaces the old one as well.
+chrome.webNavigation.onErrorOccurred.addListener(mayHaveLeft);
+
+/**
+ * Waits for a script for as long as its page is there. Chrome can keep a page that was left, frozen,
+ * for the Back button, and a script that was waiting in it then never answers. This gives the answer
+ * Chrome gives for a page it doesn't keep.
+ * @template T @param {number} tab @param {Asked[]} asked @param {Promise<T[]>} work @returns {Promise<T[]>}
+ */
+function whileThere(tab, asked, work) {
+  const first = asked.find((frame) => frame.frameId === 0) ?? asked[0];
+  // Chrome names no document at all if the page left at that very moment.
+  if (!first) return work;
+  const { frameId, documentId } = first;
+  /** @type {(tab: number) => void} */
+  let tell = () => {};
+  const left = new Promise((resolve, reject) => {
+    tell = async (where) => {
+      if (where !== tab) return;
+      // A download leaves the page where it was, and the news of a page can come after Form's first call to it.
+      const now = await chrome.webNavigation.getFrame({ tabId: tab, frameId }).catch(() => null);
+      if (now?.documentId === documentId && now.documentLifecycle === 'active') return;
+      // The script may have started in the new page instead. Then it answers before anything asked after it.
+      await chrome.scripting.executeScript({ target: { tabId: tab }, injectImmediately: true, func: () => {} }).catch(() => {});
+      if (frameId === 0) resolve([]);
+      else reject(new Error(`Frame with ID ${frameId} was removed.`));
+    };
+    leaving.add(tell);
+  });
+  return /** @type {Promise<T[]>} */ (Promise.race([work, left])).finally(() => leaving.delete(tell));
 }
 
 /** Page engine functions that only look. */
@@ -183,7 +263,8 @@ export async function callPage(tab, name, args = [], frame, retries = 5) {
   let started = false;
   try {
     await wake(tab).catch(() => {});
-    await inTime(awake(tab, addEngine(tab, target)), ANSWER_MS);
+    const frames = await inTime(awake(tab, target, findEngine(tab, target)), patience(tab));
+    await inTime(awake(tab, target, addEngine(tab, frames)), ANSWER_MS);
     started = true;
     const running = chrome.scripting.executeScript({
       target,
@@ -198,7 +279,7 @@ export async function callPage(tab, name, args = [], frame, retries = 5) {
       },
       args: /** @type {[string, any[]]} */ ([name, args]),
     });
-    results = await inTime(awake(tab, running), name === 'attachFile' ? UPLOAD_MS : ANSWER_MS);
+    results = await inTime(awake(tab, target, whileThere(tab, frames, running)), name === 'attachFile' ? UPLOAD_MS : ANSWER_MS);
   } catch (/** @type {any} */ error) {
     if (error instanceof FormError) throw error;
     if (/showing error page/i.test(error.message)) {

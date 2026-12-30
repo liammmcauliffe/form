@@ -50,8 +50,9 @@ function knownWords() {
 function cleaner() {
   const words = knownWords();
   const known = words.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map(escapeRegex).join('|')})(?![\\p{L}\\p{N}])`, 'giu') : null;
+  // An address starts where its word does. Trying from every letter takes many seconds on a long run without a space.
   const text = (/** @type {string} */ value) => (known ? value.replace(known, HIDDEN) : value)
-    .replace(/[^\s"'<>()[\]]+@[^\s"'<>()[\]]+\.[a-z]{2,}/gi, HIDDEN);
+    .replace(/(?<![^\s"'<>()[\]])[^\s"'<>()[\]]+@[^\s"'<>()[\]]+\.[a-z]{2,}/gi, HIDDEN);
   /** Phone numbers and the like. Only in words: ids in the page's code are what a report is for. */
   const words2 = (/** @type {string} */ value) => text(value).replace(/\+?\d(?:[\s().-]*\d){6,}/g, HIDDEN);
   return {

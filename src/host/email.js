@@ -3,7 +3,7 @@
 /** @typedef {{id: string, from: string, name: string, subject: string, text: string, at: number}} Message */
 
 /** An older message is for an earlier try. */
-const FRESH_MS = 20 * 60_000;
+export const FRESH_MS = 20 * 60_000;
 
 /** Sites that run applications for many employers, and the addresses they send from. */
 const SERVICES = [
@@ -47,6 +47,18 @@ export function siteOf(host) {
   return parts.slice(isPaired ? -3 : -2).join('.');
 }
 
+const workday = ['myworkday.com', 'myworkdayjobs.com', 'myworkdaysite.com', 'workday.com'];
+const providers = [workday, ['greenhouse.io', 'greenhouse-mail.io'], ['workable.com', 'workablemail.com'],
+  ['successfactors.com', 'successfactors.eu', 'sapsf.com', 'sapsf.eu'], ['ultipro.com', 'ukg.com']];
+
+/** Sites that can send indistinguishable codes share one turn. @param {string} page */
+export function mailService(page) {
+  const { hostname, pathname } = new URL(page);
+  const site = siteOf(hostname);
+  if (/\/CandidateExperience\/|\/sites\/[^/]+\/job\/[^/]+\/apply/i.test(pathname)) return 'oraclecloud.com';
+  return providers.find(group => group.includes(site))?.[0] ?? site;
+}
+
 /**
  * Whether a message could come from the site a job is on. A job on an applications service can
  * also get mail from the employer named in its address, such as "/acme/jobs/1" and acme.com.
@@ -58,7 +70,6 @@ export function isFromSite({ from }, page) {
   const sender = siteOf(from.split('@').at(-1) ?? '');
   const site = siteOf(hostname);
   // A recent message from another tenant is not evidence for this application.
-  const workday = ['myworkday.com', 'myworkdayjobs.com', 'myworkdaysite.com', 'workday.com'];
   // Shared Workday shards put the employer in /recruiting/<tenant>/<site>/...
   const tenant = site === 'myworkdaysite.com' && /^wd\d+\./.test(hostname)
     ? /^\/recruiting\/([^/]+)\//i.exec(pathname)?.[1].toLowerCase()
@@ -70,8 +81,6 @@ export function isFromSite({ from }, page) {
   }
   if (sender === site) return true;
   if (SERVICES.includes(sender)) {
-    const providers = [workday, ['greenhouse.io', 'greenhouse-mail.io'], ['workable.com', 'workablemail.com'],
-      ['successfactors.com', 'successfactors.eu', 'sapsf.com', 'sapsf.eu'], ['ultipro.com', 'ukg.com']];
     if (providers.some((group) => group.includes(sender) && group.includes(site))) return true;
     if (/\/CandidateExperience\/|\/sites\/[^/]+\/job\/[^/]+\/apply/i.test(pathname)) return sender === 'oraclecloud.com';
     return false;
@@ -127,6 +136,16 @@ export const isReceipt = ({ subject, text }) => {
     return match && !CONDITION.test(sentence.slice(0, match.index + match[0].length));
   }));
 };
+
+/** Said beside a receipt, these can mean that the same message also brings a code or a link. */
+const MAY_BRING = /\b(?:codes?|pin|pass(?:code|word)s?|one.time|identity|(?:re)?verif\w*|(?:re)?activat\w*|validat\w*|regist\w*|accounts?|links?|click\w*|(?:confirm|check) (?:your|the|this|that) (?!(?:job )?application\b|submission\b)\w+|(?:one|last|final) (?:more |last |final )?(?:step|thing)|action (?:is )?(?:required|needed))\b/i;
+
+/**
+ * Whether a message reads as a receipt and nothing more. The inbox list only has the start of a
+ * message, so a code can still be further down.
+ * @param {Message} message
+ */
+export const isOnlyReceipt = (message) => isReceipt(message) && !MAY_BRING.test(`${message.subject}. ${message.text}`);
 
 const bare = (/** @type {string} */ text) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
 const spaced = (/** @type {string} */ text) => ` ${text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim()} `;

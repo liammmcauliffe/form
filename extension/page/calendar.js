@@ -73,6 +73,9 @@
   const leaves = (/** @type {ParentNode} */ within = document) => /** @type {HTMLElement[]} */ ([...within.querySelectorAll('td, button, span, div, a, li, abbr, time, p')]
     .filter((element) => !element.childElementCount && /^(?:0?[1-9]|[12]\d|3[01])$/.test(clean(element.textContent)) && shown(element)));
 
+  /** Every day on the page. Finding them measures each one, so it's done once for each look at the calendar. @type {() => HTMLElement[]} */
+  const allLeaves = form.onceWhileLooking(() => leaves());
+
   /** The element that takes the press, and says what the day is and whether it's off. @param {HTMLElement} leaf */
   const cellOf = (leaf) => /** @type {HTMLElement} */ (leaf.closest('button, [role=gridcell], [role=button], [role=option], td') ?? leaf);
 
@@ -107,7 +110,7 @@
 
   /** Every month on show, each in the smallest element that holds it. @param {ParentNode} [within] @returns {Calendar[]} */
   const calendars = (within = document) => {
-    const days = leaves(within);
+    const days = allLeaves().filter((day) => within.contains(day));
     /** @type {Map<Element, HTMLElement[]>} */
     const found = new Map();
     for (const first of days) {
@@ -187,10 +190,12 @@
     if (year && month) return form.readDate(`${month} ${year}`);
     // The nearest name to the days belongs to them, when two months are side by side.
     for (let node = /** @type {Element | null} */ (root); node; node = node === frame ? null : node.parentElement) {
-      const named = [...node.querySelectorAll('*')].filter((part) => shown(part) && !part.matches('select, option, table, [role=grid]'))
-        .map((part) => ({ words: wordsIn(part), isButton: Boolean(part.closest(CONTROLS)) }))
-        .map(({ words, isButton }) => ({ month: words.length < 40 ? form.readDate(words) : undefined, isButton }))
-        .filter(({ month }) => month?.length === 7);
+      // Measuring an element is the slow part, so only the few that name a month are measured.
+      const named = [...node.querySelectorAll('*')].filter((part) => !part.matches('select, option, table, [role=grid]'))
+        .map((part) => ({ part, words: wordsIn(part) }))
+        .map(({ part, words }) => ({ part, month: words.length < 40 ? form.readDate(words) : undefined }))
+        .filter(({ part, month }) => month?.length === 7 && shown(part))
+        .map(({ part, month }) => ({ month, isButton: Boolean(part.closest(CONTROLS)) }));
       // Words come before buttons, which can be named after the months they lead to.
       const written = [...new Set(named.filter(({ isButton }) => !isButton).map(({ month }) => month))];
       const pressable = [...new Set(named.filter(({ isButton }) => isButton).map(({ month }) => month))];
@@ -214,7 +219,7 @@
   /** The arrow to the next or previous month in one part of a calendar. @param {Element} frame @param {boolean} isForward @returns {HTMLElement | undefined} */
   const arrowIn = (frame, isForward) => {
     const parts = /** @type {HTMLElement[]} */ ([...frame.querySelectorAll('button, a, [role=button], [class*=next i], [class*=prev i], [class*=arrow i]')])
-      .filter((part) => shown(part) && !isOff(part) && !/^\d+$/.test(clean(part.textContent)) && !part.matches('td, [role=gridcell], [role=gridcell] *'))
+      .filter((part) => !/^\d+$/.test(clean(part.textContent)) && !part.matches('td, [role=gridcell], [role=gridcell] *') && !isOff(part) && shown(part))
       .map((part) => ({ part, words: [part.getAttribute('aria-label'), part.title, clean(part.textContent), nameOf(part).replace(/[_-]+/g, ' '), ...[...part.querySelectorAll('svg, i, span')].map((icon) => `${nameOf(icon)} ${icon.getAttribute('data-testid') ?? ''}`.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' '))].filter(Boolean) }))
       .filter(({ words }) => words.some((word) => (isForward ? FORWARD : BACK).test(word ?? '')) && !words.some((word) => (isForward ? BACK : FORWARD).test(word ?? '')) && !words.some((word) => /\b(?:year|decade)s?\b/i.test(word ?? '') && !/\bmonth\b/i.test(word ?? '')));
     // Its own name first, since a wrapper can hold the arrow and share a word with it.
@@ -225,9 +230,9 @@
   const monthButton = (frame, now, target) => {
     const isForward = now < target;
     const next = step(now, isForward ? 1 : -1);
-    return /** @type {HTMLElement[]} */ ([...frame.querySelectorAll(CONTROLS)]).filter((part) => shown(part) && !isOff(part)).flatMap((part) => {
+    return /** @type {HTMLElement[]} */ ([...frame.querySelectorAll(CONTROLS)]).flatMap((part) => {
       const named = monthNamed(part);
-      if (!named) return [];
+      if (!named || isOff(part) || !shown(part)) return [];
       // Without a year, it can only be the month beside this one.
       const month = named.year ? `${named.year}-${pad(named.month)}` : named.month === Number(next.slice(5)) ? next : undefined;
       return month && (isForward ? month > now && month <= target : month < now && month >= target) ? [{ part, month }] : [];
@@ -309,11 +314,12 @@
       return { status: 'rejected', message };
     };
     const target = date.slice(0, 7);
-    const now = () => find().map((calendar) => {
+    /** Every month on show and what it's called. @returns {{calendar: Calendar, frame: Element, month: string | undefined}[]} */
+    const now = () => form.looking(() => find().map((calendar) => {
       const frame = frameOf(calendar, input);
       return { calendar, frame, month: monthShown(calendar, frame) };
-    });
-    const signature = () => now().map(({ month }) => month).join();
+    }));
+    const signature = (shownNow = now()) => shownNow.map(({ month }) => month).join();
 
     let hasLists = true;
     for (let moves = 0; ; moves++) {
@@ -336,7 +342,7 @@
         return { status: 'filled' };
       }
       if (moves >= MOST_MONTHS) return giveUp(`Form couldn't reach ${target} in the calendar.`);
-      const was = signature();
+      const was = signature(shownNow);
       const [years, months, box] = hasLists ? [listIn(first.frame, 'year'), listIn(first.frame, 'month'), yearBox(first.frame)] : [];
       const [year, month] = target.split('-');
       // The year first: going a month at a time is slow, and lists skip it.
