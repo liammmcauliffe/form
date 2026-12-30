@@ -281,17 +281,22 @@ const CODE_NEEDED = {
   message: "Not sent yet: the site emailed the Applicant a code. Find it in their email, put it in with enter_code, then call submit_application again.",
 };
 
+/** Which document a tab shows. Every page that loads is a new one. @param {number} tab */
+const documentIn = async (tab) => (await chrome.webNavigation.getFrame({ tabId: tab, frameId: 0 }).catch(() => null))?.documentId;
+
 /** @param {number} tab @param {boolean} maySubmit @param {boolean} [notSent] the Applicant checked, and the employer doesn't have it @param {boolean | string} [noticeAccepted] the Applicant agreed to the notice beside the button, or to these words @param {boolean} [isRetry] @returns {Promise<any>} */
 async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, isRetry = false) {
   // Whatever happens, the Applicant may need this tab, and Chrome empties forms it unloads.
   await requireTab(tab);
   await keepLoaded(tab);
+  let asked = await documentIn(tab);
   let form = await readForm(tab);
   let record = await recordOf(tab);
   if (record.sent === 'checking') {
     // Passing the check may already have sent the application, so give that time to show.
     const result = await watchResult(tab, { kind: 'submit', label: 'Submit' }, await look(tab), record, AFTER_CHECK_MS);
     if (result.status === 'submitted' || result.status === 'needs_applicant') return finish(tab, result);
+    asked = await documentIn(tab);
     form = await readForm(tab);
     record = await recordOf(tab);
   }
@@ -356,6 +361,8 @@ async function submit(tab, maySubmit, notSent = false, noticeAccepted = false, i
   const changed = new FormError('page_changed', 'The page changed before Form could submit, so nothing was sent. Read the form again, then retry.');
   // Without knowing how the page looked, an old error could pass for a new one.
   if (!before.length) throw changed;
+  // The page can leave by itself while Form reads it. Nobody has filled in the one that came instead.
+  if ((await documentIn(tab)) !== asked) throw changed;
   await updateRecord(tab, { sent: 'pressing', pressedAt: Date.now(), ...progressOf(before), ...(hasCode ? { codeSent: true } : {}) });
   const outcome = await press(tab, button, true, noticeAccepted);
   if (outcome !== 'pressed') {

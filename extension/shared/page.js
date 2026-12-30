@@ -148,7 +148,7 @@ export function inTab(tab, work) {
 /**
  * Puts the page engine in the frames that don't have it yet. Loading its files again changes
  * nothing, but it takes the page longer than most calls do, and filling a form makes dozens.
- * @param {number} tab @param {chrome.scripting.InjectionTarget} target
+ * @param {number} tab @param {chrome.scripting.InjectionTarget} target @returns {Promise<Asked[]>} the documents in those frames
  */
 async function addEngine(tab, target) {
   // `copyPage` comes from the last file, so a frame that only got some of them gets them all again.
@@ -159,6 +159,48 @@ async function addEngine(tab, target) {
       // That frame has moved on since. callPage() finds it without an engine, and starts again there.
       if (!/^No document with id/i.test(error.message)) throw error;
     })));
+  return frames;
+}
+
+/** @typedef {{frameId: number, documentId: string}} Asked */
+
+/** Told when a tab may have gone to another page. @type {Set<(tab: number) => void>} */
+const leaving = new Set();
+/** @param {{tabId: number, frameId: number}} details */
+const mayHaveLeft = ({ tabId, frameId }) => {
+  if (frameId === 0) for (const tell of leaving) tell(tabId);
+};
+chrome.webNavigation.onCommitted.addListener(mayHaveLeft);
+// The only news of a page that couldn't be reached, which replaces the old one as well.
+chrome.webNavigation.onErrorOccurred.addListener(mayHaveLeft);
+
+/**
+ * Waits for a script for as long as its page is there. Chrome can keep a page that was left, frozen,
+ * for the Back button, and a script that was waiting in it then never answers. This gives the answer
+ * Chrome gives for a page it doesn't keep.
+ * @template T @param {number} tab @param {Asked[]} asked @param {Promise<T[]>} work @returns {Promise<T[]>}
+ */
+function whileThere(tab, asked, work) {
+  const first = asked.find((frame) => frame.frameId === 0) ?? asked[0];
+  // Chrome names no document at all if the page left at that very moment.
+  if (!first) return work;
+  const { frameId, documentId } = first;
+  /** @type {(tab: number) => void} */
+  let tell = () => {};
+  const left = new Promise((resolve, reject) => {
+    tell = async (where) => {
+      if (where !== tab) return;
+      // A download leaves the page where it was, and the news of a page can come after Form's first call to it.
+      const now = await chrome.webNavigation.getFrame({ tabId: tab, frameId }).catch(() => null);
+      if (now?.documentId === documentId && now.documentLifecycle === 'active') return;
+      // The script may have started in the new page instead. Then it answers before anything asked after it.
+      await chrome.scripting.executeScript({ target: { tabId: tab }, injectImmediately: true, func: () => {} }).catch(() => {});
+      if (frameId === 0) resolve([]);
+      else reject(new Error(`Frame with ID ${frameId} was removed.`));
+    };
+    leaving.add(tell);
+  });
+  return /** @type {Promise<T[]>} */ (Promise.race([work, left])).finally(() => leaving.delete(tell));
 }
 
 /** Page engine functions that only look. */
@@ -183,7 +225,7 @@ export async function callPage(tab, name, args = [], frame, retries = 5) {
   let started = false;
   try {
     await wake(tab).catch(() => {});
-    await inTime(awake(tab, addEngine(tab, target)), ANSWER_MS);
+    const asked = await inTime(awake(tab, addEngine(tab, target)), ANSWER_MS);
     started = true;
     const running = chrome.scripting.executeScript({
       target,
@@ -198,7 +240,7 @@ export async function callPage(tab, name, args = [], frame, retries = 5) {
       },
       args: /** @type {[string, any[]]} */ ([name, args]),
     });
-    results = await inTime(awake(tab, running), name === 'attachFile' ? UPLOAD_MS : ANSWER_MS);
+    results = await inTime(awake(tab, whileThere(tab, asked, running)), name === 'attachFile' ? UPLOAD_MS : ANSWER_MS);
   } catch (/** @type {any} */ error) {
     if (error instanceof FormError) throw error;
     if (/showing error page/i.test(error.message)) {
