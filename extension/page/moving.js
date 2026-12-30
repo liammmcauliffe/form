@@ -16,7 +16,7 @@
   const REPLY_MS = 3000;
 
   /** Looking at more moving elements than this would itself take a while, so Form just waits. */
-  const MOST = 300;
+  const MOST = 32;
 
   /** The attributes that only change how a drawing looks. */
   const DRAWING = /^(?:d|points|transform|gradientTransform|viewBox|offset|width|height|[xy][12]?|c[xy]|f[xy]|r[xy]?|(?:fill|stroke|stop|flood)(?:-[a-z]+)*|opacity|filter|mask|clip-path)$/;
@@ -27,16 +27,13 @@
   const MATTERS = 'input, select, textarea, button, a, label, iframe, dialog, progress, output, [contenteditable], [tabindex="0"], [onclick], [aria-live], [aria-busy]';
   const NAMED = ['spinner', 'loading', 'loader', 'progress', 'skeleton', 'error', 'invalid', 'modal'].map((name) => `[class*=${name} i], [id*=${name} i]`).join(', ');
   const INSIDE = `${MATTERS}, ${NAMED}, [role]:not([role=img], [role=presentation], [role=none])`;
-  const AROUND = `${MATTERS}, ${NAMED}, ${['alert', 'alertdialog', 'button', 'combobox', 'dialog', 'link', 'listbox', 'log', 'progressbar', 'status', 'timer'].map((role) => `[role=${role}]`).join(', ')}`;
-  /** The same signs of work as look() goes by. */
-  const BUSY = '[aria-busy=true], [class*=spinner i], [class*=loading i]';
+  const AROUND = `form, main, [role=form], [role=main], ${MATTERS}, ${NAMED}, ${['alert', 'alertdialog', 'button', 'combobox', 'dialog', 'link', 'listbox', 'log', 'progressbar', 'status', 'timer'].map((role) => `[role=${role}]`).join(', ')}`;
+  /** A separate indicator can be still while a background keeps moving. */
+  const BUSY = `[aria-busy=true], progress, [role=progressbar], [role=status], [aria-label*=loading i], [aria-label*="please wait" i], ${NAMED}`;
 
   /** @typedef {{first: number, last: number, isReply: boolean, address: string, parent?: Element | null, place?: string}} Movement */
-  /** @type {WeakMap<Node, Movement>} */
-  const movements = new WeakMap();
-  /** What has moved for long enough that it may be a decoration. @type {Set<Element>} */
-  const endless = new Set();
-
+  /** @type {Map<Element, Movement>} */
+  const movements = new Map();
   let acted = -Infinity;
   for (const type of ['pointerdown', 'click', 'input', 'change', 'keydown', 'submit', 'drop']) {
     addEventListener(type, () => void (acted = Date.now()), { capture: true, passive: true });
@@ -62,7 +59,7 @@
     type === 'attributes' && (attributeName === 'style' || (target instanceof SVGElement && DRAWING.test(attributeName ?? '')));
 
   /** Notes a change, and says whether settle() has to wait for it. It runs on every change, so it looks at the page once for each long movement at most. @param {MutationRecord} record @param {number} now */
-  const countsAsChange = (record, now) => {
+  const note = (record, now) => {
     const element = /** @type {Element} */ (record.target);
     if (!isMovement(record)) {
       // It has changed in another way, so it has to prove itself again.
@@ -81,12 +78,28 @@
       movement.parent = whole.parentElement;
       movement.place = whole.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? placeOf(whole) : '';
     }
-    if (!movement.place || now - movement.first < ENDLESS_MS) return true;
-    if (!endless.has(element)) {
-      if (endless.size > 500) for (const other of endless) if (now - (movements.get(other)?.last ?? 0) > REST_MS) endless.delete(other);
-      endless.add(element);
+    return !movement.place || now - movement.first < ENDLESS_MS;
+  };
+
+  /** Skip large batches entirely. Forget their history too, since a skipped change may repurpose a drawing.
+   * @param {MutationRecord[]} records @param {number} now */
+  const countsAsChange = (records, now) => {
+    if (records.length > MOST) {
+      movements.clear();
+      return true;
     }
-    return false;
+    let counts = false;
+    let removed = false;
+    for (const record of records) {
+      if (record.type === 'childList' && record.removedNodes.length) removed = true;
+      if (note(record, now)) counts = true;
+    }
+    if (removed) for (const element of movements.keys()) if (!element.isConnected) movements.delete(element);
+    if (movements.size > MOST) {
+      movements.clear();
+      return true;
+    }
+    return counts;
   };
 
   /** Whether an element, or the layer it's on, is in front of a question or the middle of the window. @param {Element} whole @param {Element[]} controls */
@@ -119,12 +132,10 @@
     const now = Date.now();
     /** @type {[Element, Movement][]} */
     const recent = [];
-    for (const element of endless) {
-      const movement = movements.get(element);
-      if (!element.isConnected || !movement || now - movement.last > REST_MS) endless.delete(element);
+    for (const [element, movement] of movements) {
+      if (!element.isConnected || now - movement.last > REST_MS) movements.delete(element);
       else if (now - movement.last <= quietMs) recent.push([element, movement]);
     }
-    if (recent.length > MOST) return 'page';
 
     /** Each with its place. @type {Map<Element, string>} */
     const moving = new Map();
@@ -137,7 +148,6 @@
         continue;
       }
       // The page has gone on to its next part, or has put this to another use, so it has to prove itself again.
-      endless.delete(element);
       if (movement.address === location.href) movements.delete(element);
       else movements.set(element, { first: now, last: now, isReply: false, address: location.href });
       isSame = false;
@@ -146,7 +156,7 @@
     if (!moving.size) return undefined;
 
     const controls = [...document.querySelectorAll(CONTROLS)].filter((control) => !control.closest(BESIDE_THE_POINT) && visible(control));
-    if (!controls.length || [...document.querySelectorAll(BUSY)].some(visible)) return 'page';
+    if (!controls.some((control) => control.closest('form, [role=form]')) || [...document.querySelectorAll(BUSY)].some(visible)) return 'page';
     const inView = controls.filter((control) => {
       const { top, bottom } = control.getBoundingClientRect();
       return bottom > 0 && top < innerHeight;
@@ -155,7 +165,7 @@
     const pointedTo = new Set([...document.querySelectorAll(pointers.map((name) => `[${name}]`).join())]
       .flatMap((element) => pointers.flatMap((name) => (element.getAttribute(name) ?? '').split(/\s+/))));
     const isDecoration = (/** @type {Element} */ whole) =>
-      !whole.matches(INSIDE) && !whole.querySelector(INSIDE) && !whole.closest(AROUND) && !isPointedTo(whole, pointedTo) && !covers(whole, inView);
+      whole.parentElement !== document.body && !whole.matches(INSIDE) && !whole.querySelector(INSIDE) && !whole.closest(AROUND) && !isPointedTo(whole, pointedTo) && !covers(whole, inView);
     return [...moving.keys()].every(isDecoration) ? 'decoration' : 'page';
   };
 

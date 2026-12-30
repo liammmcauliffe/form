@@ -33,6 +33,14 @@ const server = createServer((request, response) => {
         turn($('#decor'));
         setInterval(() => $('path').setAttribute('d', 'M' + performance.now() / 20 % 50 + ' 0h9'), 40);
       }
+      if (kind === 'inline') spinner($('#more'));
+      if (kind === 'status') {
+        const status = document.createElement('div');
+        status.setAttribute('role', 'progressbar');
+        status.textContent = 'Please wait';
+        document.body.append(status);
+      }
+      if (kind === 'wipe') $('#name').onchange = () => setTimeout(() => { $('#name').value = ''; }, 3000);
       if (kind === 'layer') turn($('#always'));
       if (kind === 'answer') $('#name').onchange = () => {
         const element = spinner($('#more'));
@@ -59,7 +67,7 @@ before(async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   url = `http://localhost:${/** @type {any} */ (server.address()).port}`;
   form = await startForm();
-  await Promise.all(['decorated', 'press', 'layer', 'answer', 'late-answer'].map(async (kind) => { pages[kind] = await form.call('open_application', { url: `${url}/${kind}` }); }));
+  await Promise.all(['decorated', 'press', 'layer', 'answer', 'late-answer', 'inline', 'status', 'wipe'].map(async (kind) => { pages[kind] = await form.call('open_application', { url: `${url}/${kind}` }); }));
   // Long enough for a decoration to be known as one.
   await new Promise((resolve) => setTimeout(resolve, 10_000));
 });
@@ -82,12 +90,32 @@ const callQuickly = async (name, args) => {
 
 // Each has a page of its own and spends its time waiting, so they run at the same time.
 describe('a page that a script keeps moving', { concurrency: true }, () => {
-  test('a decoration that never stops moving is only waited out at first', async () => {
+  test('a reread skips decoration but the check before a press still waits', async () => {
     const page = pages.decorated;
     assert.deepEqual(labels(await callQuickly('read_form', { tab: page.tab })), ['First name']);
-    const filled = await callQuickly('fill_form', { tab: page.tab, answers: [{ field: field(page, 'First name').id, value: 'Ada' }] });
+    const filled = await form.call('fill_form', { tab: page.tab, answers: [{ field: field(page, 'First name').id, value: 'Ada' }] });
     assert.equal(filled.results[0].status, 'filled');
-    assert.deepEqual(labels((await callQuickly('press_button', { tab: page.tab, button: next(page) })).form), ['City']);
+    // A pre-press read also counts earlier quiet time, but must still catch a late change.
+    await form.page('/decorated').evaluate(() => {
+      setTimeout(() => document.querySelector('#next')?.setAttribute('disabled', ''), 2500);
+    });
+    assert.equal((await form.call('press_button', { tab: page.tab, button: next(page) })).status, 'disabled');
+  });
+
+  for (const kind of ['inline', 'status']) {
+    test(`a reread waits for a delayed question with a long-running ${kind} indicator`, async () => {
+      const page = pages[kind];
+      await form.page('/' + kind).evaluate(() => {
+        setTimeout(() => { document.querySelector('#more')?.insertAdjacentHTML('beforeend', '<label>City <input></label>'); }, 2500);
+      });
+      assert.deepEqual(labels(await form.call('read_form', { tab: page.tab })), ['First name', 'City']);
+    });
+  }
+
+  test('a decorated page can silently clear an answer several seconds later', async () => {
+    const page = pages.wipe;
+    const filled = await form.call('fill_form', { tab: page.tab, answers: [{ field: field(page, 'First name').id, value: 'Ada' }] });
+    assert.equal(filled.results[0].status, 'empty');
   });
 
   test('a page that shows a spinner before its questions is waited for', async () => {
