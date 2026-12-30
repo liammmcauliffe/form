@@ -64,3 +64,22 @@ test('a zip code can change what a dropdown offers', async () => {
   const { form: now } = await form.call('fill_form', { tab: page.tab, answers: [{ field: field(page, 'Zip code').id, value: '32605' }] });
   assert.deepEqual(field(now, 'Which office?').options, ['Gainesville']);
 });
+
+test('a dropdown answered along with the one it depends on shows what it offers now', async () => {
+  let page = await form.call('open_application', { url: `${url}/both` });
+  const fill = async (/** @type {Record<string, string>} */ sent) => {
+    const answers = Object.entries(sent).map(([label, value]) => ({ field: field(page, label).id, value }));
+    const reply = await form.call('fill_form', { tab: page.tab, answers });
+    assert.deepEqual(reply.results.map((/** @type {any} */ { status }) => status), answers.map(() => 'filled'));
+    page = reply.form;
+  };
+  await fill({ 'Which office?': 'London', 'Which team?': 'Sales' });
+  assert.deepEqual(field(page, 'Which team?').options, ['Sales']);
+  const before = await form.page('/both').evaluate(() => ({ .../** @type {any} */ (window).opened }));
+
+  // The page empties the team when the office changes.
+  await form.page('/both').evaluate(() => document.querySelector('#office')?.addEventListener('click', () => { /** @type {any} */ (document.querySelector('#team')).innerHTML = '<span data-placeholder>Select</span>'; }));
+  await fill({ 'Which office?': 'Berlin' });
+  assert.deepEqual(field(page, 'Which team?').options, ['Design', 'Research']);
+  assert.ok((await form.page('/both').evaluate(() => /** @type {any} */ (window).opened.team)) > before.team);
+});

@@ -66,25 +66,45 @@
     return !element.closest('form') && Boolean(element.closest('[role=search]'));
   };
 
+  // Fade-ins stay at zero in a background tab, so an animated element still counts.
+  const seesThrough = (/** @type {Element} */ element, /** @type {CSSStyleDeclaration} */ style) =>
+    (style.opacity === '0' && !element.getAnimations().length) ||
+    /^rect\((0|1)px, (0|1)px/.test(style.clip) || /^inset\((50|100)%/.test(style.clipPath);
+
+  /** What insideOf() has worked out, which holds only while nothing can change. @type {() => Map<Element, {left: number, top: number} | null>} */
+  const worked = form.onceWhileLooking(() => new Map());
+  /**
+   * How far everything in an element is scrolled away, or null if the element hides what's in it.
+   * Questions share most of what they're in, so it's worked out once for all of them.
+   * @param {Element | null} element @returns {{left: number, top: number} | null}
+   */
+  const insideOf = (element) => {
+    if (!element) return { left: 0, top: 0 };
+    const known = worked();
+    const earlier = known.get(element);
+    if (earlier !== undefined) return earlier;
+    const look = () => {
+      const style = getComputedStyle(element);
+      if (seesThrough(element, style)) return null;
+      const box = element.getBoundingClientRect();
+      if (style.overflow !== 'visible' && style.display !== 'contents' && (box.width < 2 || box.height < 2)) return null;
+      const outer = insideOf(element.parentElement);
+      if (!outer || element === document.documentElement || element === document.body) return outer;
+      return { left: outer.left + element.scrollLeft, top: outer.top + element.scrollTop };
+    };
+    const now = look();
+    known.set(element, now);
+    return now;
+  };
+
   /** Whether a person could see an element. Traps for bots are usually see-through, clipped or off the page. */
   const shown = (/** @type {Element} */ element) => {
     const box = element.getBoundingClientRect();
-    if (box.width < 2 || box.height < 2 || getComputedStyle(element).visibility !== 'visible') return false;
-    let [right, bottom] = [box.right + scrollX, box.bottom + scrollY];
-    for (let node = /** @type {Element | null} */ (element); node; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      // Fade-ins stay at zero in a background tab, so an animated element still counts.
-      if (style.opacity === '0' && !node.getAnimations().length) return false;
-      if (/^rect\((0|1)px, (0|1)px/.test(style.clip) || /^inset\((50|100)%/.test(style.clipPath)) return false;
-      if (node === element) continue;
-      const outer = node.getBoundingClientRect();
-      if (style.overflow !== 'visible' && style.display !== 'contents' && (outer.width < 2 || outer.height < 2)) return false;
-      if (node !== document.documentElement && node !== document.body) {
-        right += node.scrollLeft;
-        bottom += node.scrollTop;
-      }
-    }
-    return right > 0 && bottom > 0;
+    if (box.width < 2 || box.height < 2) return false;
+    const style = getComputedStyle(element);
+    if (style.visibility !== 'visible' || seesThrough(element, style)) return false;
+    const outer = insideOf(element.parentElement);
+    return outer !== null && box.right + scrollX + outer.left > 0 && box.bottom + scrollY + outer.top > 0;
   };
 
   const SILENT = 'script, style, noscript, template, svg, select, textarea, button, [role="button"], [role="listbox"], [role="alert"], [role="log"], [aria-live], [id$="live-region"], [id$="placeholder"]';

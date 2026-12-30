@@ -364,6 +364,7 @@
    */
   const scan = form.onceWhileLooking(() => form.looking(() => {
     if (isCaptcha || (window !== top && (innerWidth < 10 || innerHeight < 10))) return [];
+    const started = performance.now();
     const questions = gather();
     /** Which question each control, and each choice's label, belongs to. @type {Map<Element, number>} */
     const owner = new Map();
@@ -696,6 +697,7 @@
     const totals = new Map();
     for (const name of keys) totals.set(name, (totals.get(name) ?? 0) + 1);
     captchaBoxes = [];
+    form.lookMs = performance.now() - started;
     return described.flatMap((field, index) => {
       if (field.kind === 'text' && CAPTCHA_BOX.test(field.label)) {
         captchaBoxes.push(boxOf(field.element));
