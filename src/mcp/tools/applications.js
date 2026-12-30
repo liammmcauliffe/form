@@ -1,3 +1,4 @@
+import { companyName, postingKey } from '../../shared/postings.js';
 import { openJob } from '../open-job.js';
 import { checkHistory } from '../history.js';
 import { z } from 'zod';
@@ -28,10 +29,23 @@ export const applicationTools = [
       if (status === 'retry_later') return { status, message: "This site wasn't working a little while ago, so Form is giving it time. list_applications says when to try again. Continue with a different job now." };
       if (status) return { status, message: 'Skipped before opening. Continue with a different employer in this batch now. Do not count this as a submission.' };
       const { url, employer, job, goOn } = input;
+      const key = postingKey(url);
+      const company = companyName(employer ?? '');
+      const opening = link.jobs?.opening;
+      const duplicate = opening?.has(key);
+      if (duplicate || (company && opening && [...opening.values()].includes(company))) {
+        return { status: duplicate ? 'duplicate_job' : 'repeat_employer', message: 'Another request is opening this job or employer. Check its result before continuing.' };
+      }
       const started = Date.now();
-      const form = await link.request('application.open', { url });
-      link.jobs?.tabs.delete(form.tab);
-      return goOn && employer && job ? openJob({ url, employer, job }, form, link, started) : form;
+      if (goOn && employer && job) opening?.set(key, company);
+      try {
+        const form = await link.request('application.open', { url });
+        link.jobs?.tabs.delete(form.tab);
+        if (!goOn || !employer || !job) return form;
+        return await openJob({ url, employer, job }, form, link, started);
+      } finally {
+        if (goOn && employer && job) opening?.delete(key);
+      }
     },
   },
   {

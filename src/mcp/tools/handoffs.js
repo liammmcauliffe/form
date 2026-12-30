@@ -105,7 +105,8 @@ export async function includeHandoffs(link, reply) {
       const work = link.jobs.tabs.get(item.tab);
       if (!work || work.handoff !== item.id) continue;
       logOutcome(work, item.result, 'submitted');
-      if (!item.result.logged || !(await finish(item.id, link))) continue;
+      if (reply.id === item.id) reply.logged = item.result.logged;
+      if (work.saveFailed || !item.result.logged || !(await finish(item.id, link))) continue;
       item.finished = true;
       await closeSubmitted(link, item.tab, work, item.result);
     }
@@ -151,6 +152,11 @@ export const handoffTools = [
       const nextAction = 'Keep this tab open. Continue with the next eligible job now. Revisit this one when the Applicant answers.';
       if (input.reason !== 'agreement') {
         if (work) await includeHandoffs(link, saved);
+        if (saved.logged === 'submitted') {
+          return { ...saved, nextAction: saved.saved === false
+            ? 'Already submitted. Save the missing copy with save_job and finish the Handoff. Do not submit again.'
+            : 'Already submitted. Continue with the next eligible job.' };
+        }
         return { ...saved, nextAction };
       }
       const question = String(input.question).trim();

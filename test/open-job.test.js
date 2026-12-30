@@ -1,10 +1,10 @@
 import { saveHandoff, finishHandoff, answerHandoff } from '../src/store/handoffs.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { JobProgress } from '../src/mcp/job-progress.js';
+import { JobProgress, closeSubmitted } from '../src/mcp/job-progress.js';
 import { tools } from '../src/mcp/tools/index.js';
 import { runTool } from '../src/mcp/run-tool.js';
 
@@ -157,4 +157,74 @@ test('a job opened with goOn waits for review when Auto-submit is off', async (t
   assert.equal(result.logged, 'ready to submit');
   assert.equal(site.received.Review, undefined);
   assert.equal((await bot.call('list_tabs')).tabs[0].ready_to_submit, true);
+});
+
+test('overlapping opens check the posting and employer before either job has been logged', async (t) => {
+  const { call, calls } = practice(t, { 'application.open': page });
+  const [first, same, employer] = await Promise.all([
+    call('open_application', job),
+    call('open_application', { ...job, url: job.url + '?utm_source=search', resumePending: true }),
+    call('open_application', { ...job, url: job.url + '2', employer: 'Example Inc.' }),
+  ]);
+  assert.equal(first.logged, 'started');
+  assert.equal(same.status, 'duplicate_job');
+  assert.equal(employer.status, 'repeat_employer');
+  assert.deepEqual(calls, ['application.open']);
+  assert.equal((await call('open_application', { ...job, resumePending: true })).form.tab, 1);
+});
+
+test('a confirmed submission stays logged and open when its copy cannot be saved', async (t) => {
+  const { call, calls } = practice(t, {
+    'application.open': page,
+    'application.submit': { status: 'submitted', form: page },
+    'tabs.close': { results: [{ status: 'closed' }] },
+  });
+  await call('open_application', job);
+  writeFileSync(join(String(process.env.FORM_HOME), 'jobs'), 'directory unavailable');
+  const sent = await call('submit_application', { tab: 1 });
+  assert.equal(sent.status, 'submitted');
+  assert.equal(sent.saved, false);
+  assert.equal(sent.logged, 'submitted');
+  assert.equal(sent.closed, false);
+  assert.ok(!calls.includes('tabs.close'));
+  assert.equal((await call('open_application', job)).status, 'duplicate_job');
+});
+
+test('an automatic close cannot discard the next job that got the same tab number', async () => {
+  const jobs = new JobProgress();
+  jobs.start(1, job);
+  const work = jobs.tabs.get(1);
+  assert.ok(work);
+  const next = { ...job, url: job.url + '2' };
+  const link = { jobs, request: async () => {
+    jobs.start(1, next);
+    return { results: [{ status: 'closed' }] };
+  } };
+  await closeSubmitted(/** @type {any} */ (link), 1, work, { status: 'submitted', logged: 'submitted' });
+  assert.equal(jobs.forTab(1, next.url)?.job, next);
+});
+
+test('a confirmed CAPTCHA Handoff stays available when the job copy failed', async (t) => {
+  const request = { ...job, tab: 1, session: 'practice', reason: 'captcha', note: 'Check', sendWhenSolved: true };
+  const replies = {
+    'application.open': page,
+    'handoff.set_aside': { id: '', tab: 1, jobUrl: job.url },
+    'handoff.states': {},
+    'handoff.refresh': {},
+    'tabs.close': { results: [{ status: 'closed' }] },
+  };
+  const { call, calls } = practice(t, replies);
+  await call('open_application', job);
+  const { id } = saveHandoff(request);
+  replies['handoff.set_aside'].id = id;
+  replies['handoff.states'] = { [id]: { tab_open: true } };
+  finishHandoff(id, { status: 'submitted', evidence: 'Received' });
+  writeFileSync(join(String(process.env.FORM_HOME), 'jobs'), 'directory unavailable');
+  const result = await call('set_aside', request);
+  assert.equal(result.saved, false);
+  assert.equal(result.logged, 'submitted');
+  assert.match(result.nextAction, /Do not submit again/);
+  assert.equal(result.handoffs[0].result.logged, 'submitted');
+  assert.equal((await call('list_handoffs')).handoffs[0].id, id);
+  assert.ok(!calls.includes('tabs.close'));
 });

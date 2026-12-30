@@ -4,12 +4,14 @@ import { saveJob } from '../store/jobs.js';
 import { needsDecision } from './sensitive.js';
 
 /** @typedef {{url: string, employer: string, job: string}} Job */
-/** @typedef {{job: Job, posting?: string, written: Map<string, string>, handoff?: string, changed?: boolean}} Progress */
+/** @typedef {{job: Job, posting?: string, written: Map<string, string>, handoff?: string, changed?: boolean, saveFailed?: boolean}} Progress */
 
 // Keep drafts only for this Bot session. A restarted Bot can still use save_job and log_jobs.
 export class JobProgress {
   /** @type {Map<string, string>} */
   postings = new Map();
+  /** A second request can arrive before Chrome returns the first tab and Form logs it. @type {Map<string, string>} */
+  opening = new Map();
   /** @type {Map<number, Progress>} */
   tabs = new Map();
 
@@ -57,8 +59,10 @@ export function keepJob(work, reply, extra) {
     const answers = [...work.written].map(([question, answer]) => ({ question, answer }));
     const { job } = saveJob({ ...work.job, posting: extra.posting ?? work.posting, letter: extra.letter, answers: work.changed ? answers : undefined });
     work.changed = false;
+    work.saveFailed = false;
     reply.saved = { posting: Boolean(job.posting), letter: Boolean(job.letter), answers: job.answers?.length };
   } catch {
+    work.saveFailed = true;
     reply.saved = false;
   }
 }
@@ -79,7 +83,11 @@ export function logOutcome(work, reply, outcome) {
 /** @param {import('./link.js').Link} link @param {number} tab @param {Progress} work @param {any} result */
 export async function closeSubmitted(link, tab, work, result) {
   if (result.status !== 'submitted' || result.logged !== 'submitted') return;
+  if (work.saveFailed || link.jobs.tabs.get(tab) !== work) {
+    result.closed = false;
+    return;
+  }
   const closed = await link.request('tabs.close', { tabs: [tab], submittedJob: work.job.url }).catch(() => null);
   result.closed = closed?.results?.[0]?.status === 'closed';
-  link.jobs.tabs.delete(tab);
+  if (result.closed && link.jobs.tabs.get(tab) === work) link.jobs.tabs.delete(tab);
 }
