@@ -241,13 +241,16 @@
     return [element];
   };
 
-  /** The controls on the page, gathered into questions. @returns {{kind: string, multi: boolean, controls: any[]}[]} */
+  /** The same, for any element, leaving out what isn't part of applying. */
+  const partOf = (/** @type {any} */ element) =>
+    (!element.matches(CANDIDATES) && !partIn(element)) || form.inChat(element) || form.isJobSearch(element) ? undefined : kindOf(element);
+
+  /** The controls on the page, gathered into questions. `part` is what each control is by itself. @returns {{kind: string, part: string, multi: boolean, controls: any[]}[]} */
   const gather = () => {
     /** @type {Map<any, string>} */
     const kinds = new Map();
     for (const element of everywhere()) {
-      if ((!element.matches(CANDIDATES) && !partIn(element)) || form.inChat(element) || form.isJobSearch(element)) continue;
-      const kind = kindOf(element);
+      const kind = partOf(element);
       if (kind) kinds.set(element, kind);
     }
     // Styled controls may expose both a native input and a second ARIA control
@@ -299,6 +302,7 @@
       const single = kind === 'checkbox' && controls.length === 1 && !(element.closest('fieldset') && AGREES.test(choiceText(element)));
       questions.push({
         kind: single ? 'check' : ['radio', 'checkbox', 'press'].includes(kind) ? 'toggles' : kind,
+        part: kind,
         multi: (kind === 'checkbox' && !single) || kind === 'popup',
         controls,
       });
@@ -358,6 +362,9 @@
   /** @type {Element[]} */
   let captchaBoxes = [];
 
+  /** For each question found by the last look, a way to describe it again by itself. @type {Map<string, () => Field | undefined>} */
+  let lookAgain = new Map();
+
   /**
    * Describes each question: its label, help text, error and whether it's required.
    * @returns {Field[]}
@@ -373,7 +380,7 @@
     });
     const allControls = questions.flatMap(({ controls }, index) => controls.map((control) => ({ control, index })));
 
-    const described = questions.map(({ kind, multi, controls }, index) => {
+    const describe = (/** @type {{kind: string, multi: boolean, controls: any[]}} */ { kind, multi, controls }, /** @type {number} */ index) => {
       const element = controls[0];
       const isGroup = kind === 'toggles';
       const contains = (/** @type {Element} */ node) => controls.every((control) => node.contains(control));
@@ -688,7 +695,8 @@
         // Some widgets start aria-invalid before a person has typed anything.
         error: complaint ?? (refused || (invalid && !(kind === 'finder' && !part?.control.value) ? 'Not accepted' : undefined)),
       };
-    });
+    };
+    const described = questions.map(describe);
 
     /** @type {Map<string, number>} */
     const counts = new Map();
@@ -697,6 +705,9 @@
     const totals = new Map();
     for (const name of keys) totals.set(name, (totals.get(name) ?? 0) + 1);
     captchaBoxes = [];
+    /** @type {typeof lookAgain} */
+    const again = new Map();
+    lookAgain = again;
     form.lookMs = performance.now() - started;
     return described.flatMap((field, index) => {
       if (field.kind === 'text' && CAPTCHA_BOX.test(field.label)) {
@@ -706,11 +717,71 @@
       if (field.kind === 'file' || (field.kind === 'check' && /^(?:show|display|reveal) (?:my )?passwords?$/i.test(field.label))) return [];
       const name = keys[index];
       counts.set(name, (counts.get(name) ?? 0) + 1);
-      return [{ ...field, id: idOf(field.element, name, `${counts.get(name)} of ${totals.get(name)}`) }];
+      const id = idOf(field.element, name, `${counts.get(name)} of ${totals.get(name)}`);
+      const { part, controls } = questions[index];
+      again.set(id, () => (controls.every((control) => partOf(control) === part) ? { ...describe(questions[index], index), id } : undefined));
+      return [{ ...field, id }];
     });
   }));
 
   const fieldOf = (/** @type {Element} */ element) => scan().find((/** @type {Field} */ field) => field.element === element);
+
+  /**
+   * What Form found before an answer, kept for the next one, because most answers change nothing
+   * about which questions there are. Only filling uses it: checking and reading always look for themselves.
+   * @type {{fields: Map<string, Field>, again: typeof lookAgain, own: Element[], url: string} | undefined}
+   */
+  let kept;
+  const changes = new MutationObserver((records) => notice(records));
+  const forget = () => {
+    kept = undefined;
+    changes.disconnect();
+  };
+  /**
+   * Whether a change can add, remove or replace questions. Many pages mark a question as touched, or
+   * copy what's typed into the `value` attribute. That can only change what one looks like or asks,
+   * which questionFor() checks by itself.
+   */
+  const matters = (/** @type {MutationRecord} */ { type, attributeName, oldValue, target }) => {
+    if (type !== 'attributes') return true;
+    if (attributeName === 'class' || attributeName === 'style') return false;
+    if (attributeName === 'value' && target instanceof HTMLInputElement && !['button', 'submit', 'reset', 'image', 'radio', 'checkbox', 'hidden'].includes(target.type)) return false;
+    return /** @type {Element} */ (target).getAttribute(attributeName ?? '') !== oldValue;
+  };
+  const notice = (/** @type {MutationRecord[]} */ records) => {
+    if (records.some(matters)) forget();
+  };
+
+  const keep = () => {
+    forget();
+    const fields = scan();
+    const own = [...document.getElementsByTagName('*')].filter((element) => element.localName.includes('-'));
+    // Changes inside an element of the page's own kind can't be noticed from out here.
+    if (own.some(form.shadowOf)) return;
+    kept = { fields: new Map(fields.map((/** @type {Field} */ field) => [field.id, field])), again: lookAgain, own, url: location.href };
+    changes.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true });
+  };
+
+  /** Everything about a question that says what it asks. An error, or being filled in, doesn't. */
+  const asks = (/** @type {Field} */ { element, controls, error, ...rest }) => JSON.stringify([rest, rest.kind === 'toggles' ? controls.map(choiceText) : []]);
+
+  /**
+   * The question with an id, to answer it now. A page can change what a question asks without
+   * changing any element, such as with a style for `:checked`. So this one is always described
+   * again, and if it isn't the same question in every way, Form goes over the whole page.
+   * @param {string} id @returns {Field | undefined}
+   */
+  form.questionFor = (id) => form.looking(() => {
+    notice(changes.takeRecords());
+    const before = kept?.fields.get(id);
+    if (kept && before && form.elementOf(id) === before.element && location.href === kept.url && !kept.own.some(form.shadowOf)) {
+      const now = kept.again.get(id)?.();
+      if (now && asks(now) === asks(before)) return now;
+    }
+    keep();
+    const element = form.elementOf(id);
+    return element && fieldOf(element);
+  });
 
   form.captchaBoxes = () => {
     scan();

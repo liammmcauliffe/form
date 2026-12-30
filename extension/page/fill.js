@@ -117,22 +117,12 @@
     return { found };
   };
 
-  /**
-   * Finds a question again after the page may have changed. The page can use the same elements for
-   * another question by then, so go by the id that a new look gives them.
-   */
-  const lookAgain = (/** @type {any} */ { id }) => form.looking(() => {
-    form.scan();
-    const element = form.elementOf(id);
-    return element && fieldOf(element);
-  });
-
   /** Clicks a choice, or its label if the page ignores that. @param {any} field @param {any} control */
   const flip = async (field, control) => {
     const before = isOn(control);
     const text = choiceText(control);
     // One that looks ignored may be showing another choice by now, which nobody asked for.
-    const isIgnored = () => control.isConnected && isOn(control) === before && choiceText(control) === text && lookAgain(field)?.controls.includes(control);
+    const isIgnored = () => control.isConnected && isOn(control) === before && choiceText(control) === text && form.questionFor(field.id)?.controls.includes(control);
     if (control instanceof HTMLInputElement) control.click();
     else press(choiceIn(control) ?? control);
     await sleep(30);
@@ -269,7 +259,7 @@
         const want = /** @type {any[]} */ (found).some((option) => option.text === text);
         if (!want && !field.multi) continue;
         // Each press can make the page redraw, so find the choices again after it.
-        now ??= optionsOf(lookAgain(field) ?? { controls: [] });
+        now ??= optionsOf(form.questionFor(field.id) ?? { controls: [] });
         const control = now.find((/** @type {any} */ option) => option.text === text)?.control;
         if (!control || isOn(control) === want) continue;
         await flip(field, control);
@@ -403,6 +393,7 @@
 
   form.fillers.push({
     matches: fieldOf,
+    find: form.questionFor,
 
     async fill(/** @type {any} */ element, /** @type {any} */ value, /** @type {any} */ field) {
       if (field.controls.every((/** @type {any} */ control) => control.disabled || control.getAttribute('aria-disabled') === 'true')) {

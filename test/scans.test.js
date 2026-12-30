@@ -33,10 +33,16 @@ const REUSED = `<form><fieldset><legend></legend></fieldset><fieldset><legend></
   draw();
 </script>`;
 
+/** The first answer changes what the second question asks, but only its style, so no element changes. */
+const RESTYLED = `<style>.after { display: none } form:has(:checked) .before { display: none } form:has(:checked) .after { display: inline }</style>
+  <form><p><label>I work nights <input type="checkbox"></label></p><p><label><span class="before">Earliest start</span><span class="after">Reason for leaving</span> <input id="box"></label></p></form>`;
+
 const server = createServer((request, response) => {
   const [, kind] = (request.url ?? '').split('/');
   response.setHeader('content-type', 'text/html');
-  response.end(`<!doctype html><title>Apply</title>${kind === 'reused' ? REUSED : `<form>${Array.from({ length: 12 }, (_, index) => question(kind, index)).join('')}</form>`}`);
+  response.end(`<!doctype html><title>Apply</title>${kind === 'reused' ? REUSED : kind === 'restyled' ? RESTYLED : `<form>${Array.from({ length: 12 }, (_, index) => question(['touched', 'adds'].includes(kind) ? 'text' : kind, index)).join('')}</form>`}
+    ${kind === 'touched' ? "<script>addEventListener('focusout', ({ target }) => target.closest('p').classList.add('touched'));</script>" : ''}
+    ${kind === 'adds' ? "<script>addEventListener('focusout', ({ target }) => target.closest('p').append(document.createElement('i')));</script>" : ''}`);
 });
 /** @type {Awaited<ReturnType<typeof startForm>>} */
 let form;
@@ -85,15 +91,23 @@ async function looksPerAnswer(kind, value) {
   return ((await fill(3, 12)) - few) / 7;
 }
 
-test('an answer makes Form go over the page once, however many choices the question has', async () => {
+test('an answer that changes nothing else does not make Form go over the page again', async () => {
   assert.deepEqual(
-    [await looksPerAnswer('text', 'Six months'), await looksPerAnswer('select', 'Two years'), await looksPerAnswer('radio', 'Three years')],
-    [1, 1, 1],
+    [await looksPerAnswer('text', 'Six months'), await looksPerAnswer('select', 'Two years'), await looksPerAnswer('radio', 'Three years'), await looksPerAnswer('checkbox', ['One year', 'Three years'])],
+    [0, 0, 0, 0],
   );
 });
 
-test('a question that takes several answers is looked at again only after a press', async () => {
-  assert.equal(await looksPerAnswer('checkbox', ['One year', 'Three years']), 3);
+test('a page that adds something at every answer is gone over once for each, but one that only marks them is not', async () => {
+  assert.deepEqual([await looksPerAnswer('adds', 'Six months'), await looksPerAnswer('touched', 'Six months')], [1, 0]);
+});
+
+test('a question that asks something else after an answer is not filled, even if only its style changed', async () => {
+  const { tab, fields } = await form.call('open_application', { url: `${url}/restyled` });
+  const answers = [true, 'In May'].map((value, index) => ({ field: fields[index].id, value }));
+  const { results } = await form.call('fill_form', { tab, answers });
+  assert.deepEqual(results.map((/** @type {any} */ { status }) => status), ['filled', 'not_found']);
+  assert.equal(await form.page('/restyled').evaluate(() => /** @type {any} */ (document.querySelector('#box')).value), '');
 });
 
 test('an element that the page has used for another choice is not pressed again', async () => {
