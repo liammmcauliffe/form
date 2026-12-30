@@ -720,10 +720,11 @@
   Object.assign(form, { scan, menuOf, fieldOf, choiceText, isOn, dateFormat, datePart, partsFormat });
 
   const SHOWN_OPTIONS = 100;
-  /** Long lists are cut short, with the full count alongside. */
-  form.listed = (/** @type {string[] | undefined} */ options) =>
+  form.SHOWN_OPTIONS = SHOWN_OPTIONS;
+  /** Long lists are cut short, with the full count alongside. `total` is that count for one that wasn't read to its end. */
+  form.listed = (/** @type {string[] | undefined} */ options, /** @type {number} */ total = 0) =>
     options && options.length > SHOWN_OPTIONS
-      ? { options: options.slice(0, SHOWN_OPTIONS), optionsTotal: options.length }
+      ? { options: options.slice(0, SHOWN_OPTIONS), optionsTotal: Math.max(options.length, total) }
       : { options };
 
   /** Only an explicit record heading identifies a repeated job. @param {Element} element */
@@ -756,7 +757,7 @@
         ...((field.kind === 'select' ? isUntouched(field.element) : field.kind === 'date' && isTodayByDefault(field.element, label, value)) && { untouched: true }),
         ...(entry && { workEntry: entry }), type: form.typeOf(field) ?? type, required, value,
         ...(value === true && initialChecks.get(field.element) && { initiallyChecked: true }),
-        ...form.listed(form.optionsOf(field)), description, error,
+        ...form.listed(form.optionsOf(field), field.kind === 'list' ? form.listInfo(field).total : undefined), description, error,
       };
     });
   };

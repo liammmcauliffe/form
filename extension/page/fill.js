@@ -316,7 +316,7 @@
     async list(field, value) {
       const wanted = answers(value);
       if (wanted.length > 1 && !form.isMultiList(field)) {
-        return { status: 'no_match', message: 'This question takes one answer.', ...listed(form.listInfo(field).options) };
+        return { status: 'no_match', message: 'This question takes one answer.', ...listed(form.listInfo(field).options, form.listInfo(field).total) };
       }
       return form.fillList(field, wanted);
     },

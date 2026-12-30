@@ -7,8 +7,9 @@
   /**
    * What each list turned out to be, by field id. `searches` maps an option to the
    * search that found it, and `inside` maps an option to the groups it was seen in, each as
-   * the names to choose on the way there.
-   * @type {Map<string, {options?: string[], multi: boolean, search: boolean, searches: Map<string, string>, inside: Map<string, string[][]>}>}
+   * the names to choose on the way there. `total` is how many options there are when `options`
+   * doesn't have them all, and `isCut` says that Form stopped reading once it had enough to show.
+   * @type {Map<string, {options?: string[], total?: number, isCut?: boolean, multi: boolean, search: boolean, searches: Map<string, string>, inside: Map<string, string[][]>}>}
    */
   const learned = new Map();
   const about = (/** @type {any} */ field) => {
@@ -247,43 +248,116 @@
 
   const texts = (/** @type {{options: {text: string}[]} | undefined} */ list) => [...new Set((list?.options ?? []).map(({ text }) => text))];
 
+  /** How long the page gets to draw the rows after a scroll, unless they're all there sooner. */
+  const DRAW_MS = 50;
+  /** The same for rows that aren't there yet though the page says so. Waiting DRAW_MS took about this long altogether. */
+  const LATE_MS = 80;
+
+  /** How many rows there are in all, if the page says so and only has some of them. @param {OpenList | undefined} list */
+  const sizeOf = (list) => {
+    const sizes = new Set((list?.options ?? []).map(({ element }) => (Number(element.getAttribute('aria-posinset')) > 0 ? Number(element.getAttribute('aria-setsize')) : 0)));
+    const [size] = sizes;
+    return list && !list.loading && sizes.size === 1 && size > list.options.length ? size : 0;
+  };
+
+  /**
+   * Whether the page has drawn every row that's in view: they're numbered without a gap, fill the
+   * view, and none of them still has the words of a row seen somewhere else.
+   * @param {OpenList | undefined} list @param {any} node the part that scrolls @param {Map<string, string>} places where each option was seen
+   */
+  const isDrawn = (list, node, places) => {
+    const size = sizeOf(list);
+    if (!size) return false;
+    const { top, bottom } = node.getBoundingClientRect();
+    const options = /** @type {OpenList} */ (list).options.map(({ element, text }) => ({ text, place: element.getAttribute('aria-posinset'), box: element.getBoundingClientRect() }));
+    const last = options[options.length - 1];
+    return options[0].box.top <= top + 1 && (last.box.bottom >= bottom - 1 || Number(last.place) === size) &&
+      options.every(({ text, place, box }, index) => (places.get(text) ?? place) === place &&
+        (!index || (Number(place) === Number(options[index - 1].place) + 1 && Math.abs(box.top - options[index - 1].box.bottom) <= 1)));
+  };
+
   /**
    * Reads a searchable list to its end. A long one only has the rows in view on the page,
    * so this scrolls through it. With `wanted`, `found` has the rows that say that, and the
    * list is left where the first can be pressed.
-   * @param {() => OpenList | undefined} look @param {string} [wanted]
+   *
+   * With `enough`, it stops once it has more options than that, if the page says how many there
+   * are. `isCut` says that it did. `total` is the page's number, if some rows weren't seen, and
+   * `skipped` says whether that's because they weren't drawn in time.
+   * @param {() => OpenList | undefined} look @param {string} [wanted] @param {number} [enough]
    */
-  const readAll = async (look, wanted) => {
+  const readAll = async (look, wanted, enough = Infinity) => {
     /** @type {Map<string, {text: string, top: number}>} */
     const rows = new Map();
+    /** @type {Map<string, string>} */
+    const places = new Map();
+    const numbers = new Set();
     const scroller = () =>
       /** @type {any} */ (look()?.lists.flatMap((list) => [list, ...(list.parentElement ? [list.parentElement] : []), ...list.querySelectorAll('*')])
         .find((node) => node.scrollHeight > node.clientHeight + 1 && node.clientHeight > 0 && /auto|scroll/.test(getComputedStyle(node).overflowY)));
-    const scrollTo = async (/** @type {any} */ node, /** @type {number} */ top) => {
+    const scrollTo = (/** @type {any} */ node, /** @type {number} */ top) => {
       node.scrollTop = top;
       // Chrome sends no scroll events in a background tab.
       node.dispatchEvent(new Event('scroll'));
-      await sleep(50);
     };
     const start = Date.now();
+    let [steps, size, isCut] = [0, 0, false];
+    // Going faster asks the page for rows sooner. It still gets as long to bring them as if every step had taken LATE_MS.
+    const left = () => Math.max(LATE_MS, start + steps * LATE_MS - Date.now());
+    const hasGap = () => Math.max(0, ...numbers) > numbers.size;
     for (;;) {
       const node = scroller();
       const edge = node ? node.getBoundingClientRect().top - node.scrollTop : 0;
-      for (const { element, text } of look()?.options ?? []) {
+      const list = look();
+      size = node ? sizeOf(list) : 0;
+      for (const { element, text } of list?.options ?? []) {
         const at = Math.round(element.getBoundingClientRect().top - edge);
-        const place = element.getAttribute('aria-posinset') ?? String(at);
-        if (!NOTHING.test(text)) rows.set(`${place} ${text}`, { text, top: node?.scrollTop ?? 0 });
+        const number = element.getAttribute('aria-posinset');
+        const place = number ?? String(at);
+        if (NOTHING.test(text)) continue;
+        rows.set(`${place} ${text}`, { text, top: node?.scrollTop ?? 0 });
+        places.set(text, place);
+        if (size) numbers.add(Number(number));
       }
-      if (!node || Date.now() - start > 6000) break;
+      // One that can't be chosen isn't an option, but it isn't missing either.
+      if (size) for (const row of list?.lists.flatMap((part) => [...part.querySelectorAll('[role="option"][aria-disabled="true"][aria-posinset]')]) ?? []) numbers.add(Number(row.getAttribute('aria-posinset')));
+      isCut = size > 0 && places.size > enough && !hasGap();
+      if (!node || isCut || Date.now() - start > 6000) break;
       const before = node.scrollTop;
-      await scrollTo(node, before + Math.max(20, node.clientHeight * 0.8));
-      if (node.scrollTop <= before) break;
+      steps += 1;
+      scrollTo(node, before + Math.max(20, node.clientHeight * 0.8));
+      if (!size) await sleep(DRAW_MS);
+      else {
+        await sleep(0);
+        if (!isDrawn(look(), node, places)) await until(() => isDrawn(look(), node, places), left());
+      }
+      if (node.scrollTop > before) continue;
+      // The page says there's more, so it may still be adding rows at the end.
+      const hasMore = () => node.scrollTop + node.clientHeight < node.scrollHeight - 1;
+      if (!size || numbers.size >= size || !(await until(hasMore, left()))) break;
     }
     const all = [...rows.values()];
     const { option, several } = wanted === undefined ? { option: undefined, several: false } : match(all, wanted);
     const node = scroller();
-    if (node) await scrollTo(node, option?.top ?? 0);
-    return { options: [...new Set(all.map(({ text }) => text))], option: option && match(look()?.options ?? [], option.text).option, several };
+    if (node) {
+      scrollTo(node, option?.top ?? 0);
+      await sleep(DRAW_MS);
+    }
+    return {
+      options: [...new Set(all.map(({ text }) => text))], option: option && match(look()?.options ?? [], option.text).option, several,
+      isCut, total: size > numbers.size ? size : undefined, skipped: hasGap(),
+    };
+  };
+
+  /**
+   * Reads a searchable list to its end, to choose from. Form may only have looked at its start before.
+   * If this was the first time that the page was asked for some rows, and they came too late, reading
+   * it once more finds them.
+   * @param {any} field @param {() => OpenList | undefined} look @param {string} wanted
+   */
+  const readToChoose = async (field, look, wanted) => {
+    const found = await readAll(look, wanted);
+    return found.skipped && about(field).isCut ? readAll(look, wanted) : found;
   };
 
   /** Finds out what's in each dropdown that hasn't been opened yet. */
@@ -303,7 +377,10 @@
       const { list, look } = await open(field);
       info.multi = Boolean(list?.multi);
       info.search = canType(element) ? !list?.options.length : (list?.options.length ?? 0) >= 50 && Boolean(filterBox(field, list));
-      info.options = isPrompt(element) ? (await readAll(look)).options : texts(list);
+      // The Bot is only shown the start of a long list. Choosing from it reads all of it.
+      const read = isPrompt(element) ? await readAll(look, undefined, form.SHOWN_OPTIONS) : undefined;
+      info.options = read?.options ?? texts(list);
+      Object.assign(info, { total: read?.total, isCut: read?.isCut });
       if (list?.loading && !info.options?.length) Object.assign(info, { options: undefined, search: false });
       await close(field, original);
     }
@@ -464,7 +541,7 @@
    */
   const choosePrompt = async (field, wanted) => {
     const { look } = await open(field);
-    const top = await readAll(look, wanted);
+    const top = await readToChoose(field, look, wanted);
     const outcome = { several: top.several, offered: top.options };
     if (top.several) return outcome;
     const paths = about(field).inside.get(wanted.toLowerCase()) ?? [];
@@ -563,7 +640,7 @@
   const searchPrompt = async (field, query) => {
     const before = chosenTexts(field);
     const { look } = await open(field);
-    const top = await readAll(look, query);
+    const top = await readToChoose(field, look, query);
     let options = top.options;
     // A search that has said nothing yet can still answer later than one that has.
     let quietMs = 0;
