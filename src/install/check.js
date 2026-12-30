@@ -208,7 +208,8 @@ export async function checkExtension(places) {
     });
     const peer = new Peer((message) => socket.write(encodeLine(message)), noAnswer);
     socket.on('data', lineDecoder((message) => void peer.receive(message)));
-    await peer.request('extension.ping', {}, 5000);
+    const { older } = await peer.request('extension.ping', {}, 5000);
+    if (older) return pass('The Form extension is connected. This version uses the toolbar list. Chrome updates Store copies automatically.');
     return pass('The Form extension is connected.');
   } catch {
     return (await chromeIsRunning())

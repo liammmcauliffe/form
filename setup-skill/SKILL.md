@@ -1,6 +1,6 @@
 ---
 name: form-setup
-description: Use for “Update Form”, “sync Form with GitHub”, and requests to upgrade the installed Form software. Set up Form once by interviewing the Applicant and saving their answers and résumé, so Form can fill in job applications by itself. Use when someone asks to set up Form, finish setting it up, or change the answers Form has saved, or when the form skill finds that setup isn't finished.
+description: Use for installing Form, connecting the Chrome extension, repairing a disconnected installation, “Update Form”, “sync Form with GitHub”, and requests to upgrade the installed Form software. Set up Form once by interviewing the Applicant and saving their answers and résumé, so Form can fill in job applications by itself. Use when someone asks to set up Form, finish setting it up, or change the answers Form has saved, or when the form skill finds that setup isn't finished.
 ---
 
 # Set up Form
@@ -13,9 +13,18 @@ You ask the questions once, and Form fills in the answers on every application a
 
 If your app hasn't loaded Form's tools, such as right after installing, don't ask for a restart. Run them as commands instead: `~/Form/form tools` lists them, `~/Form/form tools NAME` explains one, and `~/Form/form call NAME -` runs one with its JSON input on stdin. On Windows, use `~/Form/form.cmd` and `@file.json` in place of `-`.
 
+## Connect Chrome
+
+Use the Chrome profile the Applicant uses for applications. If the local app is missing, follow [INSTALL.md](../INSTALL.md) from the Form folder or [the installation guide](https://raw.githubusercontent.com/liammmcauliffe/form/main/INSTALL.md). The extension alone cannot connect an agent.
+
+- Call `form_status`. If connected, keep that copy. If it returns `olderExtension`, follow its limits for this session. A working Store extension can be behind the local app.
+- If disconnected, open desktop Google Chrome and run `~/Form/form check` (Windows `~/Form/form.cmd check`). Fix any connector errors first. Check `chrome://extensions` for Form. Enable it if disabled. Keep Memory open while edits are pending.
+- Only if missing, run `~/Form/form extension` (Windows `~/Form/form.cmd extension`) or open [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm). Choose **Add to Chrome**, then **Add extension**. If you can't use that screen, send the Applicant the link and just those two steps. Never install a second copy or switch to developer mode to get a newer version.
+- Run the check again and verify `form_status`. If asked only to connect or repair, report the result and stop. During setup, you can save answers locally while Chrome is unavailable. Check again before finishing.
+
 ## 1. See what's there
 
-1. Call `form_status`. If disconnected, run the installed Form check command and repair the connector with setup when needed. Follow the local `INSTALL.md` steps 3 and 4 yourself if you have screen controls. On chrome://extensions, turn Form on if it's off. If it's missing, run Form's `extension` command and follow the steps it prints. Keep Memory open to retry pending edits. Don't reload it with unsaved changes. If a step needs the Applicant, ask only for that step. Verify the connection again and continue saving answers. If Chrome is still unavailable, save through the memory tools and retry the connection at the end.
+1. Follow **Connect Chrome** above.
 2. Call `get_memory`. `missing` lists what Form still needs, with the choices for each. Ask only about those. If nothing is missing, say so, and ask what they'd like to change.
 
 ## 2. Start with the résumé
@@ -68,8 +77,8 @@ Never ask for an email password or an app password, and never set up an email co
 
 ## 5. Finish
 
-1. Call `open_memory`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. The same page sets how Form makes passwords, and whether you write a cover letter where it's optional, which starts turned on. Only the Applicant can change these.
-2. If the extension isn't connected, tell them what `form_status` says to do.
+1. If connected, call `open_memory`. Tell them plainly that Form sends finished applications by itself, and that if they'd rather check each one first, they can turn off Auto-submit there. The same page sets how Form makes passwords, and whether you write a cover letter where it's optional, which starts turned on. Only the Applicant can change these.
+2. If disconnected, tell them what remains to connect Chrome. Never claim setup is complete until `form_status` confirms the connection.
 3. Call `get_memory` again. Say in a sentence or two what's saved and what's still missing, and give them a first message to try, such as "Find 3 marketing internships in Chicago and apply to them."
 
 Setup is a one-time job. After this, the `form` skill saves anything new that comes up.

@@ -180,8 +180,10 @@ test('a new link shuts out the old one, and turning it off closes the connection
   await memory.getByRole('switch', { name: 'Answer from your phone' }).setChecked(false);
   await until(async () => !(await form.call('list_handoffs')).phoneLink);
   assert.equal('phoneLink' in (await form.call('list_handoffs')), false);
+  await memory.locator('#link-tools').waitFor({ state: 'hidden' });
   await current.getByText('Reconnecting…').waitFor({ timeout: 60_000 });
   await memory.getByRole('switch', { name: 'Answer from your phone' }).setChecked(true);
+  await memory.locator('#link-copy').waitFor();
   for (const page of [old, current, memory]) await page.close();
 });
 
@@ -203,7 +205,7 @@ test('another Chrome that has Form shows the same cards in its panel, with nothi
     await panel.goto(new URL('panel.html', worker.url()).href);
     const box = panel.getByRole('textbox', { name: 'Which city are you in?' });
     await box.waitFor({ timeout: 20_000 });
-    assert.equal(await panel.getByText('One more step').isVisible(), false);
+    assert.equal(await panel.locator('#install').isVisible(), false);
     await box.fill('Oslo');
     await panel.getByRole('button', { name: 'Send answer' }).click();
     assert.equal(await until(async () => (await waiting(id)).answer), 'Oslo');

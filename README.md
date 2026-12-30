@@ -17,7 +17,9 @@ Send your agent this message:
 Install Form for me: https://github.com/liammmcauliffe/form
 ```
 
-Your agent downloads Form, connects it, and opens its page in the Chrome Web Store, where one of you chooses **Add to Chrome**. Then it asks for your résumé and a few groups of questions. You only do this once.
+Your agent installs the local app and opens [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm). Choose **Add to Chrome**, then **Add extension**. Keep Chrome open while your agent checks the connection and asks for your résumé.
+
+Already added Form to Chrome? Send the same message above to connect your agent. You only need one copy of the extension.
 
 You need regular desktop Google Chrome and an agent that can run commands on your computer. The installer gets everything else, without admin rights.
 
@@ -47,7 +49,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\form-install.ps1"
 
 On Linux, saving passwords needs `secret-tool` and an unlocked keyring. The installer adds `secret-tool` on Debian and Ubuntu. Elsewhere, install `libsecret`.
 
-**2. Add Form to Chrome.** Run this and follow the steps it prints:
+**2. Add Form to Chrome.** Open [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm) and choose **Add to Chrome**, then **Add extension**. Skip this step if it’s already installed. You can also open the listing with this command.
 
 ```sh
 ~/Form/form extension
@@ -62,6 +64,8 @@ The installer leaves your agent's other tools and skills alone, and saves a copy
 </details>
 
 ## Your first run
+
+Chrome updates the extension separately from the local app. If your toolbar shows a list instead of a side panel, answer questions in chat and open the listed jobs to solve CAPTCHAs. Phone links and problem reports need the newer extension.
 
 Keep Chrome open and start small. Send your agent something like:
 
@@ -81,7 +85,7 @@ With that setting off, Form presses "Continue" on a longer application only if t
 
 To see or change your saved answers, click Form in Chrome's toolbar and choose **Memory**.
 
-If Form can't work a page, it saves a problem report without your answers or details. You can look at it under **Problem reports** in Memory and send it from there. Nothing is sent by itself.
+If Form can't work a page, it can save a local problem report. Review it before sharing. You can look at it under **Problem reports** in Memory and send it from there. Nothing is sent by itself.
 
 ### Emailed codes
 
@@ -143,7 +147,7 @@ If your agent doesn't know how to update Form, send this once:
 Update my existing Form installation by following https://raw.githubusercontent.com/liammmcauliffe/form/main/setup-skill/UPDATE.md
 ```
 
-To do it yourself, run the install command again, or `git pull` and `./form setup` if you cloned it. Then open `chrome://extensions`, choose the reload button on Form, and restart your agent.
+To do it yourself, run the install command again, or `git pull` and `./form setup` if you cloned it. Chrome updates the Web Store extension separately. Only if you loaded Form from a folder, choose its reload button at `chrome://extensions`. Restart your agent.
 
 </details>
 
@@ -157,7 +161,7 @@ This adds an agent to the ones already connected. Restart that agent afterwards.
 
 ### Move the folder
 
-Run `./form setup` from the folder's new place, then load the extension in Chrome again.
+Run `./form setup` from the folder's new place, then run `./form check`. If you loaded the extension from a folder, point Chrome at the new folder. The Store copy needs no change.
 
 ### Uninstall
 

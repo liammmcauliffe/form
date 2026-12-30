@@ -14,6 +14,8 @@ main > * { margin-bottom: 36px; }
 #search { display: block; width: 100%; height: 56px; padding: 0 20px; border: 0; border-radius: 18px; background: var(--fill); font-size: 18px; }
 #search::placeholder { color: var(--quiet); opacity: 1; }
 
+#install:not([hidden]) ~ #sections:disabled { display: none; }
+main:has(#install:not([hidden])) { align-self: center; padding-bottom: 22px; }
 #blank { padding: 30px; border-radius: 30px; background: var(--fill); }
 #blank h2 { font-size: 30px; }
 #blank p { margin: 6px 0 18px; font-size: 18px; }

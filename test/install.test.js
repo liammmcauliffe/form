@@ -562,6 +562,7 @@ test("the extension command opens Form's page in the Chrome Web Store", async ()
   assert.equal(status, 0, text);
   if (linux) await checkChromeLaunch(`https://chromewebstore.google.com/detail/${id}`);
   else assert.equal(fake.said('open'), `-a ${join(apps, 'Google Chrome.app')} https://chromewebstore.google.com/detail/${id}`);
+  assert.ok(text.includes(`https://chromewebstore.google.com/detail/${id}`));
   assert.match(text, /Add to Chrome[^]*Add extension/);
   assert.doesNotMatch(text, /Developer mode/);
   assert.match(form(['extension', '--unpacked'], { env: { PATH: fake.PATH } }).text, /Load unpacked/);

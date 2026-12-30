@@ -13,6 +13,7 @@ const STORE_EXTENSION_ID = 'jjllmienaajclkikbofkmfjgfophmklm';
 
 /** The store's id for the Extension. Tests can set FORM_STORE_ID to another. */
 export const storeId = () => process.env.FORM_STORE_ID || STORE_EXTENSION_ID;
+export const storeUrl = () => `https://chromewebstore.google.com/detail/${storeId()}`;
 
 /** Token file inside Form's folder that names the local Windows pipe. */
 const PIPE_TOKEN_FILE = 'pipe-token';

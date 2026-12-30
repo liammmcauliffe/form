@@ -66,7 +66,9 @@ If it prints an error, do what the error says, then run it again. If you can't d
 
 ## 3. Add the extension to Chrome
 
-Run:
+Check `chrome://extensions` in the person's usual profile first. If Form is already there, enable it if needed and go to step 4. Never add a second copy. Keep any Memory tab with pending edits open.
+
+If missing, run this command:
 
 ```
 ~/Form/form extension
@@ -76,15 +78,15 @@ On Windows (preview), run `~/Form/form.cmd extension` instead.
 
 It opens the page for adding Form and prints the steps. Chrome only lets someone at the screen add it.
 
-Use your screen controls yourself when available. Check for Form at `chrome://extensions` first. If already installed, enable it if needed and never add a second copy. Keep any Memory tab with pending edits open. If Form is missing, follow the steps the command printed:
+Use your screen controls when available. If Chrome opened the wrong profile, open the listing in the correct one.
 
-- **In the Chrome Web Store,** which it normally opens: choose **Add to Chrome**, then **Add extension**.
-- **On Chrome's extensions page,** which it opens only if you add `--unpacked` to load the copy in Form's folder: it also copied the extension folder's path to the clipboard. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar.
+- Open [Form in the Chrome Web Store](https://chromewebstore.google.com/detail/jjllmienaajclkikbofkmfjgfophmklm). Choose **Add to Chrome**, then **Add extension**.
+- **Only for development**, if the person specifically wants the local copy, use `extension --unpacked` instead. This opens Chrome's extensions page and copies the folder path. On Linux and Windows, Chrome may open a blank tab instead. If it does, type `chrome://extensions` in its address bar.
   1. Turn on **Developer mode**, at the top right.
   2. Choose **Load unpacked**, at the top left.
   3. Choose the extension folder the command copied. On macOS, press Command-Shift-G, paste the folder with Command-V, press Return, then choose **Select**. On Linux or Windows, press Ctrl+L, paste the folder, press Enter, then choose **Select Folder** (or **Open**).
 
-**If you can't,** or your app won't let you use that page, give the person the steps it printed in one message and ask them to reply when it's done.
+If you can’t use the Store page, send the person the link above with the two button names. Ask them to reply when it’s done.
 
 A Form tab opens once it's added. Leave it open.
 
@@ -133,4 +135,4 @@ Carry straight on in this conversation. Don't ask the person to restart your app
 
 For “Update Form”, follow [the update instructions](https://raw.githubusercontent.com/liammmcauliffe/form/main/setup-skill/UPDATE.md) on the computer running Form. Skip the setup interview.
 
-To connect another agent or move the folder, run `~/Form/form setup --agent NAME` on macOS or Linux, or `~/Form/form.cmd setup --agent NAME` on Windows (preview), then reload the extension.
+To connect another agent or move the folder, run `~/Form/form setup --agent NAME` on macOS or Linux, or `~/Form/form.cmd setup --agent NAME` on Windows (preview), then run the check from that folder. Only reload Form if you loaded it from a folder and all edits are saved. Chrome updates the Store copy separately.

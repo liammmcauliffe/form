@@ -2,6 +2,7 @@
 import { ask } from './shared/ask.js';
 
 const RETRY_MS = 2000;
+const tools = /** @type {HTMLElement | null} */ (document.querySelector('#link-tools'));
 
 /** @param {string} id @param {'autoSubmit' | 'coverLetters' | 'readEmail' | 'acceptPrivacy' | 'phoneLink'} name */
 function connect(id, name) {
@@ -23,6 +24,7 @@ function connect(id, name) {
         const saved = (await ask('settings.read'))[name];
         // The connector from before an update doesn't know a new choice until Chrome restarts it.
         if (typeof saved !== 'boolean') throw new Error('Unknown setting');
+        if (name === 'phoneLink' && tools) tools.hidden = !saved;
         /** @type {HTMLInputElement} */ (control).checked = saved;
         /** @type {HTMLInputElement} */ (control).disabled = false;
         return;
@@ -60,19 +62,21 @@ connect('accept-privacy', 'acceptPrivacy');
 connect('phone-link', 'phoneLink');
 
 /** The private link's own buttons, on the memory page. */
-const tools = /** @type {HTMLElement | null} */ (document.querySelector('#link-tools'));
 if (tools) {
   const said = /** @type {HTMLElement} */ (document.querySelector('#link-state'));
-  const showTools = async () => {
-    tools.hidden = !(await ask('live.read').catch(() => ({}))).link;
-  };
   document.querySelector('#link-copy')?.addEventListener('click', async () => {
-    const { link } = await ask('live.read');
+    const { link } = await ask('live.read').catch(() => ({}));
+    if (!link) {
+      said.textContent = 'Couldn’t copy your link. Check that phone access is on and try again.';
+      return;
+    }
     await navigator.clipboard.writeText(link).then(() => (said.textContent = 'Copied'), () => window.prompt('Copy your link', link));
   });
   document.querySelector('#link-new')?.addEventListener('click', async () => {
-    said.textContent = await ask('live.replace').then(() => 'Done. The old link no longer works.', () => 'That didn’t work. Try again in a moment.');
+    said.textContent = await ask('live.replace').then(() => 'The old link no longer works. Copy your new link to use it.', () => 'Couldn’t confirm the new link. Try again in a moment.');
   });
-  document.querySelector('#phone-link')?.addEventListener('change', () => setTimeout(showTools, 500));
-  void showTools();
+  document.querySelector('#phone-link')?.addEventListener('change', () => {
+    tools.hidden = true;
+    said.textContent = '';
+  });
 }

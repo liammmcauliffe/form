@@ -108,7 +108,7 @@ test('waits when the computer cannot say whether Chrome is running', { skip }, a
 
 test('says the Extension is not connected when Chrome is open without it', { skip }, async () => {
   computer('answer 0');
-  await assert.rejects(ask(new Link(), { waitMs: 1000 }), { code: 'extension_not_connected' });
+  await assert.rejects(ask(new Link(), { waitMs: 1000 }), { code: 'extension_not_connected', message: /Only if missing, add Form from https:\/\/chromewebstore\.google\.com\/detail\// });
 });
 
 test('several calls at once never look on top of each other', { skip }, async () => {

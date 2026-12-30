@@ -249,7 +249,7 @@ async function signIn({ tab, mode, noticeAccepted }, extension) {
  */
 async function recover({ tab, noticeAccepted }, extension) {
   if (isOlderExtension()) {
-    return needsApplicant('The Form extension in Chrome is an older version that can\'t recover an account. Chrome updates it by itself. If this page has a button such as "Resend Account Verification", press it once with press_button and look for the email. Otherwise call set_aside with reason "sign_in" and ask the Applicant to open the confirmation link or use "Forgot password" in this tab. Then start the next job.');
+    return needsApplicant('The Form extension in Chrome is an older version that can\'t recover an account. Chrome updates Store copies automatically. If this page has a button such as "Resend Account Verification", press it once with press_button and look for the email. Otherwise call set_aside with reason "sign_in" and ask the Applicant to open the confirmation link or use "Forgot password" in this tab. Then start the next job.');
   }
   const look = await extension('internal.login.look', { tab });
   const { origin } = look;
