@@ -90,9 +90,14 @@ function loginRow(login) {
   return row;
 }
 
+let choiceVersion = 0;
+let savingChoice = false;
+
 async function load() {
+  // A read started before or during a save can still report the previous choice.
+  const version = savingChoice ? null : choiceVersion;
   const { choice, sharedSaved, logins } = await ask('passwords.read');
-  showChoice(choice);
+  if (version === choiceVersion) showChoice(choice);
   showShared(sharedSaved);
   find('#logins').hidden = !logins.length;
   // A login that stopped working needs to be seen.
@@ -102,14 +107,19 @@ async function load() {
 
 for (const option of choices) {
   option.addEventListener('change', async () => {
+    const version = ++choiceVersion;
+    savingChoice = true;
     showChoice(option.value);
     say('#passwords-state', '');
     try {
       await ask('settings.save', { passwords: option.value });
-      if (option.value === 'shared') box.focus();
+      if (version === choiceVersion && option.value === 'shared') box.focus();
     } catch (/** @type {any} */ error) {
+      if (version !== choiceVersion) return;
       showChoice(option.value === 'shared' ? 'random' : 'shared');
       say('#passwords-state', `Your choice wasn’t saved. ${error.message}`, true);
+    } finally {
+      if (version === choiceVersion) savingChoice = false;
     }
   });
 }

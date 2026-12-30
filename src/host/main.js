@@ -5,6 +5,7 @@
 import { createServer, connect } from 'node:net';
 import { chmodSync, closeSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { Peer, FormError } from '../../extension/shared/peer.js';
+import { noteChromeIsBack, noteChromeLeft } from '../shared/chrome-left.js';
 import { ensureFormHome, socketPath } from '../shared/paths.js';
 import { encodeLine, encodeNative, lineDecoder, nativeDecoder } from '../shared/framing.js';
 import { forBot } from './for-bot.js';
@@ -36,6 +37,8 @@ function askExtension(method, params) {
 }
 
 function shutDown() {
+  // Before letting go of the address, so it can't outlast the next host's note that Chrome is back.
+  if (ownsSocket) noteChromeLeft();
   if (ownsSocket && !WINDOWS) rmSync(path, { force: true });
   process.exit(0);
 }
@@ -197,5 +200,6 @@ for (;;) {
 }
 
 ownsSocket = true;
+noteChromeIsBack();
 if (!WINDOWS) chmodSync(path, 0o600);
 void extension.request('host.ready', {}, 5000).catch(() => {});

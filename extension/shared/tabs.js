@@ -121,6 +121,39 @@ export async function requireTab(id) {
   return tab;
 }
 
+/**
+ * Whether a tab has lost its page. Chrome unloads tabs to save memory, and a page can crash. Neither
+ * loads again until somebody looks at the tab. @param {chrome.tabs.Tab} tab
+ */
+export const isEmptied = ({ status, url }) => status === 'unloaded' && /^https?:/.test(url ?? '');
+
+/** @param {number} id @returns {Promise<chrome.tabs.Tab>} the tab, if its page is still there */
+export async function requirePage(id) {
+  return checkPage(await requireTab(id));
+}
+
+/** @param {chrome.tabs.Tab} tab */
+export function checkPage(tab) {
+  if (isEmptied(tab)) {
+    throw new FormError('page_unloaded', 'Chrome unloaded this page to save memory, or it crashed, so the answers in it are gone. Call read_form to check whether Form can safely open it again.');
+  }
+  return tab;
+}
+
+/** Opens an emptied tab's address again. Never by reloading, which could send a form a second time. @param {number} id @param {string} url @param {number} firstAccess */
+export async function openAgain(id, url, firstAccess) {
+  if (url.includes('#')) {
+    // Chrome would only look for that part of the empty page, and load nothing.
+    await chrome.tabs.update(id, { url: 'about:blank' });
+    for (let tries = 0; tries < 20 && (await requireTab(id)).url === url; tries++) await new Promise((resolve) => setTimeout(resolve, 50));
+    const blank = await requireTab(id);
+    if (blank.url !== 'about:blank' || blank.active || blank.lastAccessed !== firstAccess || blank.pendingUrl) {
+      throw new FormError('page_unloaded', 'The tab changed while Form was opening it again. Check the tab before continuing.');
+    }
+  }
+  await chrome.tabs.update(id, { url });
+}
+
 const LOAD_MS = 20_000;
 /** For a page that has already used up the full wait. Every command would wait it out again otherwise. */
 const LOAD_AGAIN_MS = 2000;
@@ -130,7 +163,7 @@ export async function waitForLoad(id) {
   const started = Date.now();
   // Asked every time, because the tab can leave for another page meanwhile.
   while (Date.now() - started < (neverLoaded.has(id) ? LOAD_AGAIN_MS : LOAD_MS)) {
-    const tab = await requireTab(id);
+    const tab = await requirePage(id);
     if (tab.status === 'complete') {
       neverLoaded.delete(id);
       return true;

@@ -25,6 +25,9 @@ startHostConnection(
   () => void refreshBadge().catch(() => {}),
 );
 
+// Form's tabs hold a connection open, so they notice when this stops, and start it again.
+chrome.runtime.onConnect.addListener(() => {});
+
 // Pages use this to wait: Chrome slows down timers in tabs that aren't visible.
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   if (message?.type !== 'form.sleep') return false;

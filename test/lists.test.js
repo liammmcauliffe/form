@@ -9,9 +9,33 @@ const QUESTION = 'How Did You Hear About Us?';
 const GROUPS = ['Job Board', 'Social Media', 'Employee Referral', 'Career Fair'];
 const cities = Array.from({ length: 80 }, (_, index) => `City ${index + 1}`);
 
+/** `count` choices in one long list, some of them put in place of others. */
+const schools = (/** @type {number} */ count, /** @type {Record<number, string>} */ others = {}) =>
+  Object.fromEntries(Array.from({ length: count }, (_, index) => [others[index + 1] ?? `School ${index + 1}`, []]));
+const twins = { tree: schools(300, { 5: 'Trinity College', 250: 'TRINITY COLLEGE' }), rows: 8 };
+
 /** @type {Record<string, import('./practice/lists.js').Prompt>} */
 const pages = {
   plain: {},
+  schools100: { tree: schools(100), rows: 8 },
+  schools101: { tree: schools(101), rows: 8 },
+  schools250: { tree: schools(250), rows: 8 },
+  schools5000: { tree: schools(5000), rows: 8 },
+  unsized: { tree: schools(250), rows: 8, sizes: false },
+  fetched: { tree: schools(300), rows: 8, fetchMs: 80 },
+  'fetched-slowly': { tree: schools(300), rows: 8, fetchMs: 600 },
+  off: { tree: schools(300), rows: 8, off: 150 },
+  added: { tree: schools(300), rows: 8, addMs: 100 },
+  'drawn-late': { tree: schools(300), rows: 8, drawMs: 30 },
+  'words-late': { tree: schools(300), rows: 8, wordsMs: 25 },
+  twins,
+  'twins-far': { tree: schools(800, { 5: 'Trinity College', 700: 'TRINITY COLLEGE' }), rows: 8 },
+  'twins-unsized': { ...twins, sizes: false },
+  'twins-fetched': { ...twins, fetchMs: 80 },
+  'twins-fetched-slowly': { ...twins, fetchMs: 600 },
+  'twins-added': { ...twins, addMs: 100 },
+  'twins-drawn-late': { ...twins, drawMs: 30 },
+  'twins-words-late': { ...twins, wordsMs: 25 },
   littelfuse: { tree: { 'Career Websites': ['Littelfuse Website'], 'Employee Referral': [] } },
   ares: { tree: { 'Job Sites': ['Indeed', 'Ares Career Page'], 'Employee Referral': [] } },
   careers: { tree: { 'Career Websites': ['Corporate Website', 'Other'], 'Employee Referral': [] } },
@@ -212,3 +236,59 @@ test('autofill finds employer websites inside referral groups', async () => {
     assert.deepEqual(await holds(), [expected], JSON.stringify(reply));
   }
 });
+
+const scrolls = (/** @type {any} */ site) => site.evaluate(() => /** @type {any} */ (window).scrolls);
+
+test('a long list says how many options it has, whether or not Form read them all', async () => {
+  for (const [name, total] of /** @type {[string, number | undefined][]} */ ([
+    ['schools100', undefined], ['schools101', 101], ['schools250', 250], ['schools5000', 5000], ['unsized', 250],
+  ])) {
+    const { options, optionsTotal } = field((await open(name)).page, QUESTION);
+    assert.deepEqual([options.length, options[99], optionsTotal], [100, 'School 100', total], name);
+  }
+});
+
+test("only the start of a long list is read to show it, and all of it to choose from it", async () => {
+  const { page, fill, site } = await open('schools250');
+  const scrolls = () => site.evaluate(() => /** @type {any} */ (window).scrolls);
+  // 100 options are 16 steps through 8 rows at a time, and all of them are 39.
+  const opened = await scrolls();
+  assert.ok(opened < 25, `${opened} scrolls to show it`);
+  await site.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<label for="city">City</label><input id="city">');
+    // Another list of the same length, starting with the same options.
+    const { slice } = Array.prototype;
+    Array.prototype.slice = function (...range) {
+      return this.length === 250 ? slice.apply(this, range).map((text) => String(text).replace(/^School (\d{2,})$/, 'College $1')) : slice.apply(this, range);
+    };
+  });
+  const city = field(await form.call('read_form', { tab: page.tab }), 'City').id;
+  const typed = await form.call('fill_form', { tab: page.tab, answers: [{ field: city, value: 'Leeds' }] });
+  assert.deepEqual([field(typed, QUESTION).options[8], field(typed, QUESTION).options[99]], ['School 9', 'College 100']);
+  const before = await scrolls();
+  const filled = await fill('College 20');
+  assert.deepEqual([filled.status, filled.holds], ['filled', ['College 20']], JSON.stringify(filled));
+  assert.ok(await scrolls() - before >= 39, 'chose without reading the whole list');
+});
+
+for (const name of Object.keys(pages).filter((page) => page.startsWith('twins'))) {
+  test(`two options that say the same in a long list are never chosen between: ${name}`, async () => {
+    const { fill } = await open(name);
+    const filled = await fill('Trinity College');
+    assert.deepEqual([filled.status, filled.holds], ['no_match', []], JSON.stringify(filled));
+    assert.match(filled.message, /More than one/);
+  });
+}
+
+for (const name of ['schools250', 'unsized', 'off', 'fetched', 'fetched-slowly', 'added', 'drawn-late', 'words-late']) {
+  test(`an answer far down a long list is found: ${name}`, async () => {
+    const { page, fill } = await open(name);
+    const { options } = field(page, QUESTION);
+    // Rows that the server never brought in time can be missing, but none is there twice or under another's name.
+    assert.deepEqual(options, [...new Set(options)].sort((a, b) => Number(a.slice(7)) - Number(b.slice(7))));
+    for (const school of ['School 240', 'School 3']) {
+      const filled = await fill(school);
+      assert.deepEqual([filled.status, filled.holds], ['filled', [school]], JSON.stringify(filled));
+    }
+  });
+}
