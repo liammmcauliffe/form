@@ -192,18 +192,19 @@
     return [...known].filter(([, entry]) => entry.element?.isConnected).map(([id]) => id);
   };
 
-  /** @type {Record<string, () => object[] | Promise<object[]>>} */
+  /** @type {Record<string, (isQuick?: boolean) => object[] | Promise<object[]>>} */
   const sections = {};
   /** @typedef {{status: string, message?: string, options?: string[], optionsTotal?: number}} Outcome */
   /** @type {{matches: (element: Element) => any, find?: (id: string) => any, fill: (element: any, value: any, matched: any) => Promise<Outcome>, check?: (element: any, value: any, filled: Outcome) => Outcome}[]} */
   const fillers = [];
 
-  const read = async () => {
+  /** `isQuick` doesn't wait again for dropdowns that stayed silent. */
+  const read = async (isQuick = false) => {
     /** @type {Record<string, object[]>} */
     const result = {};
     const { fields, ...others } = sections;
     // Reading the fields opens dropdowns and waits. The others only look.
-    result.fields = await fields();
+    result.fields = await fields(isQuick);
     /** @type {Record<string, object[] | Promise<object[]>>} */
     const seen = {};
     looking(() => {

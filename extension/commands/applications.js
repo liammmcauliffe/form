@@ -79,13 +79,13 @@ async function fillAll(tab, answers, all, isAgain = false) {
   return checkFields(tab, all.filter((answer) => answer.filled.status === 'filled'));
 }
 
-/** What's on the page right now. @param {number} tab */
-async function snapshot(tab) {
-  let frames = await callPage(tab, 'read');
+/** What's on the page right now. @param {number} tab @param {boolean} [isQuick] whether not to wait again for dropdowns that stayed silent */
+async function snapshot(tab, isQuick = false) {
+  let frames = await callPage(tab, 'read', [isQuick]);
   if (!frames.some(({ frame }) => frame === 0)) {
     // The page moved on while Form was reading it, as a bot check does when it passes by itself.
     await settle(tab);
-    frames = await callPage(tab, 'read');
+    frames = await callPage(tab, 'read', [isQuick]);
   }
   const { url, title } = await requireTab(tab);
   /** @type {Record<string, any[]>} */
@@ -216,7 +216,7 @@ export const applicationCommands = {
     return page.loading || lacksApply(page) || isNew && offersNothing(page) ? readNewForm(tab) : page;
   }),
 
-  'form.fill': ({ tab, answers }) =>
+  'form.fill': ({ tab, answers, isQuick = false }) =>
     inTab(tab, async () => {
       await requireTab(tab);
       const before = await fieldIds(tab);
@@ -227,7 +227,7 @@ export const applicationCommands = {
       // A page can answer an early question by drawing itself again without the later ones.
       const lost = filled.filter((answer) => answer.filled.quick && held.get(answer)?.status === 'empty' && held.get(answer).message);
       if (lost.length) held = await fillAll(tab, lost, filled, true);
-      const form = await snapshot(tab);
+      const form = await snapshot(tab, isQuick);
       // The page can empty an answer after it was checked and before it was read, so anything that now looks empty is checked again.
       const blank = new Set(form.fields.filter((/** @type {any} */ { value }) => isBlank(value)).map((/** @type {any} */ { id }) => id));
       const doubtful = filled.filter((answer) => held.get(answer)?.status === 'filled' && !isBlank(answer.value) && blank.has(answer.field));

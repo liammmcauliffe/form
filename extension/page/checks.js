@@ -284,5 +284,5 @@
   };
 
   const { read } = form;
-  form.read = async () => ({ ...(await read()), checks: await form.checks() });
+  form.read = async (/** @type {boolean} */ isQuick) => ({ ...(await read(isQuick)), checks: await form.checks() });
 })();

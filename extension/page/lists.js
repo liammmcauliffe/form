@@ -9,7 +9,9 @@
    * search that found it, and `inside` maps an option to the groups it was seen in, each as
    * the names to choose on the way there. `total` is how many options there are when `options`
    * doesn't have them all, and `isCut` says that Form stopped reading once it had enough to show.
-   * @type {Map<string, {options?: string[], total?: number, isCut?: boolean, multi: boolean, search: boolean, searches: Map<string, string>, inside: Map<string, string[][]>}>}
+   * `unread` is a list that was still loading when Form
+   * last looked. `waited` is how long it has had since anything could have changed that: `some` or `all` of the time a list gets.
+   * @type {Map<string, {options?: string[], total?: number, isCut?: boolean, multi: boolean, search: boolean, unread?: boolean, waited?: 'some' | 'all', searches: Map<string, string>, inside: Map<string, string[][]>}>}
    */
   const learned = new Map();
   const about = (/** @type {any} */ field) => {
@@ -149,8 +151,11 @@
     await until(() => !isOpen(), 100);
   };
 
-  /** Opens a list and waits for its first options. */
-  const open = async (/** @type {any} */ field) => {
+  /** How long a list that says it's loading gets. */
+  const LOAD_MS = 5000;
+
+  /** Opens a list and waits for its first options. @param {any} field @param {number} [loadMs] how long to wait for a list that says it's loading */
+  const open = async (field, loadMs = LOAD_MS) => {
     const { element } = field;
     // One left open would be mistaken for another question's.
     if (isPrompt(element)) await dismiss(element, () => openLists().length);
@@ -165,7 +170,15 @@
       key(element, 'ArrowDown');
       list = await until(look, isPrompt(element) ? 2000 : 300);
     }
-    if (list && !list.options.length) list = await until(() => { const now = look(); return now && !now.loading && now.options.length && now; }, list.loading ? 5000 : isPrompt(element) ? 2000 : 300) || look();
+    if (list && !list.options.length) {
+      const loaded = () => { const now = look(); return now && !now.loading && now.options.length && now; };
+      list = await until(loaded, list.loading ? loadMs : isPrompt(element) ? 2000 : 300) || look();
+      // The first of its options are here, so it isn't silent, and the rest are on their way.
+      if (loadMs < LOAD_MS && list?.loading && list.options.length) list = await until(loaded, LOAD_MS - loadMs) || look();
+    }
+    about(field).unread = Boolean(list?.loading && !list.options.length);
+    // One that was silent answers after all, so the site may be back. Give the others another chance too.
+    if (list?.options.length && about(field).waited) for (const info of learned.values()) info.waited = undefined;
     return { list, look };
   };
 
@@ -360,28 +373,55 @@
     return found.skipped && about(field).isCut ? readAll(look, wanted) : found;
   };
 
-  /** Finds out what's in each dropdown that hasn't been opened yet. */
-  form.lookInside = async (/** @type {any[]} */ fields) => {
-    for (const { id, kind, element } of fields) {
+  /**
+   * How long one look at every dropdown may go on starting to wait for slow ones, and may go on
+   * at all. A page has 45 seconds to answer, or nothing on it can be read, and a slow computer
+   * needs some of that for the rest.
+   */
+  const WAIT_MS = 33_000;
+  const LOOK_MS = 38_000;
+  /** How long a quick look gives one silent dropdown, to notice that the site is back. */
+  const TRY_MS = 500;
+
+  /**
+   * Finds out what's in each dropdown that hasn't been opened yet. A quick look still opens
+   * those that stayed silent, because their options may have come since, but waits for them again
+   * only if an answer could have changed them or one of them answers.
+   * @param {any[]} fields @param {boolean} [isQuick]
+   */
+  form.lookInside = async (fields, isQuick = false) => {
+    const start = Date.now();
+    let hasTried = false;
+    // Those that have had all their time go last, so they can't use up the time of the others.
+    const hadAll = (/** @type {any} */ { id }) => Number(learned.get(id)?.waited === 'all');
+    for (const { id, kind, element } of [...fields].sort((a, b) => hadAll(a) - hadAll(b))) {
       if (kind !== 'list') continue;
       const known = learned.get(id);
       if (known?.options || known?.search || element.disabled) continue;
-      const field = form.fieldOf(element);
-      if (!field) continue;
-      const info = about(field);
+      const info = about({ id });
       if (isPlain(element)) {
         info.search = true;
         continue;
       }
+      // Before anything that goes over the page, which would take a slow computer past its time.
+      if (Date.now() - start >= LOOK_MS) {
+        Object.assign(info, { unread: true, waited: info.waited ?? 'some' });
+        continue;
+      }
+      const field = form.fieldOf(element);
+      if (!field) continue;
       const original = isBox(element) ? element.value : '';
-      const { list, look } = await open(field);
+      const isPatient = !(isQuick && info.waited) && Date.now() - start < WAIT_MS;
+      const { list, look } = await open(field, isPatient ? LOAD_MS : isQuick && !hasTried ? TRY_MS : 0);
+      if (!isPatient) hasTried = true;
       info.multi = Boolean(list?.multi);
       info.search = canType(element) ? !list?.options.length : (list?.options.length ?? 0) >= 50 && Boolean(filterBox(field, list));
       // The Bot is only shown the start of a long list. Choosing from it reads all of it.
       const read = isPrompt(element) ? await readAll(look, undefined, form.SHOWN_OPTIONS) : undefined;
       info.options = read?.options ?? texts(list);
       Object.assign(info, { total: read?.total, isCut: read?.isCut });
-      if (list?.loading && !info.options?.length) Object.assign(info, { options: undefined, search: false });
+      info.unread = Boolean(list?.loading && !info.options?.length);
+      if (info.unread) Object.assign(info, { options: undefined, search: false, waited: isPatient ? 'all' : info.waited ?? 'some' });
       await close(field, original);
     }
   };
@@ -391,7 +431,7 @@
     // Most pages have no such dropdowns, and finding that out would mean going over the whole page.
     if (!learned.size) return;
     for (const field of form.scan()) {
-      if (field.kind === 'list' && !form.listValue(field).length) Object.assign(about(field), { options: undefined, search: false });
+      if (field.kind === 'list' && !form.listValue(field).length) Object.assign(about(field), { options: undefined, search: false, waited: undefined });
     }
   };
 
