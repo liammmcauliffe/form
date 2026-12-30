@@ -27,6 +27,42 @@
   // Chrome freezes busy background tabs when the battery is low, except ones holding a lock.
   void navigator.locks?.request(`form.awake.${crypto.randomUUID()}`, () => new Promise(() => {})).catch(() => {});
 
+  /**
+   * Chrome only starts a service worker that crashed or was stopped once something calls it, which can take
+   * 30 seconds. This connection closes when the worker goes, and opening the next one starts it.
+   */
+  const stayConnected = () => {
+    let isLeaving = false;
+    /** @type {any} */
+    let again;
+    const connect = (wait = 0) => {
+      const opened = Date.now();
+      try {
+        chrome.runtime.connect({ name: 'form.tab' }).onDisconnect.addListener(() => {
+          void chrome.runtime.lastError; // Otherwise Chrome logs it as an error.
+          if (isLeaving) return;
+          const next = Date.now() - opened > 10_000 ? 0 : wait;
+          // One that keeps going away is started less and less often.
+          if (next) again = setTimeout(connect, next, Math.min(next * 2, 30_000));
+          else connect(250);
+        });
+      } catch {
+        // Form was updated or removed, and this page's copy of it can't reach the new one.
+      }
+    };
+    // Chrome closes the connection of a page it keeps for the Back button, which has to stay quiet until it's back.
+    addEventListener('pagehide', () => {
+      isLeaving = true;
+      clearTimeout(again);
+    });
+    addEventListener('pageshow', ({ persisted }) => {
+      isLeaving = false;
+      if (persisted) connect();
+    });
+    connect();
+  };
+  if (window === top) stayConnected();
+
   // Ids differ on every page, so one from an earlier page can't reach the wrong field.
   const page = Math.random().toString(36).slice(2, 5).padEnd(3, 'x');
   let nextId = 1;
