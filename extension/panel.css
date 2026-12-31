@@ -16,3 +16,9 @@ main { padding: 0 12px; }
 
 footer { position: sticky; bottom: 0; margin-top: 12px; background: var(--page); padding: 12px 20px 16px; }
 footer label { font-weight: 500; }
+
+#progress { margin: 6px 8px 12px; }
+#progress summary { cursor: pointer; font-weight: 500; padding: 8px 0; }
+#progress li { display: flex; gap: 12px; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+#progress li span { overflow-wrap: anywhere; }
+#progress li b { flex: none; color: var(--blue); }

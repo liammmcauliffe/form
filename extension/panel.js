@@ -126,6 +126,28 @@ async function showMemory() {
 }
 let isDrawn = false;
 
+const progress = /** @type {HTMLDetailsElement} */ (document.querySelector('#progress'));
+/** @type {Record<string, string>} */
+const states = { filling: 'In progress', paused: 'Needs you', consent: 'Check chat', checking: 'Checking', unclear: 'Unconfirmed', submitted: 'Submitted', ready: 'Review', resume: 'Answered' };
+let reading = false;
+async function showTabs() {
+  if (!progress.open || reading || document.hidden) return;
+  reading = true;
+  const list = find('#progress ul');
+  try {
+    const { tabs } = await tell('form.progress');
+    list.replaceChildren(...tabs.map((/** @type {any} */ item) =>
+      make('li', {}, make('span', {}, item.title || 'Application'), make('b', {}, states[item.state]))));
+    if (!tabs.length) list.append(make('li', {}, 'No application tabs open.'));
+  } catch {
+    list.textContent = 'Couldn’t load open tabs. Retrying…';
+  } finally {
+    reading = false;
+  }
+}
+progress.addEventListener('toggle', showTabs);
+setInterval(showTabs, 5000);
+
 void link().catch(() => {});
 setInterval(() => void link().catch(() => {}), LINKS_MS);
 document.addEventListener('visibilitychange', () => void link().catch(() => {}));

@@ -1,6 +1,7 @@
 /** Form's service worker: keeps the host connected and runs the Bot's commands. */
 import { FormError } from './shared/peer.js';
 import { commands } from './commands/index.js';
+import { watchProgress } from './commands/tabs.js';
 import { refreshBadge, watchHandoffs } from './commands/handoffs.js';
 import { watchLive } from './commands/live.js';
 import { watchMemory } from './commands/memory.js';
@@ -13,6 +14,7 @@ watchTabs();
 watchEmployers();
 watchMemory();
 watchHandoffs();
+watchProgress();
 watchLive();
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 answerFormPages();

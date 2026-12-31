@@ -78,7 +78,9 @@ Use Form to find 3 product design jobs in Chicago that fit my résumé and apply
 1. **Your agent finds the jobs** and opens each application in your browser.
 2. **Form fills it out** from your résumé and saved answers, then checks that the page holds what it entered.
 3. **Form sends it** and keeps a record of where you've applied.
-4. **If one needs you, your agent moves on to the next.** Click Form in Chrome's toolbar to answer one after another in its side panel. Or open the private link your agent gives you, and answer questions and solve CAPTCHAs from your phone or another computer. There's nothing to install or set up.
+4. **Your agent groups questions in chat** and keeps working. You can also answer ordinary questions in Form’s side panel. Approve signatures and privacy requests in chat.
+
+**Use your phone** to answer questions or solve CAPTCHAs. In Chrome, open **Form → Memory → Phone**. Turn on **Answer from your phone** and scan **Show QR code** with your phone’s camera. You can also choose **Copy my link** and send it to yourself. Keep Chrome open on your computer. Anyone with the link can answer for you.
 
 > [!IMPORTANT]
 > Form sends each application as soon as it's finished. To check them first, click Form in Chrome's toolbar and turn off **Submit applications for me**. Each one then stays open in its tab for you to submit.

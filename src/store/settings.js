@@ -13,6 +13,9 @@ const SETTINGS = {
   // Off until they choose it on Form's own page: reading someone's inbox needs their clear yes.
   readEmail: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   // Off until they choose it on Form's own page: it accepts notices they haven't read.
+  allowRecording: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  allowAI: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
+  allowBackground: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   acceptPrivacy: { initial: false, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
   // Only links the Applicant's own devices, and only while something waits for them.
   phoneLink: { initial: true, accepts: (/** @type {any} */ value) => typeof value === 'boolean' },
@@ -22,7 +25,7 @@ const SETTINGS = {
   passwords: { initial: 'random', accepts: (/** @type {any} */ value) => value === 'random' || value === 'shared' },
 };
 
-/** @typedef {{autoSubmit: boolean, readEmail: boolean, acceptPrivacy: boolean, phoneLink: boolean, coverLetters: boolean, inferRelatedSkills: boolean, salaryStrategy: typeof SALARY_STRATEGIES[number], passwords: 'random' | 'shared'}} Settings */
+/** @typedef {{autoSubmit: boolean, readEmail: boolean, allowRecording: boolean, allowAI: boolean, allowBackground: boolean, acceptPrivacy: boolean, phoneLink: boolean, coverLetters: boolean, inferRelatedSkills: boolean, salaryStrategy: typeof SALARY_STRATEGIES[number], passwords: 'random' | 'shared'}} Settings */
 
 const path = () => join(ensureFormHome(), 'settings.json');
 

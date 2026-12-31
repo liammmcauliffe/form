@@ -238,9 +238,11 @@
    * @param {any} [box] where to type, if that isn't the field itself
    */
   const search = async (field, look, query, wanted, box = field.element) => {
+    focus(box);
     type(box, query);
     const start = Date.now();
-    let [last, changed, waited] = ['', start, false];
+    let retried = false;
+    let [last, changed] = ['', start];
     for (;;) {
       await sleep(60);
       const list = look();
@@ -248,10 +250,22 @@
       const state = JSON.stringify([list?.loading, list?.options.map(({ text }) => text)]);
       if (state !== last) [last, changed] = [state, now];
       const quiet = now - changed;
-      if (list?.loading) waited = true;
+      if (list?.loading) { /* Wait for the current search. */ }
       else if (wanted && quiet >= 200 && list && match(list.options, wanted).option) return list;
       // Most sites wait for a pause in typing before they start to search.
-      else if (now - start >= 900 && quiet >= 300 && (list?.options.length || waited || now - start >= 2500)) return list;
+      else if (!retried && !list?.options.length && now - start >= 1250 && query && query.length <= 80 && box.isConnected && canType(box)) {
+        // Some autocomplete widgets ignore a pasted value and listen for individual keys.
+        retried = true;
+        type(box, '');
+        let prefix = '';
+        for (const letter of query) {
+          if (!box.isConnected) break;
+          type(box, prefix += letter);
+          await sleep(25);
+        }
+        if (box.isConnected && !look()?.options.length) key(box, 'ArrowDown');
+        changed = Date.now();
+      } else if (now - start >= 900 && quiet >= 300 && (list?.options.length || now - start >= 3500)) return list;
       if (now - start >= 12_000) return list;
     }
   };
@@ -483,7 +497,16 @@
       list = await loadMore(look, (options) => match(options, wanted).option);
       result = match(list?.options ?? [], wanted);
     }
-    return { ...result, sawList, offered: texts(first?.options.length ? first : list) };
+    // A lone city name can refer to places in different states.
+    const location = /city|location/i.test(field.label ?? '') && form.locationKey(wanted);
+    if (!result.option && !result.several && location && box) {
+      const shorter = await search(field, look, wanted.split(',')[0], wanted, box);
+      if (shorter?.options.length) list = shorter;
+      const matches = list?.options.filter((/** @type {any} */ { text }) => form.locationKey(text) === location) ?? [];
+      if (matches.length === 1) return { option: matches[0], several: false, sawList: true, offered: texts(list), expanded: matches[0].text };
+      if (matches.length > 1) result.several = true;
+    }
+    return { ...result, sawList, offered: texts(first?.options.length ? first : list), expanded: '' };
   };
 
   const pick = async (/** @type {any} */ option) => {
@@ -743,10 +766,22 @@
           : { status: 'not_understood', message: "Form couldn't open this list. Ask the Applicant to choose on the page." };
       }
       await pick(found.option);
+      // Never send Enter unless the widget explicitly highlights the requested row.
+      const target = found.option.element;
+      if (target.id && target.isConnected && shown(target) && element.getAttribute('aria-expanded') === 'true' &&
+          !same(form.listValue(current()), found.option.text)) {
+        if (!element.getAttribute('aria-activedescendant')) key(element, 'ArrowDown');
+        await sleep(80);
+        if (target.isConnected && shown(target) && element.getAttribute('aria-activedescendant') === target.id &&
+            same(textOf(target), found.option.text)) {
+          key(element, 'Enter');
+          await sleep(100);
+        }
+      }
       await close(current(), isBox(element) ? element.value : '');
       const after = form.listValue(current());
       // Some lists show a short form of the choice, such as "+1" for "United States +1".
-      const short = after && /^\+\d{1,4}$/.test(after) && found.option.text.endsWith(after) ? { shows: after } : {};
+      const short = found.expanded && same(after, found.expanded) ? { shows: after } : after && /^\+\d{1,4}$/.test(after) && found.option.text.endsWith(after) ? { shows: after } : {};
       return { status: 'filled', ...short };
     }
 
@@ -777,7 +812,11 @@
     let options = texts(first);
     const box = canType(element) ? element : filterBox(field, first);
     if (query && box) {
-      options = texts(await search(field, look, query, undefined, box)).filter((option) => !NOTHING.test(option));
+      const response = await search(field, look, query, undefined, box);
+      about(field).unread = Boolean(response?.loading);
+      field.searchReason = response?.loading ? 'loading' : !response ? 'list_not_open' :
+        texts(response).some(option => NOTHING.test(option)) ? 'no_match' : 'no_options';
+      options = texts(response).filter((option) => !NOTHING.test(option));
       for (const option of options) about(field).searches.set(option.toLowerCase(), query);
     } else if (query) {
       options = texts(await loadMore(look, () => false)).filter((option) => option.toLowerCase().includes(query.toLowerCase()));

@@ -55,7 +55,14 @@
   /** What each one offers before anything is typed, by field id. @type {Map<string, {options?: string[]}>} */
   const learned = new Map();
 
-  const partsOf = (/** @type {any} */ element) => /** @type {{control: any, list: any}} */ (partIn(element));
+  const partsOf = (/** @type {any} */ element) => {
+    const part = /** @type {{control: any, list: any}} */ (partIn(element));
+    if (!part?.control || part.list) return part;
+    // Some widgets mount the menu outside their shadow root. Only follow this input's ID.
+    const id = part.control.getAttribute('aria-controls') || part.control.getAttribute('aria-owns');
+    const list = id && (part.control.getRootNode().getElementById(id) || document.getElementById(id));
+    return list && shown(list) ? { ...part, list } : part;
+  };
   /** @param {any} element @returns {{option: any, text: string}[]} */
   const optionsIn = (element) => {
     const { control, list } = partsOf(element) ?? {};
@@ -127,8 +134,22 @@
 
   const search = async (/** @type {any} */ element, /** @type {string} */ query, /** @type {string} */ wanted = query) => {
     const old = optionsIn(element).map(({ text }) => text).join('\n');
-    type(partsOf(element).control, query);
-    return settled(element, 6000, wanted, old);
+    const { control } = partsOf(element);
+    type(control, query);
+    const first = await settled(element, 1800, wanted, old);
+    if (first.length || foundNothing(element) || !query || query.length > 80 || !control.isConnected) return first;
+    const busy = partsOf(element)?.list?.getAttribute('aria-busy') === 'true';
+    if (!busy) {
+      type(control, '');
+      let prefix = '';
+      for (const letter of query) {
+        if (!control.isConnected) return [];
+        type(control, prefix += letter);
+        await sleep(25);
+      }
+      if (control.getAttribute('aria-expanded') !== 'true') key(control, 'ArrowDown');
+    }
+    return settled(element, 4200, wanted, old);
   };
 
   // A city name alone is ambiguous. Only equate locations when all three parts match.
@@ -139,10 +160,12 @@
     'SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming')
     .toLowerCase().split('|').map((item) => [item.slice(3), item.slice(0, 2)]));
   const locationKey = (/** @type {string} */ text) => {
-    const parts = text.toLowerCase().split(',').map(clean);
+    const parts = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(',').map(clean);
     if (parts.length !== 3 || !/^(?:us|usa|united states(?: of america)?)$/.test(parts[2])) return undefined;
     return [parts[0], states.get(parts[1]) ?? parts[1]].join(',');
   };
+
+  form.locationKey = locationKey;
 
   /** @param {any} field @param {string[]} wanted */
   form.fillFinder = async ({ element, label }, [wanted]) => {
@@ -165,7 +188,7 @@
       if (shorter.length) options = shorter;
       found = match(shorter, wanted);
       const location = locationKey(wanted);
-      if (!found.option && !found.several && /^city(?: or town)?$/i.test(label) && location) {
+      if (!found.option && !found.several && /^(?:city(?: or town)?|(?:current )?location)$/i.test(label) && location) {
         const matches = options.filter(({ text }) => locationKey(text) === location);
         found = { option: matches.length === 1 ? matches[0] : undefined, several: matches.length > 1 };
       }
@@ -177,7 +200,14 @@
     }
     const { option, text } = /** @type {any} */ (found.option);
     press(option);
-    await until(() => partsOf(element)?.control.getAttribute('aria-expanded') !== 'true', 1000);
+    const closed = await until(() => partsOf(element)?.control.getAttribute('aria-expanded') !== 'true', 1000);
+    if (!closed && option.id && option.isConnected && shown(option)) {
+      const { control } = partsOf(element);
+      if (!control.getAttribute('aria-activedescendant')) key(control, 'ArrowDown');
+      await sleep(100);
+      if (control.getAttribute('aria-expanded') === 'true' && control.getAttribute('aria-activedescendant') === option.id &&
+          optionsIn(element).some(row => row.option === option && row.text === text)) key(control, 'Enter');
+    }
     await sleep(80);
     const after = form.finderValue(element);
     blur(partsOf(element).control);
@@ -185,10 +215,15 @@
     return { status: 'filled', ...(after && (text.includes(after) || after.includes(text)) ? { shows: after } : {}) };
   };
 
-  form.searchFinder = async (/** @type {any} */ { element }, /** @type {string} */ query) => {
+  form.searchFinder = async (/** @type {any} */ field, /** @type {string} */ query) => {
+    const { element } = field;
     const original = partsOf(element).control.value;
     const options = await open(element);
     const found = query ? await search(element, query) : options;
+    const { list, control } = partsOf(element) ?? {};
+    if (!found.length) field.searchReason = foundNothing(element) ? 'no_match' :
+      list?.getAttribute('aria-busy') === 'true' || (list && /^(searching|loading)/i.test(textOf(list))) ? 'loading' :
+      !list || control?.getAttribute('aria-expanded') === 'false' ? 'list_not_open' : 'no_options';
     const texts = [...new Set(found.map(({ text }) => text))];
     await close(element, original);
     return texts;

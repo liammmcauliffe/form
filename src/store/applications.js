@@ -92,15 +92,19 @@ const save = (/** @type {Application} */ record) => writeAtomic(pathOf(record.id
 /** @returns {Application[]} */
 const readRecords = () => {
   const path = folder('applications');
-  return readdirSync(path).filter((name) => FILE.test(name)).flatMap((name) => readJson(join(path, name)) ?? [])
+  const rows = readdirSync(path).filter((name) => FILE.test(name)).flatMap((name) => readJson(join(path, name)) ?? [])
     .sort((a, b) => a.date.localeCompare(b.date) || a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id));
+  // Preserve the original files, but hide superseded attempts even for older IDs.
+  const settled = new Set(rows.filter(row => row.outcome !== 'started').map(row => postingKey(row.url)).filter(Boolean));
+  return rows.filter(row => row.outcome !== 'started' || !settled.has(postingKey(row.url))).map(row =>
+    row.outcome === 'started' && !row.note ? { ...row, note: 'Opened. No outcome recorded yet.' } : row);
 };
 
 /** @param {Application[]} records */
 function writeLog(records) {
   const text = `${HEAD}\n${records.map(rowOf).join('\n')}${records.length ? '\n' : ''}`;
   writeAtomic(logPath(), text);
-  writeAtomic(marksPath(), JSON.stringify({ log: digest(text) }));
+  writeAtomic(marksPath(), JSON.stringify({ log: digest(text), postingVersion: 2 }));
 }
 
 /** Takes in a log from before there were records, or one somebody has edited since. @returns {Application[]} */
@@ -112,8 +116,14 @@ export function listApplications() {
     if (error.code === 'ENOENT') return readRecords();
     throw error;
   }
-  const mark = readJson(marksPath())?.log;
-  if (mark === digest(text)) return readRecords();
+  const marks = readJson(marksPath());
+  const mark = marks?.log;
+  if (mark === digest(text)) {
+    const records = readRecords();
+    // Regenerate old summaries once after posting identities change.
+    if (marks?.postingVersion !== 2) writeLog(records);
+    return records;
+  }
   if (!mark) {
     const copy = join(ensureFormHome(), 'applications-before-records.md');
     if (!existsSync(copy)) writeAtomic(copy, text);
@@ -125,7 +135,7 @@ export function listApplications() {
     if (seen.has(row.id)) row.id = digest(rowOf(row));
     seen.add(row.id);
     const before = byId.get(row.id);
-    if (before && rowOf(before) === rowOf(row)) continue;
+    if (before && (rowOf(before) === rowOf(row) || (before.outcome === 'submitted' && row.outcome !== 'submitted'))) continue;
     const next = { ...before, ...row, tries: before?.tries ?? 1 };
     if (row.cause !== before?.cause) delete next.retryAt;
     if (row.outcome !== 'failed') {
@@ -159,7 +169,9 @@ export function recordApplications(jobs, checking = false) {
     if (!postingKey(job.url)) throw new FormError('bad_address', `Use the full address of ${job.job} on the employer's site.`);
     if (job.outcome === 'failed' && !job.cause) throw new FormError('cause_needed', `Say why ${job.job} failed, with cause.`);
     const id = idOf({ location: '', ...job });
-    const before = all.find((record) => record.id === id) ?? all.find((record) => postingKey(record.url) === postingKey(job.url));
+    const key = postingKey(job.url);
+    const before = all.find(record => record.outcome === 'submitted' && postingKey(record.url) === key) ??
+      all.find(record => record.id === id) ?? all.find(record => postingKey(record.url) === key);
     if (before?.outcome === 'submitted' && job.outcome !== 'submitted') {
       throw new FormError('already_submitted', `${before.job} at ${before.employer} was submitted, so its record stays that way.`);
     }
@@ -169,7 +181,7 @@ export function recordApplications(jobs, checking = false) {
     /** @type {Application} */
     const record = {
       id: before?.id ?? id, url: job.url, employer: job.employer, job: job.job, location: job.location ?? before?.location ?? '',
-      date: today(), outcome: job.outcome, note: job.note ?? (before?.outcome === job.outcome ? before.note : ''), tries, updatedAt: now.toISOString(),
+      date: today(), outcome: job.outcome, note: job.note?.trim() || (before?.outcome === job.outcome && before.note) || (job.outcome === 'started' ? 'Opened. No outcome recorded yet.' : ''), tries, updatedAt: now.toISOString(),
       ...(job.outcome === 'failed' && { cause: job.cause, version: VERSION }),
       ...(wait && { retryAt: new Date(now.getTime() + wait).toISOString() }),
       ...((job.evidence ?? before?.evidence) && { evidence: job.evidence ?? before?.evidence }),
@@ -192,3 +204,16 @@ export function summarize(records = listApplications()) {
   return { total: records.length, ...counts, retry_now: records.filter((record) => mayRetry(record)).length };
 }
 
+
+/** A confirmed tab can outlive the agent process that opened it.
+ * @param {string} jobUrl @param {string} evidence */
+export function recordReceipt(jobUrl, evidence) {
+  const key = postingKey(jobUrl);
+  if (!key || !evidence) return false;
+  const job = listApplications().find(row => postingKey(row.url) === key);
+  if (!job) return false;
+  if (job.outcome !== 'submitted') {
+    recordApplications([{ url: job.url, employer: job.employer, job: job.job, outcome: 'submitted', evidence }]);
+  }
+  return true;
+}

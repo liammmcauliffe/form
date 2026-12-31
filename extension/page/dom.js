@@ -213,7 +213,7 @@
     if (boxes.length) return boxes.length === 1 || /date|phone/.test(element.localName) ? { kind: 'text', control: boxes[0], label: label() } : undefined;
     const lists = deep(root, '[role="listbox"]');
     // Some autocompletes create their menu only after the first keystroke.
-    if (!lists.length && element.matches('spl-autocomplete, spl-input')) {
+    if (!lists.length && element.matches('spl-autocomplete, spl-input, spl-typeahead')) {
       const inputs = deep(root, 'input[role="combobox"][aria-autocomplete="list"]');
       if (inputs.length === 1) return { kind: 'finder', control: inputs[0], label: label() };
     }
@@ -273,7 +273,14 @@
   };
 
   /** Every button in part of a page, in order: those that match, and the page's own kinds. @param {ParentNode} root @param {string} selector @returns {any[]} */
-  const buttonsWithin = (root, selector) => [...root.querySelectorAll('*')].filter((element) => element.matches(selector) || buttonIn(element));
+  const buttonsWithin = (root, selector) => [...root.querySelectorAll('*')].flatMap((element) => {
+    // A form or footer can contain several actions. Keep the individual controls and their names.
+    if (HOLDS_QUESTIONS.test(element.localName) || /^sr-.*-(?:footer|actions|navigation)$/.test(element.localName)) {
+      const shadow = shadowOf(element);
+      if (shadow) return buttonsWithin(shadow, selector);
+    }
+    return element.matches(selector) || buttonIn(element) ? [element] : [];
+  });
 
   /** What a button of either kind says. @param {any} element */
   const buttonText = (element) => {

@@ -49,14 +49,36 @@ export function isPrivacyField(field) {
   return privacy.test(label) || ((ASSENT.test(label) || field.type === 'checkbox') && privacy.test(field.description ?? ''));
 }
 
+/** Keep mixed requests visible as separate decisions. @param {any} field */
+export function consentTypes(field) {
+  const text = [field.label, field.description, ...(field.options ?? [])].join(' ');
+  const types = [];
+  const privacy = isPrivacyField(field);
+  if (privacy && /privacy|data protection|personal (?:data|information)|gdpr/i.test(text)) types.push('privacy');
+  if (privacy || isAgreementField(field) || ASSENT.test(text) || /\b(?:permission|authorize|willing|commit|opt[- ]in|may we|allow|acknowledg[e]?ment)\b/i.test(text) || field.type === 'checkbox') {
+    if (/\b(?:record(?:ing|ed)?|brighthire)\b/i.test(text) && /interview|audio|video|brighthire/i.test(text)) types.push('recording');
+    if (/\b(?:ai|artificial intelligence|automated decision[- ]making)\b/i.test(text)) types.push('ai_evaluation');
+    if (/\b(?:nda|non[- ]?disclosure|confidentiality agreement)\b/i.test(text)) types.push('nda');
+    if (/\b(?:background|credit|driving|criminal) (?:checks?|screening|investigation|records?)|drug[- ]?(?:test|screen)/i.test(text)) types.push('screening');
+    if (/\b(?:hours?|on[- ]?site|overtime|shifts?|relocat\w+)\b/i.test(text)) types.push('commitment');
+    if (/\b(?:sms|text messag\w+|text you|receive texts)\b/i.test(text) || (privacy && /\btexts?\b/i.test(text))) types.push('sms');
+    if (/\bat[- ]will\b/i.test(text)) types.push('at_will');
+    if (GIVES_UP_RIGHTS.test(text)) types.push('waiver');
+  }
+  if (isAgreementField(field) && !types.includes('waiver')) types.push('signature');
+  if (!types.length && privacy) types.push('notice');
+  return types;
+}
+
 /** Being sent texts, marketing or other jobs is an offer, not a notice about how data is used. */
 const OFFERS = /\b(?:sms|texts?|text messag(?:es?|ing)|marketing|newsletters?|promotion(?:s|al)?|talent (?:pool|network|community)|(?:other|future) (?:[a-z]+ ){0,3}(?:jobs?|roles?|positions?|openings?|opportunities)|contact(?:ed|ing)? (?:me|you)|(?:be|being) contacted|send (?:me|you))\b/i;
 
 /** Whether this is only a privacy notice: it signs nothing, gives up no right and signs nobody up for messages. @param {any} field */
-export const isPrivacyNotice = (field) => isPrivacyField(field) && !isAgreementField(field) && !OFFERS.test([field.label, field.description, ...(field.options ?? [])].join(' '));
+export const isPrivacyNotice = (field) => isPrivacyField(field) && !isAgreementField(field) && consentTypes(field).every(type => ['privacy', 'notice'].includes(type)) && !OFFERS.test([field.label, field.description, ...(field.options ?? [])].join(' '));
 
 /** @param {any} field */
-export const needsDecision = (field) => isPrivacyField(field) || isAgreementField(field);
+export const needsDecision = (field) => isPrivacyField(field) || isAgreementField(field) || consentTypes(field).some(type =>
+  type !== 'commitment' && (type !== 'screening' || /\b(?:consent|authorize|permission|agree to (?:a |the )?(?:background|drug|credit|driving))\b/i.test(field.label)));
 
 /**
  * Whether answering this signs something or gives up a legal right, which needs the Applicant's
@@ -100,15 +122,17 @@ export function markSensitive(result) {
   for (const form of [result, result?.form]) {
     for (const field of Array.isArray(form?.fields) ? form.fields : []) {
       const label = String(field.label ?? '');
+      const types = consentTypes(field);
+      if (types.length) field.consentTypes = types;
       if (isAgreementField(field)) field.agreement = true;
       else if (isPrivacyField(field)) field.privacy = true;
-      if (field.initiallyChecked && (field.privacy || field.agreement)) {
+      if (field.initiallyChecked && (field.privacy || field.agreement || types.length)) {
         field.warning = 'Already checked when Form first saw it. Ask the Applicant before treating this as consent.';
       }
       else if (field.initiallyChecked && /\b(?:notifications?|alerts?|newsletters?|updates|marketing|promotions?|sms|texts?|text messag(?:es?|ing))\b/i.test(label)) {
         field.warning = 'Already checked when Form first saw it. Clear it unless the Applicant wants these messages.';
       }
-      delete field.initiallyChecked;
+      if (!types.length) delete field.initiallyChecked;
       delete field.accountConsent;
       if ((looksSensitive(label) || /\bdiverse (?:candidate|applicant)\b/i.test(label)) && !onlyAcknowledges(label)) field.sensitive = true;
       else if (needsFact(label)) field.needsFact = true;

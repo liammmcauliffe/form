@@ -476,7 +476,7 @@ test('a page without a private connection gets no password', async () => {
 test("the Applicant's own password is asked for once, never shown, and used for new accounts only", { group: 'saved passwords' }, async () => {
   const setup = await memoryPage();
   assert.equal(await setup.getByLabel('A random password for each site').isChecked(), true);
-  assert.match((await setup.locator('#passwords').textContent()) ?? '', /If one site leaks it, someone could get into your account on every other site/);
+  assert.match((await setup.locator('#passwords').textContent()) ?? '', /A leaked password puts every site at risk/);
   // Delay the reply to a Memory refresh until the Applicant has started typing a password.
   await setup.evaluate(async () => {
     const send = chrome.runtime.sendMessage.bind(chrome.runtime);

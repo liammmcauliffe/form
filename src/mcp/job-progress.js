@@ -1,5 +1,5 @@
 import { looksSensitive } from '../../extension/shared/catalogue.js';
-import { recordApplications } from '../store/applications.js';
+import { recordReceipt, recordApplications } from '../store/applications.js';
 import { saveJob } from '../store/jobs.js';
 import { needsDecision } from './sensitive.js';
 
@@ -98,4 +98,16 @@ export async function closeSubmitted(link, tab, work, result) {
   const closed = await link.request('tabs.close', { tabs: [tab], submittedJob: work.job.url }).catch(() => null);
   result.closed = closed?.results?.[0]?.status === 'closed';
   if (result.closed && link.jobs.tabs.get(tab) === work) link.jobs.tabs.delete(tab);
+}
+
+/** Recover a confirmed job even across separate CLI processes. Never infer success from a log note.
+ * @param {any} page @param {any} result */
+export function logReceipt(page, result) {
+  if (!page?.jobUrl || !page.submitted || !page.evidence) return;
+  try {
+    if (!recordReceipt(page.jobUrl, page.evidence)) return;
+    result.logged = 'submitted';
+  } catch {
+    result.logged = false;
+  }
 }

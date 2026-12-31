@@ -6,9 +6,10 @@
  */
 import { isIP } from 'node:net';
 import { postingKey } from '../shared/postings.js';
+import { consentTypes } from './sensitive.js';
 
 /**
- * @typedef {{label: string, type: string, required: boolean, options?: string[], description?: string}} Question
+ * @typedef {{label: string, type: string, required: boolean, acceptsText?: boolean, options?: string[], description?: string}} Question
  * @typedef {{
  *   url: string, status: 'open' | 'closed' | 'unreachable' | 'busy' | 'unreadable',
  *   title?: string, location?: string, deadline?: string, text?: string, questions?: Question[], message?: string,
@@ -98,6 +99,7 @@ function greenhouseQuestions(job) {
     return [{
       // Its own questions about equal opportunity have names such as "VeteranStatus".
       label: plainText(label).replace(/(?<=[a-z])(?=[A-Z][a-z]+$)/, ' '), required: required === true, type: isYesNo ? 'yes_no' : GREENHOUSE_TYPES[field.type] ?? 'text',
+      ...(field.type === 'input_file' && fields.some((/** @type {any} */ option) => ['textarea', 'input_text'].includes(option.type)) && { acceptsText: true }),
       ...(options?.length && !isYesNo && { options }), ...(description && { description: plainText(description).slice(0, 600) }),
     }];
   });
@@ -268,7 +270,31 @@ export async function readPostings(urls) {
   return postings;
 }
 
-const REQUIRES = /\b(?:degree|major(?:s|ing)?|pursuing|enrolled|enrollment|graduat\w+|GPA|Ph\.?D|doctora\w+|master['’]?s|MBA|bachelor['’]?s|undergraduate|freshman|sophomore|junior|senior|rising|citizen\w*|clearance|sponsor\w*|authoriz\w+|eligib\w+|required?|must|minimum|at least|years? of|licen[cs]e\w*|certifi\w+|relocat\w+|on-?site|in[- ]person|hybrid|remote|summer|spring|fall|winter|semester|weeks|full[- ]time|part[- ]time|per hour|hourly|salary)\b/i;
+/** @param {Posting} posting */
+export function preflight(posting) {
+  const { questions, status } = posting;
+  const reader = SERVICES.some(service => service.match.test(posting.url)) ? 'dedicated' : 'generic';
+  const required = questions?.filter(question => question.required) ?? [];
+  const uploads = required.filter(question => question.type === 'file' && !question.acceptsText).map(question => question.label);
+  const documents = required.filter(question => question.acceptsText).map(question => question.label);
+  const materials = required.filter(question => /\b(?:test scores?|sat|act scores?|writing samples?|portfolio|project links?|loom|transcript|references?)\b/i.test(question.label)).map(question => question.label);
+  const references = required.filter(question => /\breferences?\b/i.test(question.label)).map(question => question.label);
+  const consents = (questions ?? []).flatMap(question => {
+    const types = consentTypes(question);
+    return types.length ? [{ label: question.label, required: question.required, types }] : [];
+  });
+  return {
+    reader, questionCoverage: questions?.length ? 'published' : status === 'open' ? 'not_published' : 'unavailable',
+    ...(status === 'unreadable' && { needsBrowser: true }),
+    ...(documents.length && { uploadOrPaste: documents }),
+    ...(materials.length && { requiredMaterials: materials }),
+    ...(uploads.length && { requiredUploads: uploads }),
+    ...(references.length && { requiredReferences: references }),
+    ...(consents.length && { consents }),
+  };
+}
+
+const REQUIRES = /\b(?:transcripts?|cover letters?|references?|writing samples?|portfolios?|(?:test|sat|act) scores?|loom|project links?|degree|major(?:s|ing)?|pursuing|enrolled|enrollment|graduat\w+|GPA|Ph\.?D|doctora\w+|master['’]?s|MBA|bachelor['’]?s|undergraduate|freshman|sophomore|junior|senior|rising|citizen\w*|clearance|sponsor\w*|authoriz\w+|eligib\w+|required?|must|minimum|at least|years? of|licen[cs]e\w*|certifi\w+|relocat\w+|on-?site|in[- ]person|hybrid|remote|summer|spring|fall|winter|semester|weeks|full[- ]time|part[- ]time|per hour|hourly|salary)\b/i;
 const BOILERPLATE = /\b(?:equal (?:employment )?opportunity|without regard to|protected (?:veteran|characteristic|by law)|reasonable accommodation|401\(?k|dental|privacy (?:policy|notice))\b/i;
 
 /** The lines that settle whether the Applicant can apply, so the Bot doesn't have to read it all. @param {string} text @param {number} [most] */

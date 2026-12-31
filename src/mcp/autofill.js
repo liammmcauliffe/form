@@ -284,8 +284,11 @@ export async function autofill(tab, link) {
     const reply = /** @type {any} */ (await link.request('form.fill', { tab, answers: answers.map((/** @type {any} */ { field, value }) => ({ field: field.id, value })) }));
     for (const [index, result] of reply.results.entries()) {
       const { field, value, fact, why } = answers[index];
-      if (result.status === 'filled') filled.set(field.id, { field: field.id, question: field.label, value, ...(fact ? { fact: source(fact) } : {}), ...(why && { why }) });
-      else {
+      if (result.status === 'filled') {
+        // Report the place as selected, including the site's spelling of the state and country.
+        const selected = fact === 'city' && field.type === 'search' && reply.form.fields?.find((/** @type {any} */ item) => item.id === field.id)?.value;
+        filled.set(field.id, { field: field.id, question: field.label, value: selected || value, ...(fact ? { fact: source(fact) } : {}), ...(why && { why }) });
+      } else {
         // Workday can show the saved source as a group. Use a single matching
         // child only, and only after the page reports the original choice failed.
         if (fact === 'heard_about' && result.status === 'no_match' && result.options?.length &&

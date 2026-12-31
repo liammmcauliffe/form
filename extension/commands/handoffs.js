@@ -45,9 +45,13 @@ export async function tabOf(handoff) {
 }
 
 /** The open tabs that hold a Handoff. */
-export async function waitingTabs() {
+export async function waitingByTab() {
   const current = await currentSession();
-  return new Set((await list()).filter(({ session }) => session === current).map(({ tab }) => tab));
+  return new Map((await list()).filter(({ session }) => session === current).map(item => [item.tab, item]));
+}
+
+export async function waitingTabs() {
+  return new Set((await waitingByTab()).keys());
 }
 
 /** The Handoffs waiting now, as last read. @type {Handoff[]} */

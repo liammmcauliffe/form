@@ -135,11 +135,11 @@ export class Deck {
       words(question ?? note);
     }
     if (reason === 'agreement') {
-      words('Yes lets your agent sign this for this job only.', 'quiet');
+      words('Yes authorizes this signature only.', 'quiet');
       parts.push(make('div', { className: 'answers' }, this.button('Yes', () => answer(id, 'Yes'), 'answer'), this.button('No', () => answer(id, 'No'), 'answer')));
     } else if (reason === 'question') {
       if (card.choices) parts.push(make('div', { className: 'answers' }, ...card.choices.map((choice) => this.button(choice, () => answer(id, choice), 'answer'))));
-      const box = make('textarea', { rows: 2, maxLength: 4000, placeholder: card.choices ? 'Or type your own answer' : 'Type your answer' });
+      const box = make('textarea', { rows: card.choices ? 1 : 2, maxLength: 4000, placeholder: card.choices ? 'Or type your own answer' : 'Type your answer' });
       box.setAttribute('aria-label', question ?? 'Your answer');
       const send = make('button', { type: 'submit', className: 'main' }, 'Send answer');
       const form = make('form', {}, box, send);
@@ -164,7 +164,7 @@ export class Deck {
       if (go) parts.push(this.button(reason === 'captcha' ? 'Solve it' : reason === 'sign_in' ? 'Go to the sign-in' : 'Go to the page', () => go(id), 'main'));
       else words(`Do this one in Chrome on ${where?.() || 'the computer your agent uses'}.`, 'quiet');
     }
-    if (reason === 'captcha') words(card.sendWhenSolved ? 'Form submits once you solve it.' : 'Your agent will take it from here.', 'quiet');
+    if (reason === 'captcha' && card.sendWhenSolved) words('Form submits once you solve it.', 'quiet');
 
     const later = hasOthers && this.button('Skip for now', () => {
       this.later = [...this.later.filter((other) => other !== id), id];

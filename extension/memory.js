@@ -242,6 +242,7 @@ function addRow(fact, list) {
   const row = new Row(fact);
   if (row.select) row.showChoice();
   rows.set(fact.key, row);
+  row.element.dataset.groupName = list.closest('section')?.dataset.group;
   list.append(row.element);
 }
 
@@ -440,6 +441,7 @@ const brain = drawBrain(/** @type {HTMLCanvasElement} */ (/** @type {unknown} */
     search.value = '';
     arrange();
   }
+  if (row?.element.closest('#unknown')) unanswered.open = true;
   if (row) row.element.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
   else find(`[data-group=${group}]`).scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
   if (row) row.control.focus({ preventScroll: true });
@@ -448,6 +450,37 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const search = /** @type {HTMLInputElement} */ (find('#search'));
 
 let isSorted = false;
+const unanswered = /** @type {HTMLDetailsElement} */ (find('#unknown details'));
+const list = find('#unknown ul');
+
+// Keep the actual editor here until the list closes. Saving or moving to the
+// next question must not rebuild the list or move focus to another section.
+const questions = CATALOGUE.map(({ key, label }) => {
+  const row = /** @type {Row} */ (rows.get(key));
+  const add = make('button', { type: 'button', className: 'add', textContent: label });
+  const item = make('li', {}, add);
+  const place = document.createComment(key);
+  row.element.before(place);
+  list.append(item);
+  add.addEventListener('click', () => {
+    add.hidden = true;
+    item.append(row.element);
+    row.element.hidden = false;
+    row.control.focus({ preventScroll: true });
+    row.element.scrollIntoView({ block: 'nearest' });
+  });
+  return { row, item, add, place };
+});
+
+unanswered.addEventListener('toggle', () => {
+  if (unanswered.open) return;
+  for (const { row, add, place } of questions) {
+    if (!add.hidden) continue;
+    place.after(row.element);
+    add.hidden = false;
+  }
+  arrange();
+});
 
 /** Puts each question where it belongs now: with its answer, or on the list of what Form doesn't know. */
 function arrange() {
@@ -457,30 +490,24 @@ function arrange() {
   const matches = (/** @type {string[]} */ ...texts) => texts.join(' ').toLowerCase().includes(wanted);
 
   for (const row of rows.values()) {
+    if (row.element.parentElement?.tagName === 'LI') continue;
     row.element.hidden = !row.isKnown || !(row.opened || matches(row.fact.label, row.fact.question, row.value));
   }
   for (const section of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-group]'))) {
     section.hidden = !section.querySelector('.row:not([hidden])');
   }
 
-  const unknown = [...rows.values()].filter((row) => !row.isKnown && CATALOGUE.includes(row.fact) && matches(row.fact.label, row.fact.question));
-  const list = find('#unknown ul');
-  const keys = unknown.map(({ fact }) => fact.key).join();
-  if (list.dataset.keys !== keys) {
-    list.dataset.keys = keys;
-    list.replaceChildren(...unknown.map((row) => {
-      const add = make('button', { type: 'button', textContent: row.fact.label });
-      add.addEventListener('click', () => {
-        row.opened = true;
-        arrange();
-        row.control.focus();
-      });
-      return make('li', {}, add);
-    }));
+  for (const { row, item, add } of questions) {
+    if (add.hidden) {
+      item.hidden = row.element.hidden = !row.opened && !matches(row.fact.label, row.fact.question, row.value);
+    } else {
+      item.hidden = row.isKnown || !matches(row.fact.label, row.fact.question);
+    }
   }
-  find('#unknown').hidden = !unknown.length;
-  find('#nothing').hidden = Boolean(unknown.length || document.querySelector('.row:not([hidden])'));
-  for (const part of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-file], #settings'))) part.hidden = Boolean(wanted);
+  find('#unknown').hidden = !list.querySelector('li:not([hidden])');
+  find('[data-jump=unknown]').hidden = questions.every(({ row, add }) => row.isKnown && !add.hidden);
+  find('#nothing').hidden = !find('#unknown').hidden || Boolean(document.querySelector('.row:not([hidden])'));
+  for (const part of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-file], #settings, #more-settings'))) part.hidden = Boolean(wanted);
 
   // Someone new has a long list here, and their agent is the easier way through it.
   if (connected && !isSorted) {
@@ -496,12 +523,25 @@ function arrange() {
   find('#count span').textContent = count === 1 ? 'thing it remembers about you' : 'things it remembers about you';
   brain.show(known.map(({ fact, saved, element }) => ({
     key: fact.key,
-    group: /** @type {import('./brain.js').Group} */ (/** @type {HTMLElement} */ (element.closest('section')).dataset.group),
+    group: /** @type {import('./brain.js').Group} */ (element.dataset.groupName),
     // Anyone could glance at the brain, so personal answers aren't written in it.
     text: fact.sensitive || looksSensitive(`${fact.key} . ${fact.question}`) ? fact.label : saved,
   })));
 }
 search.addEventListener('input', arrange);
+
+for (const button of document.querySelectorAll('nav button')) {
+  button.addEventListener('click', () => {
+    if (search.value) {
+      search.value = '';
+      arrange();
+    }
+    const section = find('#' + button.getAttribute('data-jump'));
+    if (section.id === 'unknown') unanswered.open = true;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView();
+  });
+}
 
 find('#repair').addEventListener('click', async () => {
   const message = "Form can’t save my answers. Keep my Memory tab open and preserve unsaved edits. Run Form’s check command from my installed Form folder (./form check or .\\form.cmd check on Windows). Repair the connector with setup if needed. If you can control Chrome, open chrome://extensions and turn Form on if it’s off. Only if it’s missing, run Form’s extension command (./form extension) and follow the steps it prints. Don’t reload the extension or close the tab while edits are pending. If you can’t control Chrome, walk me through that step. Run check again, verify Memory reconnects and pending edits save, then continue Set up Form if needed. Never ask for my password or submit applications.";

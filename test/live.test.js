@@ -168,7 +168,16 @@ test('a new link shuts out the old one, and turning it off closes the connection
   const { tab } = await open('Late');
   const { phoneLink } = await setAside(tab, { reason: 'question', question: 'Still there?', job: 'Late' });
   const memory = await form.formPage('memory.html');
+  await memory.getByRole('button', { name: 'Phone', exact: true }).click();
+  await memory.getByRole('button', { name: 'Show QR code' }).click();
+  const code = memory.locator('#qr canvas');
+  await code.waitFor({ timeout: 5000 });
+  assert.equal(await code.evaluate((canvas) => {
+    const ctx = /** @type {HTMLCanvasElement} */ (canvas).getContext('2d');
+    return ctx?.getImageData(0, 0, 1, 1).data[0] === 255 && ctx.getImageData(54, 54, 1, 1).data[0] < 32;
+  }), true);
   await memory.getByRole('button', { name: 'Make a new link' }).click();
+  assert.equal(await code.isVisible(), false);
   await memory.getByText('The old link no longer works.').waitFor();
   const old = await phone(phoneLink);
   const next = (await form.call('list_handoffs')).phoneLink;
@@ -180,6 +189,7 @@ test('a new link shuts out the old one, and turning it off closes the connection
   await memory.getByRole('switch', { name: 'Answer from your phone' }).setChecked(false);
   await until(async () => !(await form.call('list_handoffs')).phoneLink);
   assert.equal('phoneLink' in (await form.call('list_handoffs')), false);
+  assert.equal((await form.call('form_status')).phoneAccess, false);
   await memory.locator('#link-tools').waitFor({ state: 'hidden' });
   await current.getByText('Reconnecting…').waitFor({ timeout: 60_000 });
   await memory.getByRole('switch', { name: 'Answer from your phone' }).setChecked(true);

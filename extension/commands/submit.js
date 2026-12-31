@@ -182,6 +182,7 @@ async function pressButton(tab, id, noticeAccepted) {
   }
   return {
     status: 'pressed',
+    ...(changed && button.kind === 'next' && { advanced: true }),
     ...(!changed && movesOn && { message: isVerifying
       ? 'The page looks much the same. Unless the form shows an error beside the code, go on with the next button.'
       : form.fields.length === 1 && /e-?mail/i.test(form.fields[0].label)
@@ -446,11 +447,11 @@ export const submitCommands = {
 
   /** The host found the employer's confirmation in the Applicant's email. The site itself never said. */
   'internal.submission.confirm': ({ tab, evidence }) => inTab(tab, async () => {
-    const { sent } = await recordOf(tab);
-    if (!sent || sent === 'submitted') return { confirmed: sent === 'submitted' };
+    const { sent, jobUrl } = await recordOf(tab);
+    if (!sent || sent === 'submitted') return { confirmed: sent === 'submitted', jobUrl };
     await updateRecord(tab, { sent: 'submitted', evidence });
     await clearHandoff(tab);
-    return { confirmed: true };
+    return { confirmed: true, jobUrl };
   }),
 
   // The Bot can't reach this. The host sends it, after reading Auto-submit itself.

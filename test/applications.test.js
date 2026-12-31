@@ -164,3 +164,46 @@ test('a refusal overrides blanket acceptance, and text messages need their own d
     saveSettings({ acceptPrivacy: false });
   }
 });
+
+test('preflight separates unpublished questions, unknown sites and required documents', async () => {
+  const { preflight } = await import('../src/mcp/postings.js');
+  const posting = { url: 'https://jobs.lever.co/acme/00000000-0000-4000-9000-000000000000', status: /** @type {const} */ ('open') };
+  assert.deepEqual(preflight(posting), { reader: 'dedicated', questionCoverage: 'not_published' });
+  assert.deepEqual(preflight({ url: url(9), status: 'unreadable' }), { reader: 'generic', questionCoverage: 'unavailable', needsBrowser: true });
+  const result = preflight({ ...posting, questions: [
+    { label: 'Transcript', required: true, type: 'file' }, { label: 'Cover letter', required: false, type: 'file' },
+    { label: 'Two references', required: true, type: 'text' }, { label: 'I agree to interview recording', required: true, type: 'checkbox' },
+  ] });
+  assert.deepEqual(result.requiredUploads, ['Transcript']);
+  assert.deepEqual(result.requiredReferences, ['Two references']);
+  assert.deepEqual(result.consents?.[0].types, ['recording']);
+});
+
+test('only explicit, narrow choices allow automatic consent', async () => {
+  const { decided } = await import('../src/mcp/decisions.js');
+  const { saveSettings } = await import('../src/store/settings.js');
+  const field = { label: 'I consent to AI screening', required: true, type: 'checkbox' };
+  saveSettings({ acceptPrivacy: true });
+  assert.equal(decided(field, url(80)), undefined);
+  saveSettings({ allowAI: true, allowRecording: true, allowBackground: true });
+  try {
+    for (const label of [field.label, 'I consent to a background check', 'I agree to interview recording']) {
+      assert.equal(decided({ ...field, label }, url(80))?.value, true);
+    }
+    for (const more of [{ required: false }, { initiallyChecked: true }, { description: 'and arbitration' }, { label: 'I agree to the privacy policy and AI screening' }, { label: 'I agree to a background check and a drug test' }]) {
+      assert.equal(decided({ ...field, ...more }, url(80)), undefined);
+    }
+  } finally {
+    saveSettings({ acceptPrivacy: false, allowAI: false, allowRecording: false, allowBackground: false });
+  }
+});
+
+test('an older started record is superseded across Ashby URL variants without losing evidence', () => {
+  const address = 'https://jobs.ashbyhq.com/example/558c0c16-5fde-407a-966b-7a2255d3531b';
+  const [sent] = recordApplications([job(91, { url: address, outcome: 'submitted', evidence: 'Received' })]);
+  const id = '1234567890abcdef1234567890abcdef';
+  writeFileSync(join(home, 'applications', id + '.json'), JSON.stringify({ ...sent, id, url: address + '/application?refSource=board', outcome: 'started', evidence: undefined }));
+  const matching = listApplications().filter(row => row.employer === sent.employer);
+  assert.deepEqual(matching, [sent]);
+  assert.throws(() => recordApplications([job(91, { url: address + '/apply' })]), /submitted/);
+});

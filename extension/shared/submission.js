@@ -171,6 +171,7 @@ export async function noteApplication({ application: frames = [], buttons = [], 
   const maySend = settled.some(mayBeLast) && (await askHost('settings.read').then(({ autoSubmit }) => autoSubmit === true, () => false));
   return {
     ...form,
+    ...(main?.step && { step: main.step }),
     ...(pathTitle && heading && { title: heading }),
     ...(main?.applicationHeading && !form.login?.length && /^sign in(?:\s*[-|].*)?$/i.test(form.title) && { title: main.applicationHeading }),
     ...(main?.resumeReview && { dialog: main.resumeReview }),

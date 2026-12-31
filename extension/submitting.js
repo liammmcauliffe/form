@@ -4,7 +4,7 @@ import { ask } from './shared/ask.js';
 const RETRY_MS = 2000;
 const tools = /** @type {HTMLElement | null} */ (document.querySelector('#link-tools'));
 
-/** @param {string} id @param {'autoSubmit' | 'inferRelatedSkills' | 'salaryStrategy' | 'coverLetters' | 'readEmail' | 'acceptPrivacy' | 'phoneLink'} name */
+/** @param {string} id @param {'autoSubmit' | 'inferRelatedSkills' | 'salaryStrategy' | 'coverLetters' | 'readEmail' | 'allowRecording' | 'allowAI' | 'allowBackground' | 'acceptPrivacy' | 'phoneLink'} name */
 function connect(id, name) {
   const element = /** @type {HTMLInputElement | HTMLSelectElement | null} */ (document.querySelector(`#${id}`));
   const state = /** @type {HTMLElement} */ (document.querySelector(`#${id}-state`));
@@ -66,12 +66,67 @@ connect('cover-letters', 'coverLetters');
 connect('infer-related-skills', 'inferRelatedSkills');
 connect('salary-strategy', 'salaryStrategy');
 connect('read-email', 'readEmail');
+connect('allow-recording', 'allowRecording');
+connect('allow-ai', 'allowAI');
+connect('allow-background', 'allowBackground');
 connect('accept-privacy', 'acceptPrivacy');
 connect('phone-link', 'phoneLink');
 
 /** The private link's own buttons, on the memory page. */
 if (tools) {
   const said = /** @type {HTMLElement} */ (document.querySelector('#link-state'));
+  const qr = /** @type {HTMLElement} */ (document.querySelector('#qr'));
+  const show = /** @type {HTMLButtonElement} */ (document.querySelector('#show-qr'));
+  const canvas = /** @type {HTMLCanvasElement} */ (qr.querySelector('canvas'));
+  let generation = 0;
+  function hideCode() {
+    generation++;
+    qr.hidden = true;
+    canvas.width = 0;
+    show.setAttribute('aria-expanded', 'false');
+    show.textContent = 'Show QR code';
+  }
+  show.addEventListener('click', async () => {
+    if (!qr.hidden) return hideCode();
+    const request = ++generation;
+    said.textContent = '';
+    try {
+      // Encode the private URL locally. Never send it to a QR service.
+      const [{ link }, { default: encode }] = await Promise.all([ask('live.read'), import('./vendor/qr.js')]);
+      if (request !== generation) return;
+      if (!link) throw new Error();
+      const cells = encode(link, 'raw', { border: 4 });
+      canvas.width = canvas.height = cells.length * 12;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error();
+      // Round only exposed corners so adjacent dark modules stay joined.
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#0d1030';
+      cells.forEach((row, y) => row.forEach((dark, x) => {
+        if (!dark) return;
+        const above = cells[y - 1]?.[x];
+        const below = cells[y + 1]?.[x];
+        const left = row[x - 1];
+        const right = row[x + 1];
+        context.beginPath();
+        context.roundRect(x * 12, y * 12, 12, 12, [
+          above || left ? 0 : 4, above || right ? 0 : 4,
+          below || right ? 0 : 4, below || left ? 0 : 4,
+        ]);
+        context.fill();
+      }));
+      qr.hidden = false;
+      show.setAttribute('aria-expanded', 'true');
+      show.textContent = 'Hide QR code';
+      qr.scrollIntoView({ block: 'nearest' });
+    } catch {
+      if (request === generation) said.textContent = 'Couldn’t show the code. Try Copy my link.';
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hideCode();
+  });
   document.querySelector('#link-copy')?.addEventListener('click', async () => {
     const { link } = await ask('live.read').catch(() => ({}));
     if (!link) {
@@ -81,9 +136,11 @@ if (tools) {
     await navigator.clipboard.writeText(link).then(() => (said.textContent = 'Copied'), () => window.prompt('Copy your link', link));
   });
   document.querySelector('#link-new')?.addEventListener('click', async () => {
-    said.textContent = await ask('live.replace').then(() => 'The old link no longer works. Copy your new link to use it.', () => 'Couldn’t confirm the new link. Try again in a moment.');
+    hideCode();
+    said.textContent = await ask('live.replace').then(() => 'The old link no longer works. Scan or copy the new one.', () => 'Couldn’t confirm the new link. Try again in a moment.');
   });
   document.querySelector('#phone-link')?.addEventListener('change', () => {
+    hideCode();
     tools.hidden = true;
     said.textContent = '';
   });

@@ -455,6 +455,19 @@ describe('with Auto-submit on', { concurrency: 6 }, () => {
     assert.equal(practice.received.Silent, 1);
   });
 
+  test('a late confirmation changes the tab state and permits closing without another press', async () => {
+    const page = await openFilled('page/Bobyard?mode=silent');
+    assert.equal((await submit(page)).status, 'unclear');
+    const state = async () => (await form.call('list_tabs')).tabs.find((/** @type {any} */ row) => row.tab === page.tab).state;
+    assert.equal(await state(), 'unclear');
+    await form.page('page/Bobyard').evaluate(() => {
+      document.body.innerHTML = '<h1>Success</h1><p>Thanks for your interest in Bobyard!</p>';
+    });
+    assert.equal(await state(), 'submitted');
+    assert.equal((await form.call('close_tabs', { tabs: [page.tab] })).results[0].status, 'closed');
+    assert.equal(practice.received.Bobyard, 1);
+  });
+
   test('a general failure is unclear, in the site’s own words', async () => {
     const result = await submit(await openFilled('page/Broken?mode=broken'));
     assert.equal(result.status, 'unclear');

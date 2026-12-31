@@ -41,9 +41,10 @@ test('the memory page opens by itself the first time, and says how to begin', as
   await eventually(async () => assert.equal(await page.locator('#blank').isVisible(), true));
   assert.equal(await page.locator('#count').innerText(), '0 things it remembers about you');
   assert.equal(await page.locator('.row:visible').count(), 0);
-  await page.getByText('Doesn’t know yet').click();
+  await page.locator('nav').getByRole('button', { name: 'Questions' }).click();
+  assert.equal(await page.locator('#unknown details').evaluate((node) => node.hasAttribute('open')), true);
   assert.equal(await page.locator('#unknown').getByRole('button').count(), CATALOGUE.length);
-  assert.match((await page.locator('header').textContent()) ?? '', /the company that runs it, such as OpenAI for ChatGPT, can see it too/);
+  assert.match((await page.locator('header').textContent()) ?? '', /Your agent’s provider can see answers your agent uses/);
 });
 
 test('the Bot learns what setup still needs', async () => {
@@ -61,10 +62,12 @@ test('the Bot learns what setup still needs', async () => {
 
 test('answers on the memory page save as they are given and reach the Bot', async () => {
   const page = await memoryPage();
+  const errors = /** @type {string[]} */ ([]);
+  page.on('pageerror', (error) => errors.push(error.message));
   await add(page, 'First name');
-  await page.getByLabel('First name', { exact: true }).fill('Ada');
+  await page.locator('#unknown').getByLabel('First name', { exact: true }).fill('Ada');
   await add(page, 'Do you need a visa sponsor now?');
-  await page.getByLabel('Do you need a visa sponsor now?', { exact: true }).selectOption('No');
+  await page.locator('#unknown').getByLabel('Do you need a visa sponsor now?', { exact: true }).selectOption('No');
   await add(page, 'Which countries can you legally work in?');
   await page.getByLabel('Which countries can you legally work in?', { exact: true }).fill('Canada');
   await page.getByLabel('Which countries can you legally work in?', { exact: true }).blur();
@@ -72,6 +75,11 @@ test('answers on the memory page save as they are given and reach the Bot', asyn
   assert.deepEqual(await fact('first_name'), { key: 'first_name', question: 'What is your legal first name?', value: 'Ada', sensitive: false, source: 'applicant' });
   assert.equal((await fact('sponsorship_now')).value, 'No');
   assert.equal((await fact('work_authorization')).value, 'Canada');
+
+  assert.equal(await page.locator('#unknown .row:visible').count(), 3);
+  assert.deepEqual(errors, []);
+  await page.locator('#unknown summary').click();
+  await page.locator('[data-group=contact] #fact-first_name').waitFor();
 
   await page.reload();
   await eventually(async () => assert.equal(await page.getByLabel('First name', { exact: true }).inputValue(), 'Ada'));
@@ -274,8 +282,8 @@ test('only Form’s own pages can reach Memory and settings', async () => {
   const page = await memoryPage();
   const askFrom = (/** @type {string} */ method, /** @type {any} */ params) =>
     page.evaluate(([name, input]) => chrome.runtime.sendMessage({ type: 'form.ask', method: name, params: input }), [method, params]);
-  assert.deepEqual(await askFrom('settings.read', {}), { result: { autoSubmit: true, acceptPrivacy: false, coverLetters: true, inferRelatedSkills: false, salaryStrategy: 'saved_target', passwords: 'random', phoneLink: true, readEmail: false } });
-  assert.deepEqual(await askFrom('settings.save', { autoSubmit: false }), { result: { autoSubmit: false, acceptPrivacy: false, coverLetters: true, inferRelatedSkills: false, salaryStrategy: 'saved_target', passwords: 'random', phoneLink: true, readEmail: false } });
+  assert.deepEqual(await askFrom('settings.read', {}), { result: { autoSubmit: true, acceptPrivacy: false, coverLetters: true, inferRelatedSkills: false, salaryStrategy: 'saved_target', passwords: 'random', allowRecording: false, allowAI: false, allowBackground: false, phoneLink: true, readEmail: false } });
+  assert.deepEqual(await askFrom('settings.save', { autoSubmit: false }), { result: { autoSubmit: false, acceptPrivacy: false, coverLetters: true, inferRelatedSkills: false, salaryStrategy: 'saved_target', passwords: 'random', allowRecording: false, allowAI: false, allowBackground: false, phoneLink: true, readEmail: false } });
   assert.equal((await askFrom('settings.save', { autoSubmit: 'yes' })).error.code, 'bad_setting');
   const letters = page.locator('#cover-letters:not([disabled])');
   assert.equal(await letters.isChecked(), true);
@@ -300,7 +308,7 @@ test('only Form’s own pages can reach Memory and settings', async () => {
 
   process.env.FORM_HOME = form.formHome;
   const link = new Link();
-  assert.deepEqual(await link.request('settings.read'), { autoSubmit: false, acceptPrivacy: false, coverLetters: true, inferRelatedSkills: false, salaryStrategy: 'saved_target', passwords: 'random', phoneLink: true, readEmail: false });
+  assert.deepEqual(await link.request('settings.read'), { autoSubmit: false, acceptPrivacy: false, coverLetters: true, inferRelatedSkills: false, salaryStrategy: 'saved_target', passwords: 'random', allowRecording: false, allowAI: false, allowBackground: false, phoneLink: true, readEmail: false });
   await assert.rejects(link.request('settings.save', { autoSubmit: true }), { code: 'not_allowed' });
   await assert.rejects(link.request('memory.save', { key: 'gender', value: 'x' }), { code: 'not_allowed' });
   await assert.rejects(link.request('document.save', { name: 'x.pdf', data: 'eA==' }), { code: 'not_allowed' });

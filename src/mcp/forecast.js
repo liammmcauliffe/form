@@ -3,7 +3,7 @@ import { listFacts } from '../store/facts.js';
 import { recallMatch } from '../store/matches.js';
 import { reader } from './autofill.js';
 import { answerKnown, optionsOf, plain } from './known-questions.js';
-import { isAgreementField, isPrivacyField, needsFact, onlyAcknowledges } from './sensitive.js';
+import { needsDecision, needsFact, onlyAcknowledges } from './sensitive.js';
 import { looksSensitive } from '../../extension/shared/catalogue.js';
 
 const MOST_OPTIONS = 15;
@@ -43,7 +43,7 @@ export function forecast(jobs) {
       if (question.type === 'file' && FILES.test(plain(question.label))) continue;
       const field = { id: '', value: '', ...question };
       // Notices and signatures are decided one job at a time.
-      if (isAgreementField(field) || isPrivacyField(field)) {
+      if (needsDecision(field)) {
         decisions++;
         continue;
       }

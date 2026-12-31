@@ -1,5 +1,6 @@
+import { autofill } from '../autofill.js';
 import { includeHandoffs } from './handoffs.js';
-import { closeSubmitted, keepJob, logOutcome } from '../job-progress.js';
+import { logReceipt, closeSubmitted, keepJob, logOutcome } from '../job-progress.js';
 import { z } from 'zod';
 import { pressWithNotice } from '../decisions.js';
 
@@ -13,9 +14,17 @@ export const submitTools = [
     title: 'Press a button',
     description:
       'Presses a button from the form\'s "buttons" list and returns the page that follows. Use it to start an application, go to the next page, go back or add another entry. Buttons of kind "submit" or "unknown" are refused, so use submit_application for those. "Verify" beside an emailed code is of kind "sign_in" and yours to press, before going on with "Continue". "mayBeLast" on a button means the page doesn\'t say whether another step follows, so pressing it may send the application: with Auto-submit off Form refuses it, and if the Applicant asked you not to submit this one, leave it to them. A button with "implicitConsent": true accepts the notice in its description: pressing it returns "needs_applicant" until the Applicant agrees. "rejected" means the page refused to move on: the message names the questions it still wants, so answer them and press again. If the message names a new tab number, use that one from then on.',
-    input: { tab, button: z.string().describe('The id from the form\'s "buttons" list'), noticeAccepted },
+    input: { tab, autofillNext: z.boolean().optional().describe('Fill known answers after Next advances to a new step.'), button: z.string().describe('The id from the form\'s "buttons" list'), noticeAccepted },
     run: async (input, link) => {
-      const reply = await pressWithNotice(link, 'form.press', input);
+      const { autofillNext, ...press } = input;
+      const reply = await pressWithNotice(link, 'form.press', press);
+      if (autofillNext && reply.advanced && !reply.form.loading && !reply.form.pageProblem && !reply.form.submitted && !reply.form.login?.length && reply.form.fields?.length) {
+        try {
+          Object.assign(reply, await autofill(reply.form.tab, link));
+        } catch {
+          reply.message = 'The page advanced. Check the new step before continuing.';
+        }
+      }
       const work = link.jobs?.forTab(input.tab, reply.form?.jobUrl);
       if (work && reply.form.tab !== input.tab) {
         link.jobs.tabs.delete(input.tab);
@@ -49,6 +58,7 @@ export const submitTools = [
         else if (['unclear', 'needs_applicant'].includes(result.status)) logOutcome(work, result, 'waiting on applicant');
         await includeHandoffs(link, result);
       }
+      if (result.status === 'submitted' && !result.logged) logReceipt(result.form, result);
       if (result.status === 'unclear') {
         result.nextAction = 'Call read_form on this tab once. If the page names something missing, fix it and submit again. Otherwise look for the employer\'s confirmation email: call check_email with this tab and the employer\'s name, or search with your own email access. If one says they got the application, log it as submitted. If none has come within two minutes, leave the tab open, log it, ask the Applicant whether they got a confirmation, and start the next eligible job now. If they say it was not sent, finish it with notSent: true.';
       } else if (['needs_applicant', 'ready_to_submit'].includes(result.status)) {

@@ -397,7 +397,7 @@
     /** @type {Element[]} */ (buttonsWithin(document, BUTTONS))
       .filter((element) => visible(element) && !inChat(element) && !form.isJobSearch(element) && !isCovered(element) && !element.parentElement?.closest('button, a[href], [role=button]') && !element.matches('[role=option], [role=combobox], [role=radio], [role=checkbox], [role=switch]'))
       .filter((element) => !element.matches('div,span') || element.matches('[role=button],[class*=btn i],[class*=button i]') ||
-        /^(?:continue with (?:e-?mail|phone)|use e-?mail instead|type it in myself|use my r[eé]sum[eé])$/i.test(clean(element.textContent)))
+        /^(?:next(?: step)?|continue|submit(?: application)?|continue with (?:e-?mail|phone)|use e-?mail instead|type it in myself|use my r[eé]sum[eé])$/i.test(clean(element.textContent)))
       .map((element) => ({ element, item: describe(element) }))
       .filter(({ element, item: { kind, label, sends, cookie, privacy, policyLink, closeDialog } }) => {
         // The calendar beside a date only offers another way to fill that date.
@@ -420,6 +420,7 @@
   // What the page shows
 
   const SENT = [
+    /^success[!:.\s]+thank(?:s| you) for your interest in [^?!]{1,140}[!.]?$/i,
     /\bthank(s| you)\b[^.!?\n]{0,30}\bfor (applying|submitting|(completing )?(your|the) (job )?(application|submission))\b/i,
     /\b(application|submission|résumé|resume)\b[^.!?\n]{0,50}\b(has been|have been|was|were|is|been)\b[^.!?\n]{0,25}\b(submitted|received|sent|complete|completed)\b/i,
     /\b(successfully (submitted|applied|sent)|(submitted|applied|sent) successfully)\b/i,
@@ -433,7 +434,7 @@
 
   /** Sentences saying the Application was accepted. */
   const confirmations = (text = seenText()) =>
-    text
+    text.replace(/\bsuccess[!.:]?\s+(?=thank(?:s| you) for your interest in )/gi, 'Success ')
       .split(/\n+|(?<=[.!?])\s+/)
       .map(clean)
       .filter((line) => {

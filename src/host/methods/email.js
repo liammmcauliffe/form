@@ -2,6 +2,7 @@
 import { loginSite } from '../../../extension/shared/login-site.js';
 import { listFacts } from '../../store/facts.js';
 import { listLogins } from '../../store/logins.js';
+import { recordReceipt } from '../../store/applications.js';
 import { readSettings } from '../../store/settings.js';
 import { claimCode, newestUnused, waitingElsewhere } from '../code-requests.js';
 import { bareCode, refusedCodes } from './logins.js';
@@ -75,8 +76,16 @@ export const emailMethods = {
     const receipt = unsettled && findReceipt(messages, { pressedAt: unsettled.pressedAt, pages: [...unsettled.addresses, page ?? ''], employer: typeof employer === 'string' ? employer : '' });
     if (receipt) {
       const sentAt = new Date(receipt.at).toISOString();
-      await extension('internal.submission.confirm', { tab, evidence: `The employer emailed a confirmation at ${sentAt}.` });
-      return { status: 'confirmation', from: receipt.from, subject: receipt.subject, sentAt, message: "The employer's email says it has the application, so this tab now counts as submitted. Log it as submitted and move on." };
+      const evidence = `The employer emailed a confirmation at ${sentAt}.`;
+      const confirmed = await extension('internal.submission.confirm', { tab, evidence });
+      let logged = false;
+      try {
+        if (confirmed?.confirmed && confirmed.jobUrl) logged = recordReceipt(confirmed.jobUrl, evidence);
+      } catch {
+        // Keep the receipt visible even if the log is unavailable.
+      }
+      return { status: 'confirmation', from: receipt.from, subject: receipt.subject, sentAt, logged,
+        message: logged ? 'The employer confirmed receipt. Logged as submitted.' : 'The employer confirmed receipt. Log this as submitted.' };
     }
 
     const shared = page && URL.canParse(page) && /^wd\d+\.myworkdaysite\.com$/i.test(new URL(page).hostname);

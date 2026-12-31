@@ -7,7 +7,7 @@ import { folder, readJson, writeAtomic } from '../store/files.js';
  */
 import { recallDecision, saveDecision } from '../store/decisions.js';
 import { readSettings } from '../store/settings.js';
-import { isAgreementField, isPrivacyField, isPrivacyNotice } from './sensitive.js';
+import { needsDecision, isAgreementField, isPrivacyField, isPrivacyNotice } from './sensitive.js';
 
 /** A notice's words, as they're remembered. @param {any} field */
 const wordsOf = ({ label = '', description = '' }) => `${label}\n${description}`;
@@ -29,12 +29,25 @@ function accepting({ type, options }) {
 const SIGNED = 'signed';
 const isTyped = (/** @type {any} */ { type }) => !['checkbox', 'yes_no', 'choice', 'multi_choice'].includes(type);
 
+/** Only a standalone affirmative checkbox. Extra clauses require a fresh decision.
+ * @param {any} field */
+function permission(field) {
+  if (!field.required || field.type !== 'checkbox' || field.initiallyChecked || field.options?.length ||
+      field.description?.trim() || isAgreementField(field)) return;
+  const label = String(field.label).trim().replace(/[.*\s]+$/, '');
+  if (/^I (?:agree|consent) to (?:my interview being recorded|interview recording|the recording of my interview)$/i.test(label)) return 'allowRecording';
+  if (/^I (?:agree|consent) to (?:AI (?:screening|evaluation)(?: of my application)?|the use of AI to (?:screen|evaluate) my application)$/i.test(label)) return 'allowAI';
+  if (/^I (?:agree|consent) to (?:a )?background check$/i.test(label)) return 'allowBackground';
+}
+
 /** What to answer a notice or an agreement with, without asking again. @param {any} field @param {string | undefined} job @returns {{value?: any, why: string} | undefined} */
 export function decided(field, job) {
-  if (!isAgreementField(field) && !isPrivacyField(field)) return undefined;
+  if (!needsDecision(field)) return undefined;
   const before = recallDecision(job, wordsOf(field));
   if (before?.answer === SIGNED) return { why: 'The Applicant already agreed to sign this for this job, so don\'t ask again. Sign it with their known initials or name.' };
   if (before) return { value: before.answer, why: 'The Applicant already decided this for this job.' };
+  const choice = permission(field);
+  if (choice && readSettings()[choice]) return { value: true, why: 'The Applicant enabled this permission in Memory.' };
   // Declining something optional isn't Form's to undo, so only what's needed to apply is accepted.
   const value = field.required && coveredByChoice(field) ? accepting(field) : undefined;
   return value === undefined ? undefined : { value, why: 'The Applicant chose to accept every privacy notice.' };
@@ -44,7 +57,7 @@ export function decided(field, job) {
 export function rememberDecisions(fields, answers, results, job) {
   for (const [index, { field: id, value }] of answers.entries()) {
     const field = fields.find((candidate) => candidate.id === id);
-    if (field && results[index]?.status === 'filled' && (isAgreementField(field) || isPrivacyField(field))) saveDecision(job, wordsOf(field), isAgreementField(field) && isTyped(field) ? SIGNED : value);
+    if (field && results[index]?.status === 'filled' && needsDecision(field)) saveDecision(job, wordsOf(field), isAgreementField(field) && isTyped(field) ? SIGNED : value);
   }
 }
 
@@ -53,7 +66,8 @@ export function markDecisions(result) {
   for (const form of [result, result?.form]) {
     if (!Array.isArray(form?.fields)) continue;
     for (const field of form.fields) {
-      const settled = field.agreement || field.privacy ? decided(field, form.jobUrl) : undefined;
+      const settled = field.agreement || field.privacy || field.consentTypes ? decided(field, form.jobUrl) : undefined;
+      delete field.initiallyChecked;
       if (settled) field.decided = settled;
     }
     delete form.jobUrl;

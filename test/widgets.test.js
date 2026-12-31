@@ -174,3 +174,30 @@ test('Phenom’s upload is found by its button, and its thanks counts as a confi
   assert.match(done.evidence, /all of the information we need/);
   assert.equal((await form.call('close_tabs', { tabs: [page.tab] })).results[0].status, 'closed');
 });
+
+test('a city finder that ignores paste and clicks accepts a verified keyboard selection', async () => {
+  PAGES['/keyboard-city'] = easyApplyPage
+    .replace('const query = input.value.toLowerCase();', `if (input.value.length > 1 && !host.dataset.typed) return;
+      if (input.value.length === 1) host.dataset.typed = 'yes';
+      const query = input.value.toLowerCase();`)
+    .replace('option.onclick =', "option.id = 'city-' + menu.children.length; option.choose =")
+    .replace("if (event.key === 'Escape')", `if (event.key === 'ArrowDown' && menu.firstElementChild) input.setAttribute('aria-activedescendant', menu.firstElementChild.id);
+      if (event.key === 'Enter') menu.firstElementChild.choose();
+      if (event.key === 'Escape')`);
+  const page = await open('/keyboard-city');
+  const search = (/** @type {string} */ query) => form.call('search_options', { tab: page.tab, field: field(page, 'City').id, query });
+  assert.deepEqual((await search('aus')).options, ['Austin, TX, United States']);
+  assert.equal((await search('Narnia')).reason, 'no_match');
+  const result = await form.fill(page, { City: 'Austin, TX, United States' });
+  assert.deepEqual(statuses(result), ['filled']);
+  assert.equal(field(result, 'City').value, 'Austin, TX, United States');
+});
+
+test('navigation inside a screening form exposes both actions', async () => {
+  PAGES['/navigation'] = `<sr-screening-form></sr-screening-form><script>
+    document.querySelector('sr-screening-form').attachShadow({mode:'open'}).innerHTML =
+      '<label>Name<input required></label><button type="button">Back</button><button type="button">Next</button>';
+  </script>`;
+  const page = await open('/navigation');
+  assert.deepEqual(page.buttons.map((/** @type {any} */ button) => button.label), ['Back', 'Next']);
+});

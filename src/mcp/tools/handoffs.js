@@ -65,7 +65,7 @@ async function listAll(link) {
     }
   }
   return {
-    handoffs: handoffs.map(({ id, tab, url, reason, chatOnly, note, question, employer, job, createdAt, answer, result, sendWhenSolved }) => {
+    handoffs: handoffs.sort((a, b) => Number(Boolean(b.answer || b.result)) - Number(Boolean(a.answer || a.result))).map(({ id, tab, url, reason, chatOnly, note, question, employer, job, createdAt, answer, result, sendWhenSolved }) => {
       const state = states.get(id);
       return {
         id,

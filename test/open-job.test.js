@@ -228,3 +228,51 @@ test('a confirmed CAPTCHA Handoff stays available when the job copy failed', asy
   assert.equal((await call('list_handoffs')).handoffs[0].id, id);
   assert.ok(!calls.includes('tabs.close'));
 });
+
+test('batch sends only completed forms, closes a confirmed tab and skips its duplicate', async t => {
+  const form = { ...page, uploads: [{ id: 'cv', label: 'Resume' }], buttons: [{ kind: 'submit' }] };
+  const { call, calls } = practice(t, {
+    'application.open': form, 'form.read': form, 'resume.attach': { status: 'attached', form },
+    'application.submit': { status: 'submitted', evidence: 'Received', form },
+    'tabs.close': { results: [{ status: 'closed' }] },
+  });
+  const { results } = await call('apply_batch', { jobs: [job, { ...job, url: job.url + '/application' }], submit: true });
+  assert.deepEqual(results.map((/** @type {any} */ row) => row.status), ['submitted', 'duplicate_job']);
+  assert.equal(results[0].closed, true);
+  assert.equal(calls.filter(name => name === 'application.submit').length, 1);
+});
+
+test('a missing answer stops a batch and leaves a reason', async t => {
+  const form = { ...page, fields: [{ id: 'x', label: 'Why us?', type: 'long_text', required: true }] };
+  const { call, calls } = practice(t, { 'application.open': form, 'form.read': form });
+  assert.equal((await call('apply_batch', { jobs: [job], submit: true })).results[0].status, 'review');
+  assert.ok(!calls.includes('application.submit'));
+  assert.match((await call('list_applications')).jobs[0].note, /unanswered/);
+});
+
+test('a late receipt in a tab settles the job log across calls', async t => {
+  const { call } = practice(t, { 'application.open': page, 'tabs.list': { tabs: [{ tab: 1, submitted: true, evidence: 'Success', jobUrl: job.url + '/apply' }] } });
+  await call('open_application', job);
+  await call('list_tabs');
+  assert.equal((await call('list_applications')).jobs[0].outcome, 'submitted');
+});
+
+test('Next fills only after a change and returns the new step', async t => {
+  const form = { ...page, step: 2, fields: [{ id: 'x', label: 'Why us?', type: 'long_text', required: true }] };
+  const pressed = { status: 'pressed', form, advanced: false };
+  const { call, calls } = practice(t, { 'form.press': pressed, 'form.read': form });
+  const input = { tab: 1, button: 'next', autofillNext: true };
+  await call('press_button', input);
+  pressed.advanced = true;
+  assert.equal((await call('press_button', input)).form.step, 2);
+  assert.deepEqual(calls, ['form.press', 'form.press', 'form.read']);
+});
+
+test('status resurfaces an answered question without returning private answers', async t => {
+  const { call } = practice(t, { 'extension.ping': {} });
+  const { id } = saveHandoff({ ...job, tab: 1, session: 'practice', reason: 'question', note: 'Question', question: 'What is the answer?' });
+  answerHandoff(id, 'Private answer');
+  const status = await call('form_status');
+  assert.deepEqual(status.resume, [{ id, employer: job.employer, job: job.job }]);
+  assert.ok(!JSON.stringify(status).includes('Private answer'));
+});

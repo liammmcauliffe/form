@@ -455,24 +455,31 @@
 
   /** @param {string[]} options */
   const results = (options) =>
-    options.length ? listed(options) : { options, message: 'Nothing matched. Try a shorter search, or "Other" if the list may not have the answer.' };
+    options.length ? listed(options) : { options, reason: 'no_match', message: 'Nothing matched. Try a shorter search, or "Other" if the list may not have the answer.' };
 
   /** Options for a search, for the Bot to choose from. @param {string} id @param {string} query */
   form.search = async (id, query) => {
     const element = form.elementOf(id);
     const field = element && fieldOf(element);
     if (!field) return undefined;
-    if (field.kind === 'list') {
-      const before = JSON.stringify(form.listValue(field));
-      const found = results(await form.searchList(field, query));
-      if (!found.options?.length && form.listInfo(field).unread) found.message = "The page was still loading this list, so Form couldn't see its options. Try again in a moment, or ask the Applicant to choose on the page.";
+    if (field.kind === 'list' || field.kind === 'finder') {
+      const finder = field.kind === 'finder';
+      const before = finder ? '' : JSON.stringify(form.listValue(field));
+      field.searchReason = undefined;
+      const found = results(await (finder ? form.searchFinder : form.searchList)(field, query));
+      if (!found.options?.length) {
+        found.reason = field.searchReason ?? (form.listInfo(field).unread ? 'loading' : 'no_match');
+        if (found.reason === 'list_not_open') found.message = 'No list opened after typing. Check any earlier required fields and try again.';
+        if (found.reason === 'no_options') found.message = 'The list opened without selectable results. Try a shorter search.';
+      }
+      if (found.reason === 'loading') found.message = "The page was still loading this list, so Form couldn't see its options. Try again in a moment, or ask the Applicant to choose on the page.";
+      if (finder) return found;
       const left = [form.listValue(fieldOf(element) ?? field)].flat().filter(Boolean);
       if (!left.length || JSON.stringify(form.listValue(fieldOf(element) ?? field)) === before) return found;
       return { ...found, message: `The page chose "${left.join('", "')}" during the search, and Form couldn't undo it. Correct this field with fill_form before going on.` };
     }
-    if (field.kind === 'finder') return results(await form.searchFinder(field, query));
     const options = form.optionsOf(field);
-    if (!options) return { options: [], message: 'This field has no options. Fill it with fill_form.' };
+    if (!options) return { options: [], reason: 'not_searchable', message: 'This field has no options. Fill it with fill_form.' };
     return results(options.filter((/** @type {string} */ option) => option.toLowerCase().includes(query.toLowerCase())));
   };
 })();
